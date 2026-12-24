@@ -1,0 +1,16 @@
+{
+  "headquarters": { "name": "Headquarters", "steadyKw": 6000, "load": { "kw": 6000, "priority": 0 } },
+  "switchyard": { "name": "Switchyard" },
+  "vehicleWorks": { "name": "Vehicle Works", "load": { "kw": 24000, "priority": 3 } },
+  "solarField": { "name": "Solar Field", "solarKw": { "nl": 26000, "it": 44000, "fr": 44000 } },
+  "windTurbines": { "name": "Wind turbines", "steadyKw": 22000 },
+  "batteryHall": {
+    "name": "Battery Hall",
+    "battery": { "dischargeKw": 26000, "chargeKw": 20000, "capacityKwTicks": 24000000, "startKwTicks": 15000000 }
+  },
+  "hydrogenPlant": { "name": "Hydrogen Plant", "steadyKw": 20000 },
+  "gasPlant": { "name": "Gas Plant", "fuelKw": 40000 },
+  "laser": { "name": "Laser", "load": { "kw": 12000, "priority": 1 } },
+  "fuelOutpost": { "name": "Fuel outpost", "offGrid": "well" },
+  "pipeline": { "name": "Fuel pipeline", "offGrid": "pipeline" }
+}

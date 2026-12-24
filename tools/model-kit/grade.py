@@ -1,0 +1,2 @@
+import sys;from PIL import Image,ImageFilter,ImageChops,ImageEnhance
+i,o=sys.argv[1:3];a=Image.open(i).convert('RGB');W,H=a.size;q=a.resize((W//4,H//4)).point(lambda v:max(0,v-185)*3);g=q.filter(ImageFilter.GaussianBlur(W/420));g2=q.filter(ImageFilter.GaussianBlur(W/130));b=ImageChops.add(g.point(lambda v:v*.45),g2.point(lambda v:v*.5)).resize((W,H));a=ImageChops.screen(a,b);a=ImageEnhance.Contrast(a).enhance(1.07);a=a.filter(ImageFilter.UnsharpMask(1.2,50,2));a.save(o,quality=92)
