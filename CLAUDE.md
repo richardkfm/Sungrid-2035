@@ -1,6 +1,6 @@
 # Rules for this repository
 
-Sungrid 2035 (working title) is a 3D browser RTS for desktop. Online, two computers run the same match and exchange only orders, so the simulation must give every computer the same result. The build order is in README.md. Start a step only when Richard has asked for it.
+Sungrid 2035 (working title) is a 3D browser RTS for desktop. Online, two computers run the same match and exchange only orders, so the simulation must give every computer the same result. The build order is the roadmap in README.md. Start a step only when Richard has asked for it.
 
 ## Commands
 
