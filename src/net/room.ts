@@ -22,8 +22,11 @@ const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 /** Seconds of silence after which the connection is probably dead, even if nobody said so. */
 const SILENT_SECONDS = 6;
-export const GIVE_UP_SECONDS = 45;
+/** Then the lobby frees the seat, and in a match the remaining player is asked whether to go on waiting. */
+export const PATIENCE_SECONDS = 60;
 const REDIAL_SECONDS = 3;
+/** During a long wait, to go easy on the public service. */
+const SLOW_REDIAL_SECONDS = 10;
 const GREETING_MS = 10_000;
 /** Messages in one second. Far more than a match needs, also right after a broken connection. */
 const MOST_MESSAGES = 150;
@@ -53,7 +56,9 @@ export class Room {
   onPacket: ((match: number, packet: Packet) => void) | undefined;
   /** The connection is back in the middle of a match. */
   onBack: (() => void) | undefined;
-  /** The other player left the match, or could not be reached for too long. */
+  /** Nothing from the other player for `PATIENCE_SECONDS`. The match goes on waiting until `abandon`. */
+  onSilent: (() => void) | undefined;
+  /** The other player left the match, or one of the two stopped waiting for the other. */
   onGone: ((why: 'left' | 'lost') => void) | undefined;
   private readonly exchange: Exchange;
   private readonly build: string;
@@ -129,6 +134,11 @@ export class Room {
     this.startIfReady();
   }
 
+  /** Ends a match whose other player cannot be reached. Nobody has won. */
+  abandon(): void {
+    if (this.state === 'match') this.gone('lost');
+  }
+
   leave(): void {
     if (this.state === 'closed') return;
     this.say({ kind: 'bye' });
@@ -171,7 +181,9 @@ export class Room {
       if (hello?.kind !== 'hello' || this.state === 'closed') return link.close();
       const returning = this.token !== '' && hello.token === this.token;
       // In the lobby, somebody new may take the seat of a player whose connection is gone.
-      if (this.them && !returning && (this.link || this.state === 'match')) {
+      // A player who returns to a match that was ended here must not be mistaken for a new guest.
+      const tooLate = hello.token !== '' && !returning;
+      if (tooLate || (this.them && !returning && (this.link || this.state === 'match'))) {
         answer({ kind: 'full' });
         return void setTimeout(() => link.close(), 1000);
       }
@@ -330,8 +342,13 @@ export class Room {
     if (this.state !== 'lobby' && this.state !== 'match') return;
     if (this.state === 'lobby') this.ping();
     this.sinceDial++;
-    if (++this.silent > GIVE_UP_SECONDS) return this.gone('lost');
-    if (this.host || this.dialling || (this.link && this.silent < SILENT_SECONDS) || this.sinceDial < REDIAL_SECONDS) return;
+    this.silent++;
+    if (this.silent === PATIENCE_SECONDS) {
+      if (this.state === 'lobby') return this.gone('lost');
+      this.onSilent?.();
+    }
+    const pause = this.silent > PATIENCE_SECONDS ? SLOW_REDIAL_SECONDS : REDIAL_SECONDS;
+    if (this.host || this.dialling || (this.link && this.silent < SILENT_SECONDS) || this.sinceDial < pause) return;
     this.dialling = true;
     this.sinceDial = 0;
     this.exchange.call(this.code).then((link) => this.them ? this.greet(link) : link.close(), () => undefined).finally(() => (this.dialling = false));

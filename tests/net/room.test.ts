@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CodeTaken, NoConnection, type Exchange, type Link } from '../../src/net/exchange.ts';
-import { GIVE_UP_SECONDS, readCode, Room, type OnlineStart } from '../../src/net/room.ts';
+import { PATIENCE_SECONDS, readCode, Room, type OnlineStart } from '../../src/net/room.ts';
 
 /** Connects rooms inside this test, 20 ms apart. */
 class Wire {
@@ -62,6 +62,7 @@ function player(wire: Wire, name: string, host: boolean, build = 'v1') {
   const room = new Room(wire.exchange(), { host, name, build });
   room.onStart = (s) => starts.push(s);
   room.onGone = (why) => news.push(why);
+  room.onSilent = () => news.push('silent');
   room.onBack = () => news.push('back');
   return { room, starts, news };
 }
@@ -156,7 +157,7 @@ test('a broken connection in a match is replaced', async () => {
   expect([anna.room.state, ben.room.state]).toEqual(['match', 'match']);
 });
 
-test('a silent connection is replaced, and given up after a while', async () => {
+test('a silent connection is replaced, however long it takes, unless a player ends the match', async () => {
   const { wire, anna, ben } = await playing();
   wire.down = true;
   await pass(12_000);
@@ -164,9 +165,21 @@ test('a silent connection is replaced, and given up after a while', async () => 
   await pass(5000);
   expect([anna.news.at(-1), ben.news.at(-1)]).toEqual(['back', 'back']);
   wire.down = true;
-  await pass((GIVE_UP_SECONDS + 10) * 1000);
-  expect([anna.news.at(-1), ben.news.at(-1)]).toEqual(['lost', 'lost']);
-  expect([anna.room.state, ben.room.state]).toEqual(['waiting', 'closed']);
+  await pass(PATIENCE_SECONDS * 10_000);
+  // Asked once each, and still waiting.
+  for (const p of [anna, ben]) expect([p.news.at(-1), p.news.filter((n) => n === 'silent').length, p.room.state]).toEqual(['silent', 1, 'match']);
+  wire.down = false;
+  await pass(12_000);
+  expect([anna.news.at(-1), ben.news.at(-1)]).toEqual(['back', 'back']);
+  wire.down = true;
+  await pass(20_000);
+  anna.room.abandon();
+  expect([anna.news.at(-1), anna.room.state]).toEqual(['lost', 'waiting']);
+  wire.down = false;
+  await pass(20_000);
+  // Ben hears of it on return, and does not end up in the lobby by accident.
+  expect([ben.news.at(-1), ben.room.state]).toEqual(['lost', 'closed']);
+  expect([anna.room.state, anna.room.them]).toEqual(['waiting', undefined]);
 });
 
 test('changing your mind just as the match starts does not leave the other one alone', async () => {
@@ -203,11 +216,11 @@ test('the connection comes back when only one side has seen the end of the match
   }
 });
 
-test('somebody who talks without playing along does not hold up the match', async () => {
+test('somebody who talks without playing along counts as silent', async () => {
   const { anna, ben } = await playing();
   ben.room.finish();
-  await pass((GIVE_UP_SECONDS + 5) * 1000);
-  expect(anna.news).toEqual(['lost']);
+  await pass((PATIENCE_SECONDS + 5) * 1000);
+  expect(anna.news).toEqual(['silent']);
 });
 
 test('a flood of messages ends the connection', async () => {

@@ -2,7 +2,6 @@
 import type { Game } from '../app/game.ts';
 import type { NetState } from '../app/messages.ts';
 import { rules } from '../data/index.ts';
-import { GIVE_UP_SECONDS } from '../net/room.ts';
 import type { BuildingType } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
@@ -119,7 +118,7 @@ export class Hud {
     if (opponent) setText(this.numbers.opponent, opponent);
     setText(stat.firstElementChild as HTMLElement, net ? `Opponent, ${net.delay} ms` : 'Opponent');
     stat.classList.toggle('bad', waiting > SHORT_WAIT_MS);
-    const text = !opponent ? '' : startsIn > 0 ? `Against ${opponent}. Starts in ${Math.ceil(startsIn / 1000)}` : waiting > SHORT_WAIT_MS ? `Waiting for ${opponent}. The match goes on when the connection is back (${Math.max(0, GIVE_UP_SECONDS - Math.floor(waiting / 1000))} s left)` : '';
+    const text = !opponent ? '' : startsIn > 0 ? `Against ${opponent}. Starts in ${Math.ceil(startsIn / 1000)}` : waiting > SHORT_WAIT_MS ? `Waiting for ${opponent} for ${Math.floor(waiting / 1000)} s. The match goes on when the connection is back` : '';
     this.banner.hidden = text === '';
     setText(this.banner, text);
   }
