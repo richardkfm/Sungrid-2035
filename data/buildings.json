@@ -1,16 +1,68 @@
 {
-  "headquarters": { "name": "Headquarters", "steadyKw": 6000, "load": { "kw": 6000, "priority": 0 } },
-  "switchyard": { "name": "Switchyard" },
-  "vehicleWorks": { "name": "Vehicle Works", "load": { "kw": 24000, "priority": 3 } },
-  "solarField": { "name": "Solar Field", "solarKw": { "nl": 26000, "it": 44000, "fr": 44000 } },
-  "windTurbines": { "name": "Wind turbines", "steadyKw": 22000 },
-  "batteryHall": {
-    "name": "Battery Hall",
-    "battery": { "dischargeKw": 26000, "chargeKw": 20000, "capacityKwTicks": 24000000, "startKwTicks": 15000000 }
+  "headquarters": {
+    "name": "Headquarters", "about": "Runs construction. Has its own small generator and never goes dark.",
+    "credits": 0, "buildTicks": 1, "hp": 4500, "size": [6, 5], "sightCm": 6400, "limit": 0,
+    "steadyKw": 6000, "load": { "kw": 6000, "priority": 0 }, "production": true
   },
-  "hydrogenPlant": { "name": "Hydrogen Plant", "steadyKw": 20000 },
-  "gasPlant": { "name": "Gas Plant", "fuelKw": 40000 },
-  "laser": { "name": "Laser", "load": { "kw": 12000, "priority": 1 } },
-  "fuelOutpost": { "name": "Fuel outpost", "offGrid": "well" },
-  "pipeline": { "name": "Fuel pipeline", "offGrid": "pipeline" }
+  "switchyard": {
+    "name": "Switchyard", "about": "The hub. Joins every building in reach into one grid. Build a second one and losing the first will not split your base.",
+    "credits": 500, "buildTicks": 100, "hp": 1000, "size": [4, 3], "sightCm": 3000, "hub": true
+  },
+  "solarField": {
+    "name": "Solar Field", "about": "44 MW in full sun, much less under clouds. Costs nothing to run.",
+    "credits": 700, "buildTicks": 120, "hp": 750, "size": [5, 5], "sightCm": 2800, "solarKw": 44000
+  },
+  "batteryHall": {
+    "name": "Battery Hall", "about": "Stores surplus and gives back up to 26 MW. Six full halls start a Grid Lockdown.",
+    "credits": 900, "buildTicks": 150, "hp": 1000, "size": [4, 3], "sightCm": 2800,
+    "store": { "dischargeKw": 26000, "chargeKw": 20000, "capacityKwTicks": 24000000, "startKwTicks": 4000000, "keptPermille": 1000 }, "lockdown": true
+  },
+  "hydrogenPlant": {
+    "name": "Hydrogen Plant", "about": "A very large, armoured store for long cloudy spells. Half of the energy is lost on the way in.",
+    "credits": 1700, "buildTicks": 220, "hp": 1700, "size": [5, 4], "sightCm": 2800,
+    "store": { "dischargeKw": 20000, "chargeKw": 24000, "capacityKwTicks": 96000000, "startKwTicks": 12000000, "keptPermille": 500 }
+  },
+  "gasPlant": {
+    "name": "Gas Plant", "about": "40 MW in any weather. Needs an oil outpost and 200 Credits of fuel a minute.",
+    "credits": 1200, "buildTicks": 180, "hp": 1600, "size": [5, 4], "sightCm": 2800, "fuelKw": 40000
+  },
+  "fuelOutpost": {
+    "name": "Oil Outpost", "about": "Goes on an oil seep you can see. A tanker carries a quarter of its fuel, a pipeline all of it.",
+    "credits": 1000, "buildTicks": 160, "hp": 1300, "size": [6, 5], "sightCm": 4400, "offGrid": "well"
+  },
+  "pipeline": {
+    "name": "Pipeline", "about": "Joins an outpost to your Gas Plant. The pumping station halfway is its weak spot.",
+    "credits": 800, "buildTicks": 140, "hp": 700, "size": [2, 2], "sightCm": 2400, "offGrid": "pipeline"
+  },
+  "salvageYard": {
+    "name": "Salvage Yard", "about": "Turns scrap into Credits. Comes with one Hauler.",
+    "credits": 1100, "buildTicks": 160, "hp": 1300, "size": [5, 4], "sightCm": 3000,
+    "load": { "kw": 5000, "priority": 2 }, "trains": ["hauler"], "freeUnit": "hauler", "dropOff": true
+  },
+  "barracks": {
+    "name": "Barracks", "about": "Trains infantry and engineers. Works at half speed without power.",
+    "credits": 500, "buildTicks": 100, "hp": 1100, "size": [4, 3], "sightCm": 3000,
+    "load": { "kw": 5000, "priority": 3 }, "trains": ["rifle", "missile", "engineer"], "production": true
+  },
+  "vehicleWorks": {
+    "name": "Vehicle Works", "about": "Builds vehicles. Needs 24 MW and works at half speed without it.",
+    "credits": 1400, "buildTicks": 200, "hp": 2000, "size": [6, 6], "sightCm": 3000,
+    "load": { "kw": 24000, "priority": 4 }, "trains": ["buggy", "carrier", "tank", "hauler"], "production": true
+  },
+  "dronePad": {
+    "name": "Drone Pad", "about": "Launches Strike Drones and reloads them while it has power.",
+    "credits": 900, "buildTicks": 160, "hp": 900, "size": [4, 4], "sightCm": 3000, "needs": "vehicleWorks",
+    "load": { "kw": 8000, "priority": 3 }, "trains": ["drone"], "production": true, "rearms": true
+  },
+  "gunTurret": {
+    "name": "Gun Turret", "about": "Solid defence that never needs power.",
+    "credits": 500, "buildTicks": 90, "hp": 1000, "size": [2, 2], "sightCm": 4000, "needs": "barracks",
+    "weapon": { "kind": "cannon", "damage": 34, "rangeCm": 3300, "cooldownTicks": 7, "vs": { "infantry": 1000, "light": 1000, "heavy": 650, "building": 500, "air": 700 } }
+  },
+  "laser": {
+    "name": "Laser", "about": "The best defence against drones and vehicles. Useless without 12 MW.",
+    "credits": 900, "buildTicks": 130, "hp": 850, "size": [2, 2], "sightCm": 4600, "needs": "vehicleWorks",
+    "load": { "kw": 12000, "priority": 1 },
+    "weapon": { "kind": "laser", "damage": 95, "rangeCm": 3900, "cooldownTicks": 13, "vs": { "infantry": 500, "light": 1100, "heavy": 1000, "building": 500, "air": 1500 } }
+  }
 }

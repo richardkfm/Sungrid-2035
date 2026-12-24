@@ -1,0 +1,45 @@
+{
+  "rifle": {
+    "name": "Rifle Squad", "about": "Cheap line infantry. Good against infantry, weak against armour. Can enter groves.",
+    "credits": 120, "buildTicks": 60, "hp": 260, "armour": "infantry", "speedCm": 42, "radiusCm": 170, "sightCm": 3400, "move": "foot",
+    "weapon": { "kind": "rifle", "damage": 13, "rangeCm": 2300, "cooldownTicks": 6, "vs": { "infantry": 1000, "light": 550, "heavy": 200, "building": 250, "air": 600 } }
+  },
+  "missile": {
+    "name": "Missile Team", "about": "Stops tanks and drones. Helpless against infantry. Can enter groves.",
+    "credits": 240, "buildTicks": 80, "hp": 210, "armour": "infantry", "speedCm": 38, "radiusCm": 170, "sightCm": 3600, "move": "foot",
+    "weapon": { "kind": "missile", "damage": 78, "rangeCm": 3500, "cooldownTicks": 28, "vs": { "infantry": 250, "light": 1000, "heavy": 1000, "building": 600, "air": 1300 } }
+  },
+  "engineer": {
+    "name": "Engineer", "about": "Repairs buildings and vehicles nearby for free and puts out burning wells.",
+    "credits": 250, "buildTicks": 80, "hp": 120, "armour": "infantry", "speedCm": 46, "radiusCm": 130, "sightCm": 2800, "move": "foot", "repairPerTick": 4
+  },
+  "buggy": {
+    "name": "Scout Buggy", "about": "Fast eyes. Hunts haulers and infantry.",
+    "credits": 280, "buildTicks": 60, "hp": 260, "armour": "light", "speedCm": 165, "radiusCm": 210, "sightCm": 5600, "move": "wheels",
+    "weapon": { "kind": "rifle", "damage": 11, "rangeCm": 2400, "cooldownTicks": 4, "vs": { "infantry": 1000, "light": 700, "heavy": 200, "building": 200, "air": 700 } }
+  },
+  "carrier": {
+    "name": "Wheeled Carrier", "about": "Fast autocannon. Strong against infantry and light vehicles, and can hit drones.",
+    "credits": 520, "buildTicks": 100, "hp": 520, "armour": "light", "speedCm": 115, "radiusCm": 260, "sightCm": 3800, "move": "wheels",
+    "weapon": { "kind": "cannon", "damage": 24, "rangeCm": 2800, "cooldownTicks": 6, "vs": { "infantry": 1000, "light": 1000, "heavy": 450, "building": 450, "air": 900 } }
+  },
+  "tank": {
+    "name": "Hybrid Tank", "about": "The main battle unit. Breaks armour and buildings.",
+    "credits": 800, "buildTicks": 130, "hp": 1150, "armour": "heavy", "speedCm": 80, "radiusCm": 290, "sightCm": 3600, "move": "wheels",
+    "weapon": { "kind": "shell", "damage": 105, "rangeCm": 3000, "cooldownTicks": 24, "vs": { "infantry": 550, "light": 1100, "heavy": 1000, "building": 1100, "air": 0 } }
+  },
+  "hauler": {
+    "name": "Hauler", "about": "Collects scrap and brings it to a Salvage Yard on its own.",
+    "credits": 700, "buildTicks": 110, "hp": 600, "armour": "light", "speedCm": 105, "radiusCm": 260, "sightCm": 2600, "move": "wheels",
+    "cargo": 200, "loadPerTick": 2
+  },
+  "drone": {
+    "name": "Strike Drone", "about": "Flies over walls and hits one building hard, then returns to its pad to reload.",
+    "credits": 600, "buildTicks": 130, "hp": 170, "armour": "air", "speedCm": 230, "radiusCm": 260, "sightCm": 3600, "move": "air", "ammo": 3,
+    "weapon": { "kind": "missile", "damage": 110, "rangeCm": 1900, "cooldownTicks": 8, "vs": { "infantry": 300, "light": 900, "heavy": 700, "building": 1300, "air": 0 } }
+  },
+  "tanker": {
+    "name": "Tanker", "about": "Carries oil from an outpost to a Gas Plant. Replaced for free if lost.",
+    "credits": 0, "buildTicks": 1, "hp": 420, "armour": "light", "speedCm": 95, "radiusCm": 260, "sightCm": 2200, "move": "wheels"
+  }
+}

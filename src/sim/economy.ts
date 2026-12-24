@@ -1,0 +1,168 @@
+// Working units: haulers bring scrap, tankers bring oil, engineers repair, drones reload.
+import { settle } from './combat.ts';
+import { distance } from './int.ts';
+import { cellMiddle } from './map.ts';
+import { moveTowards, startMoving } from './movement.ts';
+import type { BuildingType } from './types.ts';
+import type { Building, Scrap, Unit, World } from './world.ts';
+
+const WORK_REACH_CM = 650;
+const UNLOAD_PER_TICK = 25;
+const REARM_TICKS = 25;
+const MEND_REACH_CM = 900;
+const MEND_LOOK_CM = 2600;
+
+function nearestOwn(world: World, u: Unit, matches: (type: BuildingType, b: Building) => boolean): Building | undefined {
+  let best: Building | undefined;
+  let bestGap = Infinity;
+  for (const b of world.buildings.values()) {
+    if (b.owner !== u.owner || !b.done || !matches(world.buildingType(b), b)) continue;
+    const gap = world.distanceToBuilding(u.x, u.y, b);
+    if (gap < bestGap) {
+      best = b;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/** Drives up to a building. True when it is close enough to work. */
+function driveTo(world: World, u: Unit, b: Building): boolean {
+  if (world.distanceToBuilding(u.x, u.y, b) <= WORK_REACH_CM) return true;
+  const at = world.middle(b);
+  if (moveTowards(world, u, at.x, at.y, 100, b)) startMoving(u);
+  return false;
+}
+
+/** The nearest scrap that is worth the way, measured from the yard. */
+export function pickScrap(world: World, u: Unit): Scrap | undefined {
+  const yard = nearestOwn(world, u, (t) => t.dropOff === true);
+  const from = yard ? world.middle(yard) : u;
+  const { explored } = world.players[u.owner];
+  let best: Scrap | undefined;
+  let bestGap = Infinity;
+  for (const s of world.scrap.values()) {
+    // The old industrial sites are on every map. Wrecks have to be found.
+    if (s.wreck && !explored[world.map.cellOf(s.x, s.y)]) continue;
+    const gap = distance(from.x, from.y, s.x, s.y);
+    if (gap < bestGap && (!s.wreck || gap < 6000)) {
+      best = s;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+export function stepHauler(world: World, u: Unit): void {
+  const type = world.unitType(u);
+  if (u.task === 'move') {
+    if (moveTowards(world, u, u.goalX, u.goalY, 100)) settle(u);
+    return;
+  }
+  if (u.task !== 'harvest') return;
+  const scrap = world.scrap.get(u.target) ?? pickScrap(world, u);
+  u.target = scrap?.id ?? 0;
+  const full = u.cargo >= type.cargo! || (!scrap && u.cargo > 0);
+  // `focus` remembers that it is on the way home, so a half unloaded hauler finishes first.
+  if (full) u.focus = 1;
+  if (u.focus === 1) {
+    const yard = nearestOwn(world, u, (t) => t.dropOff === true);
+    if (!yard || !driveTo(world, u, yard)) return;
+    const amount = Math.min(u.cargo, UNLOAD_PER_TICK);
+    u.cargo -= amount;
+    world.earn(u.owner, amount);
+    if (u.cargo === 0) {
+      u.focus = 0;
+      startMoving(u);
+    }
+    return;
+  }
+  if (!scrap) return;
+  if (distance(u.x, u.y, scrap.x, scrap.y) > WORK_REACH_CM) {
+    if (moveTowards(world, u, scrap.x, scrap.y, 100)) startMoving(u);
+    return;
+  }
+  const amount = Math.min(type.loadPerTick!, scrap.amount, type.cargo! - u.cargo);
+  u.cargo += amount;
+  scrap.amount -= amount;
+  if (scrap.amount <= 0) world.scrap.delete(scrap.id);
+  if (u.cargo >= type.cargo!) startMoving(u);
+}
+
+/** Shuttles between its outpost and the nearest Gas Plant. */
+export function stepTanker(world: World, u: Unit): void {
+  const outpost = world.buildings.get(u.target);
+  if (!outpost) {
+    world.units.delete(u.id);
+    return;
+  }
+  const plant = nearestOwn(world, u, (t) => t.fuelKw !== undefined);
+  const goal = u.cargo > 0 && plant ? plant : outpost;
+  if (!driveTo(world, u, goal) || !plant) return;
+  u.cooldown++;
+  if (u.cooldown < 30) return;
+  u.cooldown = 0;
+  u.cargo = u.cargo > 0 ? 0 : 1;
+  startMoving(u);
+}
+
+export function stepEngineer(world: World, u: Unit): void {
+  const power = world.unitType(u).repairPerTick!;
+  if (u.task === 'move' || u.task === 'attackMove') {
+    if (moveTowards(world, u, u.goalX, u.goalY, 60)) settle(u);
+    return;
+  }
+  for (const seep of world.oil) {
+    if (seep.burning === 0 || distance(u.x, u.y, cellMiddle(seep.x), cellMiddle(seep.y)) > 1400) continue;
+    seep.burning = Math.max(0, seep.burning - world.rules.match.engineerDousesTicks);
+    return;
+  }
+  const ordered = u.task === 'mend';
+  let building: Building | undefined;
+  let unit: Unit | undefined;
+  let best = MEND_LOOK_CM;
+  for (const b of world.buildings.values()) {
+    if (b.owner !== u.owner || !b.done || b.hp >= world.buildingType(b).hp || (ordered && b.id !== u.target)) continue;
+    const gap = world.distanceToBuilding(u.homeX, u.homeY, b);
+    if (gap < best || ordered) [building, best] = [b, gap];
+  }
+  for (const v of world.units.values()) {
+    const { armour, hp } = world.unitType(v);
+    if (v.owner !== u.owner || armour === 'infantry' || v.hp >= hp || (ordered && v.id !== u.target)) continue;
+    const gap = distance(u.homeX, u.homeY, v.x, v.y);
+    if (gap < best || ordered) [unit, building, best] = [v, undefined, gap];
+  }
+  const at = unit ?? (building && world.middle(building));
+  if (!at) {
+    if (ordered) settle(u);
+    else if (distance(u.x, u.y, u.homeX, u.homeY) > 400) moveTowards(world, u, u.homeX, u.homeY, 200);
+    return;
+  }
+  const gap = building ? world.distanceToBuilding(u.x, u.y, building) : distance(u.x, u.y, at.x, at.y);
+  if (gap > MEND_REACH_CM) {
+    if (moveTowards(world, u, at.x, at.y, 100, building)) startMoving(u);
+    return;
+  }
+  if (building) building.hp = Math.min(world.buildingType(building).hp, building.hp + power);
+  else if (unit) unit.hp = Math.min(world.unitType(unit).hp, unit.hp + power);
+}
+
+/** Empty drones wait on a powered pad until they are loaded, then return to their target. */
+export function stepRearming(world: World, u: Unit): void {
+  const { grid } = world.players[u.owner];
+  const pad = nearestOwn(world, u, (t, b) => t.rearms === true && grid.powered(b.id)) ?? nearestOwn(world, u, (t) => t.rearms === true);
+  if (!pad) {
+    settle(u);
+    return;
+  }
+  const at = world.middle(pad);
+  if (!moveTowards(world, u, at.x, at.y, 500) || !grid.powered(pad.id)) return;
+  u.cooldown++;
+  if (u.cooldown < REARM_TICKS) return;
+  u.cooldown = 0;
+  u.ammo++;
+  if (u.ammo < world.unitType(u).ammo!) return;
+  startMoving(u);
+  if (world.buildings.has(u.target) || world.units.has(u.target)) u.task = 'attack';
+  else settle(u);
+}

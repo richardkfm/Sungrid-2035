@@ -1,0 +1,344 @@
+// The computer opponent. It sees what a player sees and answers with the same orders a player gives.
+import { distance, floorDiv, nextRandom } from '../sim/int.ts';
+import { CELL_CM, type Order, type PlayerId } from '../sim/types.ts';
+import type { Unit, World } from '../sim/world.ts';
+import { Eyes, type KnownBuilding, type Point } from './eyes.ts';
+
+export interface ComputerLevel {
+  name: string;
+  about: string;
+  thinkEveryTicks: number;
+  haulers: number;
+  trainAhead: number;
+  firstAttackTicks: number;
+  attackEveryTicks: number;
+  /** Worth of an army that is ready to attack, and how much more it wants each time. */
+  attackCredits: number;
+  attackGrowth: number;
+  /** Credits it leaves lying around. A weaker opponent spends less well. */
+  spareCredits: number;
+  /** Army worth it wants for every minute played before it puts more into buildings. */
+  armyCreditsPerMinute: number;
+  picksTargets: boolean;
+  usesDrones: boolean;
+  buildAtOnce: number;
+}
+
+/** How many of each building it wants, in this order. */
+type Plan = [type: string, count: number][];
+
+const OPENING: Plan = [['barracks', 1], ['solarField', 2], ['vehicleWorks', 1]];
+const CLEAN: Plan = [
+  ['batteryHall', 1], ['gunTurret', 1], ['solarField', 3], ['vehicleWorks', 2], ['switchyard', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
+  ['solarField', 4], ['gunTurret', 2], ['hydrogenPlant', 1], ['laser', 2], ['solarField', 5], ['laser', 4], ['vehicleWorks', 3], ['dronePad', 2], ['solarField', 7], ['batteryHall', 7], ['solarField', 9],
+];
+const FOSSIL: Plan = [
+  ['fuelOutpost', 1], ['gasPlant', 1], ['gunTurret', 1], ['vehicleWorks', 2], ['pipeline', 1], ['laser', 1], ['switchyard', 2], ['salvageYard', 2], ['dronePad', 1],
+  ['gasPlant', 2], ['gunTurret', 3], ['laser', 2], ['batteryHall', 1], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
+];
+
+/** How much a loss would hurt: the reason this game is about choosing the right building. */
+const TARGET_WORTH: Record<string, number> = {
+  switchyard: 100, gasPlant: 80, batteryHall: 60, pipeline: 70, fuelOutpost: 75, hydrogenPlant: 55, solarField: 45, vehicleWorks: 70, headquarters: 40,
+  barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
+};
+
+/** Attacks never need to be larger than this. */
+const MOST_ATTACK_CREDITS = 9000;
+
+export class Computer {
+  readonly player: PlayerId;
+  /** Seeded like the match, so its choices can be replayed. */
+  rng: number;
+  private readonly level: ComputerLevel;
+  private readonly plan: Plan;
+  private readonly wave = new Set<number>();
+  private waveGoal: KnownBuilding | undefined;
+  private waveStrength = 0;
+  private waves = 0;
+  private nextAttack: number;
+  private scoutStep = 0;
+
+  constructor(player: PlayerId, level: ComputerLevel, seed: number) {
+    this.player = player;
+    this.level = level;
+    this.rng = seed | 0;
+    this.plan = [...OPENING, ...(nextRandom(this, 2) === 0 ? CLEAN : FOSSIL)];
+    this.nextAttack = level.firstAttackTicks;
+  }
+
+  /** Which way it chose to power its base. */
+  get usesFossil(): boolean {
+    return this.plan.some(([type]) => type === 'gasPlant');
+  }
+
+  think(world: World): Order[] {
+    if ((world.tick + this.player * 5) % this.level.thinkEveryTicks !== 0) return [];
+    const eyes = new Eyes(world, this.player);
+    return [...this.construct(eyes), ...this.recruit(eyes), ...this.maintain(eyes), ...this.scout(eyes), ...this.command(eyes), ...this.fly(eyes)];
+  }
+
+  // ---- base
+
+  private construct(eyes: Eyes): Order[] {
+    if (eyes.buildings((_, b) => !b.done).length >= this.level.buildAtOnce) return [];
+    const type = this.nextBuilding(eyes);
+    if (!type || eyes.credits < eyes.rules.buildings[type]!.credits + this.level.spareCredits) return [];
+    if (type === 'pipeline') {
+      const outpost = eyes.buildings((t, b) => t.offGrid === 'well' && b.done && !eyes.hasPipeline(b.id))[0];
+      return outpost ? [{ kind: 'pipeline', outpost: outpost.id }] : [];
+    }
+    const spot = type === 'fuelOutpost' ? this.oilSpot(eyes) : this.place(eyes, type);
+    return spot ? [{ kind: 'build', type, ...spot }] : [];
+  }
+
+  private nextBuilding(eyes: Eyes): string | undefined {
+    const { supplyKw, wantedKw, solarKw, storesKw } = eyes.power();
+    if (eyes.count('switchyard') === 0) return 'switchyard';
+    if (eyes.count('salvageYard') === 0) return 'salvageYard';
+    // Short of power, or about to be when the clouds come.
+    if (wantedKw > supplyKw && eyes.count('solarField') < 9) {
+      const night = solarKw >= wantedKw;
+      if (!night) return 'solarField';
+      if (storesKw < 52000 && eyes.tick > 2400) return 'batteryHall';
+    }
+    for (const [type, count] of this.plan) {
+      if (eyes.count(type) >= count) continue;
+      if (type === 'fuelOutpost' && !eyes.oil().some((o) => !o.taken && o.burning === 0)) continue;
+      if (type === 'pipeline' && !eyes.buildings((t, b) => t.offGrid === 'well' && b.done && !eyes.hasPipeline(b.id)).length) continue;
+      if (type === 'gasPlant' && eyes.count('fuelOutpost') === 0) continue;
+      if (eyes.unlocked(type)) return type;
+    }
+    return undefined;
+  }
+
+  /** Looks for free ground in growing squares around the base, or on the side facing the enemy for defences. */
+  private place(eyes: Eyes, type: string): Point | undefined {
+    const kind = eyes.rules.buildings[type]!;
+    const home = eyes.home;
+    const enemy = eyes.enemyStart;
+    let from = home;
+    if (kind.weapon) {
+      // Guard outposts first, then the front of the base.
+      const outpost = eyes.buildings((t) => t.offGrid === 'well')[0];
+      const guarded = outpost && eyes.buildings((t, b) => t.weapon !== undefined && near(eyes.middle(b), eyes.middle(outpost), 5000)).length > 0;
+      if (outpost && !guarded && !kind.load) from = eyes.middle(outpost);
+      else from = towards(home, enemy, 4200 + nextRandom(this, 1200));
+    } else if (kind.dropOff && eyes.count(type) > 0) {
+      // A second yard belongs beside the next scrap, as far out as the base reaches.
+      from = eyes.scrapSites().sort((a, b) => gap(a, home) - gap(b, home))[1] ?? home;
+    } else if (kind.hub) from = towards(home, enemy, 2000);
+    const cx = floorDiv(from.x, CELL_CM) + nextRandom(this, 5) - 2;
+    const cy = floorDiv(from.y, CELL_CM) + nextRandom(this, 5) - 2;
+    let fallback: Point | undefined;
+    for (let r = 0; r < 22; r++) {
+      for (let y = cy - r; y <= cy + r; y++) {
+        const edge = y === cy - r || y === cy + r;
+        for (let x = cx - r; x <= cx + r; x += edge || r === 0 ? 1 : 2 * r) {
+          if (!eyes.fits(type, x, y)) continue;
+          if (kind.offGrid || kind.weapon && !kind.load || eyes.cables(type, x, y) > 0) return { x, y };
+          fallback ??= { x, y };
+        }
+      }
+    }
+    return fallback;
+  }
+
+  private oilSpot(eyes: Eyes): Point | undefined {
+    const spot = this.wantedOil(eyes);
+    return spot?.seen ? { x: spot.x, y: spot.y } : undefined;
+  }
+
+  private wantedOil(eyes: Eyes) {
+    const { home } = eyes;
+    return eyes.oil().filter((o) => !o.taken && o.burning === 0).sort((a, b) => gap(a.at, home) - gap(b.at, home))[0];
+  }
+
+  private maintain(eyes: Eyes): Order[] {
+    const orders: Order[] = [];
+    for (const b of eyes.buildings((t, o) => o.done && !o.repairing && o.hp * 4 < t.hp * 3)) {
+      if (eyes.credits > 150) orders.push({ kind: 'repair', building: b.id, on: true });
+    }
+    return orders;
+  }
+
+  // ---- units
+
+  private recruit(eyes: Eyes): Order[] {
+    const orders: Order[] = [];
+    let { credits } = eyes;
+    // The opening buildings come first, everything else shares with the army.
+    const opening = OPENING.some(([type, count]) => eyes.count(type) < count);
+    const train = (from: string, unit: string): boolean => {
+      const cost = eyes.rules.units[unit]!.credits;
+      const at = eyes.buildings((_, b) => b.type === from && b.done && b.queue.length < this.level.trainAhead).sort((a, b) => a.queue.length - b.queue.length)[0];
+      if (!at || credits < cost + this.level.spareCredits || eyes.unitCount + orders.length >= eyes.rules.match.unitLimit) return false;
+      credits -= cost;
+      orders.push({ kind: 'train', building: at.id, unit });
+      return true;
+    };
+    const count = (type: string) => eyes.units((_, u) => u.type === type).length + eyes.buildings().reduce((n, b) => n + b.queue.filter((q) => q === type).length, 0);
+
+    if (count('hauler') < this.level.haulers) {
+      if (!train('salvageYard', 'hauler') && count('hauler') < 2) return orders;
+    }
+    if (opening && eyes.tick < 2400 && credits < 1700) return orders;
+    if (count('engineer') < 1 && eyes.tick > 2000) train('barracks', 'engineer');
+    if (count('buggy') < 1) train('vehicleWorks', 'buggy');
+
+    const enemies = eyes.visibleEnemies();
+    const armour = enemies.filter((e) => e.type.armour === 'heavy' || e.type.armour === 'light').length;
+    const foot = enemies.filter((e) => e.type.armour === 'infantry').length;
+    const rifles = count('rifle');
+    const missiles = count('missile');
+    // An army that keeps up with the clock comes first. Beyond that it saves for the next building.
+    const worth = this.worth(eyes, this.army(eyes));
+    const saving = worth > this.level.armyCreditsPerMinute * floorDiv(eyes.tick, 600) + 500 && this.nextBuilding(eyes) !== undefined;
+    if (saving && credits < 2600) return orders;
+    const tanks = count('tank');
+    train('vehicleWorks', count('carrier') * 2 < tanks + foot ? 'carrier' : 'tank');
+    const vehicles = tanks + count('carrier');
+    if (rifles + missiles < 6 + vehicles) train('barracks', missiles * 2 < rifles + armour - foot ? 'missile' : 'rifle');
+    if (this.level.usesDrones && count('drone') < 4 * eyes.count('dronePad')) train('dronePad', 'drone');
+    return orders;
+  }
+
+  private army(eyes: Eyes): Unit[] {
+    return eyes.units((t, u) => t.weapon !== undefined && t.move !== 'air' && u.type !== 'buggy');
+  }
+
+  private scout(eyes: Eyes): Order[] {
+    const buggy = eyes.units((_, u) => u.type === 'buggy' && u.task === 'idle')[0];
+    if (!buggy) return [];
+    const oil = eyes.count('fuelOutpost') < this.plan.filter(([t]) => t === 'fuelOutpost').length ? this.wantedOil(eyes) : undefined;
+    if (oil && !oil.seen) return [{ kind: 'move', units: [buggy.id], ...oil.at, attack: false }];
+    // Wait at the well while the outpost is still to be paid.
+    if (oil && eyes.count('vehicleWorks') > 0) return [];
+    const places = [...eyes.scrapSites(), towards(eyes.enemyStart, eyes.home, 6500), eyes.enemyStart];
+    const goal = places[this.scoutStep++ % places.length]!;
+    return [{ kind: 'move', units: [buggy.id], x: goal.x, y: goal.y, attack: false }];
+  }
+
+  private command(eyes: Eyes): Order[] {
+    const army = this.army(eyes);
+    const alive = new Set(army.map((u) => u.id));
+    for (const id of this.wave) if (!alive.has(id)) this.wave.delete(id);
+    const orders: Order[] = [];
+
+    const threat = this.threat(eyes);
+    if (threat) {
+      const defenders = army.filter((u) => !this.wave.has(u.id) || gap(u, eyes.home) < 12000);
+      const free = defenders.filter((u) => u.focus === 0 && gap(u, threat) > 1500);
+      if (free.length > 0) orders.push({ kind: 'move', units: ids(free), ...point(threat), attack: true });
+    }
+
+    if (this.wave.size > 0) orders.push(...this.lead(eyes, army.filter((u) => this.wave.has(u.id))));
+    const waiting = army.filter((u) => !this.wave.has(u.id));
+    if (this.wave.size === 0 && !threat) {
+      const worth = this.worth(eyes, waiting);
+      const wanted = Math.min(this.level.attackCredits + this.waves * this.level.attackGrowth, MOST_ATTACK_CREDITS);
+      const full = eyes.unitCount >= eyes.rules.match.unitLimit - 3;
+      if (eyes.enemyLockdown || (eyes.tick >= this.nextAttack && (worth >= wanted || full))) {
+        for (const u of waiting) this.wave.add(u.id);
+        this.waveStrength = worth;
+        this.waveGoal = undefined;
+        this.waves++;
+      }
+    }
+    if (!threat && this.wave.size === 0) {
+      const post = towards(eyes.home, eyes.enemyStart, 6000);
+      const far = waiting.filter((u) => u.task === 'idle' && gap(u, post) > 3000);
+      if (far.length > 0) orders.push({ kind: 'move', units: ids(far), ...post, attack: true });
+    }
+    return orders;
+  }
+
+  /** Leads the attacking group: gather, go for one building, go home when it is beaten. */
+  private lead(eyes: Eyes, group: Unit[]): Order[] {
+    const known = eyes.knownBuildings();
+    const middle = { x: floorDiv(group.reduce((s, u) => s + u.x, 0), group.length), y: floorDiv(group.reduce((s, u) => s + u.y, 0), group.length) };
+    if (this.worth(eyes, group) * 3 < this.waveStrength && !eyes.enemyLockdown) {
+      this.wave.clear();
+      this.nextAttack = eyes.tick + this.level.attackEveryTicks;
+      return [{ kind: 'move', units: ids(group), ...towards(eyes.home, eyes.enemyStart, 5000), attack: false }];
+    }
+    if (this.waveGoal && !known.some((k) => k.id === this.waveGoal!.id)) this.waveGoal = undefined;
+    this.waveGoal ??= this.pickTarget(eyes, known, middle);
+    const goal: Point = this.waveGoal ?? eyes.enemyStart;
+    // Wait for the slow ones before the last stretch.
+    const late = group.filter((u) => gap(u, middle) > 3500);
+    if (late.length * 3 > group.length && gap(middle, goal) > 9000) return [{ kind: 'move', units: ids(group), ...point(middle), attack: true }];
+    const close = group.filter((u) => gap(u, goal) < 4500);
+    const fighting = eyes.visibleEnemies().some((e) => e.type.weapon && gap(e.unit, middle) < 4000);
+    const orders: Order[] = [];
+    if (this.waveGoal && close.length > 0 && !fighting) {
+      const idle = close.filter((u) => u.target !== this.waveGoal!.id);
+      if (idle.length > 0) orders.push({ kind: 'attack', units: ids(idle), target: this.waveGoal.id });
+    }
+    const marching = group.filter((u) => !close.includes(u) && u.focus === 0 && (u.task === 'idle' || gap({ x: u.goalX, y: u.goalY }, goal) > 3000));
+    if (marching.length > 0) orders.push({ kind: 'move', units: ids(marching), ...point(goal), attack: true });
+    if (!this.waveGoal && close.length > 0 && !fighting) {
+      // Nothing known here: search the rest of the plateau.
+      const search = { x: goal.x + (nextRandom(this, 17) - 8) * 1000, y: goal.y + (nextRandom(this, 17) - 8) * 1000 };
+      orders.push({ kind: 'move', units: ids(close.filter((u) => u.task === 'idle')), ...search, attack: true });
+    }
+    return orders;
+  }
+
+  private pickTarget(eyes: Eyes, known: KnownBuilding[], from: Point): KnownBuilding | undefined {
+    const score = (k: KnownBuilding): number => {
+      if (eyes.enemyLockdown && k.kind.lockdown) return 1000 - floorDiv(gap(k, from), 100);
+      const worth = this.level.picksTargets ? (TARGET_WORTH[k.type] ?? 20) : 20;
+      return worth - floorDiv(gap(k, from), 400);
+    };
+    return best(known, score);
+  }
+
+  private fly(eyes: Eyes): Order[] {
+    const ready = eyes.units((t, u) => t.move === 'air' && u.task === 'idle' && u.ammo === t.ammo);
+    if (ready.length < 2) return [];
+    const known = eyes.knownBuildings();
+    const guards = known.filter((k) => k.kind.weapon);
+    const goal = best(known, (k) => (TARGET_WORTH[k.type] ?? 0) - 25 * guards.filter((g) => gap(g, k) < 4500).length);
+    return goal ? [{ kind: 'attack', units: ids(ready), target: goal.id }] : [];
+  }
+
+  /** The enemy unit closest to one of its own buildings, if any is close. */
+  private threat(eyes: Eyes): Point | undefined {
+    const own = eyes.buildings().map((b) => eyes.middle(b));
+    let closest: Point | undefined;
+    let closestGap = 5500;
+    for (const { unit, type } of eyes.visibleEnemies()) {
+      if (!type.weapon || type.move === 'air') continue;
+      for (const at of own) {
+        const g = gap(at, unit);
+        if (g < closestGap) [closest, closestGap] = [unit, g];
+      }
+    }
+    return closest;
+  }
+
+  private worth(eyes: Eyes, units: Unit[]): number {
+    return units.reduce((s, u) => s + eyes.rules.units[u.type]!.credits, 0);
+  }
+}
+
+const ids = (units: Unit[]): number[] => units.map((u) => u.id);
+const point = ({ x, y }: Point): Point => ({ x, y });
+const gap = (a: Point, b: Point): number => distance(a.x, a.y, b.x, b.y);
+const near = (a: Point, b: Point, within: number): boolean => gap(a, b) <= within;
+
+function towards(from: Point, to: Point, by: number): Point {
+  const d = Math.max(1, gap(from, to));
+  return { x: from.x + floorDiv((to.x - from.x) * by, d), y: from.y + floorDiv((to.y - from.y) * by, d) };
+}
+
+function best<T>(items: T[], score: (item: T) => number): T | undefined {
+  let top: T | undefined;
+  let topScore = -Infinity;
+  for (const item of items) {
+    const s = score(item);
+    if (s > topScore) [top, topScore] = [item, s];
+  }
+  return top;
+}

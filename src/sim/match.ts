@@ -1,49 +1,215 @@
-// A match: orders and events go in, state comes out, ten times a second.
-import { Grid, type IslandReport } from './grid.ts';
-import type { BaseLayout, Rules } from './types.ts';
+// A match: orders go in, the world moves on, ten times a second.
+import { settle, stepDefences, stepFighter } from './combat.ts';
+import { build, finish, layPipeline, sell, stepBuildings } from './construction.ts';
+import { stepEngineer, stepHauler, stepRearming, stepTanker } from './economy.ts';
+import { floorDiv, mixHash } from './int.ts';
+import { cellMiddle } from './map.ts';
+import { formation, keepApart, startMoving } from './movement.ts';
+import { stepLockdown, stepPower, stepWeather, updateSight } from './surroundings.ts';
+import { CELL_CM, type MapData, type Order, type PlayerId, type Rules } from './types.ts';
+import { World, type Building, type Unit } from './world.ts';
 
-/** What a player may ask for. The interface, the network and the computer opponent all use this and nothing else. */
-export type Order = { kind: 'setRunning'; building: string; running: boolean };
-
-/** What the world does to a base. Scripted in tests until combat and building exist to cause it. */
-export type WorldEvent =
-  | { kind: 'lose'; building: string }
-  | { kind: 'rebuild'; building: string }
-  | { kind: 'sun'; hour: 'day' | 'dusk' | 'night' };
+export interface Result {
+  winner: PlayerId;
+  how: 'destruction' | 'lockdown' | 'surrender';
+}
 
 export class Match {
-  tick = 0;
-  islands: IslandReport[] = [];
-  readonly grid: Grid;
-  private readonly rules: Rules;
+  readonly world: World;
+  result: Result | undefined;
 
-  constructor(rules: Rules, layout: BaseLayout) {
-    this.rules = rules;
-    this.grid = new Grid(rules, layout);
+  constructor(rules: Rules, map: MapData, seed: number) {
+    this.world = new World(rules, map, seed);
+    for (const player of [0, 1] as const) this.setUp(map, player);
+    for (const p of this.world.players) updateSight(this.world, p);
   }
 
-  order(order: Order): void {
-    const b = this.grid.building(order.building);
-    // Only plants that burn fuel can be switched off. Anything else is ignored, not an error.
-    if (!b.lost && this.rules.buildings[b.type]!.fuelKw) this.grid.setRunning(order.building, order.running);
-  }
-
-  event(event: WorldEvent): void {
-    if (event.kind === 'lose') this.grid.lose(event.building);
-    else if (event.kind === 'rebuild') this.grid.rebuild(event.building);
-    else this.grid.state.sunPermille = this.rules.grid.sunPermille[event.hour];
+  /** Orders that make no sense (any more) are ignored: over a network they may arrive late. */
+  order(player: PlayerId, order: Order): void {
+    if (this.result) return;
+    const { world } = this;
+    const own = (id: number): Building | undefined => {
+      const b = world.buildings.get(id);
+      return b?.owner === player ? b : undefined;
+    };
+    switch (order.kind) {
+      case 'move': {
+        const units = this.ownUnits(player, order.units);
+        formation(world, units, order.x, order.y);
+        for (const u of units) {
+          u.task = order.attack ? 'attackMove' : 'move';
+          u.target = 0;
+          u.focus = 0;
+        }
+        break;
+      }
+      case 'attack':
+        for (const u of this.ownUnits(player, order.units)) {
+          if (!world.unitType(u).weapon) continue;
+          u.target = order.target;
+          u.focus = 0;
+          startMoving(u);
+          // A drone without ammunition reloads first.
+          u.task = world.unitType(u).ammo && u.ammo === 0 ? 'rearm' : 'attack';
+        }
+        break;
+      case 'stop':
+        for (const u of this.ownUnits(player, order.units)) {
+          settle(u);
+          u.focus = 0;
+        }
+        break;
+      case 'harvest':
+        for (const u of this.ownUnits(player, order.units)) {
+          if (!world.unitType(u).cargo) continue;
+          u.task = 'harvest';
+          u.target = order.scrap;
+          u.focus = 0;
+          startMoving(u);
+        }
+        break;
+      case 'mend':
+        for (const u of this.ownUnits(player, order.units)) {
+          if (!world.unitType(u).repairPerTick) continue;
+          u.task = 'mend';
+          u.target = order.target;
+          startMoving(u);
+        }
+        break;
+      case 'build':
+        build(world, player, order.type, order.x, order.y);
+        break;
+      case 'pipeline':
+        layPipeline(world, player, order.outpost);
+        break;
+      case 'train':
+        this.train(player, own(order.building), order.unit);
+        break;
+      case 'cancelTraining': {
+        const b = own(order.building);
+        const unit = b?.queue.pop();
+        if (!b || !unit) break;
+        world.players[player].milliCredits += world.rules.units[unit]!.credits * 1000;
+        if (b.queue.length === 0) b.trained = 0;
+        break;
+      }
+      case 'rally': {
+        const b = own(order.building);
+        if (b) [b.rallyX, b.rallyY] = [order.x, order.y];
+        break;
+      }
+      case 'sell': {
+        const b = own(order.building);
+        if (b && b.type !== 'headquarters') sell(world, b);
+        break;
+      }
+      case 'repair': {
+        const b = own(order.building);
+        if (b?.done) b.repairing = order.on;
+        break;
+      }
+      case 'setRunning': {
+        const b = own(order.building);
+        if (b && world.buildingType(b).fuelKw) b.running = order.running;
+        break;
+      }
+      case 'priority':
+        world.players[player].grid.defenceFirst = order.defenceFirst;
+        break;
+      case 'surrender':
+        this.result = { winner: player === 0 ? 1 : 0, how: 'surrender' };
+        break;
+    }
   }
 
   step(): void {
-    this.tick++;
-    this.islands = this.grid.step();
+    if (this.result) return;
+    const { world } = this;
+    world.tick++;
+    world.events = [];
+    const income = floorDiv(world.rules.match.incomePerMinute * 1000, 60 * world.rules.match.ticksPerSecond);
+    for (const p of world.players) p.milliCredits += income;
+    stepWeather(world);
+    stepBuildings(world);
+    for (const p of world.players) stepPower(world, p);
+    stepDefences(world);
+    for (const u of [...world.units.values()]) if (u.hp > 0) this.stepUnit(u);
+    keepApart(world);
+    updateSight(world, world.players[world.tick % 2]!);
+    this.checkVictory();
   }
 
-  /** Fingerprint of the full state. Two players whose hashes differ have drifted apart. */
+  /** Fingerprint of the state. Two computers whose hashes differ have drifted apart. Sight follows from it. */
   hash(): string {
-    const text = JSON.stringify([this.tick, this.grid.state]);
-    let h = 0x811c9dc5;
-    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+    const { world } = this;
+    let h = mixHash(0x811c9dc5, [world.tick, world.rng, world.weather, world.oil, this.result ?? 0]);
+    for (const u of world.units.values()) h = mixHash(h, u);
+    for (const b of world.buildings.values()) h = mixHash(h, b);
+    for (const s of world.scrap.values()) h = mixHash(h, s);
+    for (const p of world.players) {
+      const { nodes, cables, switchTimers, defenceFirst } = p.grid;
+      h = mixHash(h, [p.milliCredits, p.lockdownTicks, nodes, cables, switchTimers, defenceFirst]);
+    }
     return (h >>> 0).toString(16).padStart(8, '0');
+  }
+
+  private setUp(map: MapData, player: PlayerId): void {
+    const { world } = this;
+    const { startBuildings, startUnits } = world.rules.match;
+    // Both sides are laid out from the first start position; the second one is turned by half a circle.
+    const [cx, cy] = map.starts[0]!;
+    for (const s of startBuildings) {
+      const [w, d] = world.rules.buildings[s.type]!.size;
+      const left = cx + s.x - floorDiv(w, 2);
+      const top = cy + s.y - floorDiv(d, 2);
+      const b = player === 0 ? world.addBuilding(s.type, 0, left, top) : world.addBuilding(s.type, 1, map.size - left - w, map.size - top - d);
+      b.hp = world.buildingType(b).hp;
+      finish(world, b);
+    }
+    startUnits.forEach((type, i) => {
+      const x = cellMiddle(cx + 13 + (i % 2) * 2);
+      const y = cellMiddle(cy - 5 + floorDiv(i, 2) * 2);
+      const far = map.size * CELL_CM;
+      world.addUnit(type, player, player === 0 ? x : far - x, player === 0 ? y : far - y);
+    });
+  }
+
+  private ownUnits(player: PlayerId, ids: number[]): Unit[] {
+    const units: Unit[] = [];
+    for (const id of new Set(ids)) {
+      const u = this.world.units.get(id);
+      if (u?.owner === player && u.task !== 'fuel') units.push(u);
+    }
+    return units;
+  }
+
+  private train(player: PlayerId, b: Building | undefined, unit: string): void {
+    const { world } = this;
+    if (!b?.done || !world.buildingType(b).trains?.includes(unit) || b.queue.length >= world.rules.match.queueLimit) return;
+    if (world.unitCount(player) >= world.rules.match.unitLimit) {
+      world.alert(player, 'unitLimit', 0, 0, 50);
+      return;
+    }
+    if (world.spend(player, world.rules.units[unit]!.credits)) b.queue.push(unit);
+  }
+
+  private stepUnit(u: Unit): void {
+    const { world } = this;
+    const type = world.unitType(u);
+    if (u.task === 'fuel') stepTanker(world, u);
+    else if (u.task === 'rearm') stepRearming(world, u);
+    else if (type.cargo) stepHauler(world, u);
+    else if (type.repairPerTick) stepEngineer(world, u);
+    else if (type.weapon) stepFighter(world, u, type.weapon);
+  }
+
+  private checkVictory(): void {
+    const { world } = this;
+    for (const p of world.players) {
+      const enemy = world.players[p.id === 0 ? 1 : 0];
+      p.defeated = world.buildingsOf(p.id, (t) => t.production === true).length === 0;
+      if (p.defeated) this.result ??= { winner: enemy.id, how: 'destruction' };
+    }
+    for (const p of world.players) if (stepLockdown(world, p)) this.result ??= { winner: p.id, how: 'lockdown' };
   }
 }

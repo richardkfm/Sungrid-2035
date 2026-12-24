@@ -1,0 +1,5 @@
+{
+  "easy": { "name": "Easy", "about": "Builds slowly and attacks late with small groups.", "thinkEveryTicks": 40, "haulers": 2, "trainAhead": 1, "firstAttackTicks": 4800, "attackEveryTicks": 1800, "attackCredits": 1500, "attackGrowth": 250, "spareCredits": 900, "armyCreditsPerMinute": 300, "picksTargets": false, "usesDrones": false, "buildAtOnce": 1 },
+  "normal": { "name": "Normal", "about": "Expands, raids and goes for the buildings that hold your grid together.", "thinkEveryTicks": 20, "haulers": 4, "trainAhead": 1, "firstAttackTicks": 3000, "attackEveryTicks": 1100, "attackCredits": 2400, "attackGrowth": 700, "spareCredits": 200, "armyCreditsPerMinute": 800, "picksTargets": true, "usesDrones": true, "buildAtOnce": 1 },
+  "hard": { "name": "Hard", "about": "Plays by the same rules as you, only fast and without mercy.", "thinkEveryTicks": 10, "haulers": 5, "trainAhead": 2, "firstAttackTicks": 2100, "attackEveryTicks": 700, "attackCredits": 2400, "attackGrowth": 900, "spareCredits": 0, "armyCreditsPerMinute": 1100, "picksTargets": true, "usesDrones": true, "buildAtOnce": 2 }
+}
