@@ -1,6 +1,7 @@
 // Start screen, pause menu, help and the end of a match.
 import { levels, rules } from '../data/index.ts';
 import type { LevelId } from '../data/validate.ts';
+import { NAME_LENGTH } from '../net/wire.ts';
 import type { Quality } from '../render/scene.ts';
 import type { PlayerView } from '../sim/view.ts';
 import { el, storage } from './dom.ts';
@@ -12,11 +13,13 @@ export interface Settings {
   volume: number;
   edgeScroll: boolean;
   showStats: boolean;
+  /** Shown to the other player online. */
+  name: string;
 }
 
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
-const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true, showStats: false };
+const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true, showStats: false, name: '' };
 
 export function loadSettings(): Settings {
   try {
@@ -27,6 +30,7 @@ export function loadSettings(): Settings {
       volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
       edgeScroll: saved.edgeScroll !== false,
       showStats: saved.showStats === true,
+      name: typeof saved.name === 'string' ? saved.name.slice(0, NAME_LENGTH) : '',
     };
   } catch {
     return { ...DEFAULTS };
@@ -35,8 +39,9 @@ export function loadSettings(): Settings {
 
 export class Menu {
   readonly root = el('div.menu');
-  private readonly settings: Settings;
+  readonly settings: Settings;
   onStart: ((level: LevelId) => void) | undefined;
+  onOnline: (() => void) | undefined;
   onResume: (() => void) | undefined;
   onGiveUp: (() => void) | undefined;
   onQuit: (() => void) | undefined;
@@ -74,38 +79,41 @@ export class Menu {
       el('h1', {}, 'Sungrid 2035'),
       el('p.lead', {}, 'Italy. Two companies, one valley. Build a base, keep its grid alive and take the other one apart.'),
       list,
-      el('div.row', {}, this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'), this.button('How to play', () => this.showHelp(() => this.showStart()))),
+      el('div.row', {}, this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'), this.button('Play online', () => this.onOnline?.()), this.button('How to play', () => this.showHelp(() => this.showStart()))),
       this.settingsRow(false),
       el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
   }
 
-  showPause(): void {
+  showPause(online = false): void {
     this.show('pause',
-      el('h1', {}, 'Paused'),
+      el('h1', {}, online ? 'Menu' : 'Paused'),
+      ...(online ? [el('p.lead', {}, 'The match goes on while this is open.')] : []),
       el('div.column', {},
         this.button('Continue', () => this.onResume?.(), 'primary'),
-        this.button('How to play', () => this.showHelp(() => this.showPause())),
+        this.button('How to play', () => this.showHelp(() => this.showPause(online))),
         this.button('Give up', () => this.onGiveUp?.()),
-        this.button('Leave to start screen', () => this.onQuit?.())),
+        this.button(online ? 'Give up and leave' : 'Leave to start screen', () => this.onQuit?.())),
       this.settingsRow(true));
   }
 
-  showEnd(view: PlayerView, level: LevelId): void {
-    const result = view.result!;
-    const won = result.winner === view.player;
-    const how = {
+  /** `against` ends the sentence about the match, `left` says that the opponent went away. Without a result the connection was lost. */
+  showEnd(view: PlayerView, against: string, again: () => void, left = false, ...more: Node[]): void {
+    const { result } = view;
+    const won = result?.winner === view.player;
+    const how = !result ? 'The connection was lost for too long, so nobody wins.' : {
       destruction: won ? 'Every enemy building that made units is gone.' : 'You lost every building that made units.',
       lockdown: won ? 'Your Battery Halls held the whole grid. The enemy was locked out.' : 'The enemy held the grid long enough to lock you out.',
-      surrender: won ? 'The enemy gave up.' : 'You gave up.',
+      surrender: won ? (left ? 'The other player left the match.' : 'The enemy gave up.') : 'You gave up.',
     }[result.how];
     const { own, enemy } = view.stats;
     const line = (label: string, a: number, b: number) => el('tr', {}, el('th', { scope: 'row' }, label), el('td', {}, a.toLocaleString('en')), el('td', {}, b.toLocaleString('en')));
     this.show(won ? 'won' : 'lost',
-      el('h1', {}, won ? 'Victory' : 'Defeat'),
-      el('p.lead', {}, `${how} ${clock(view.tick)} minutes, ${levels[level].name}.`),
+      el('h1', {}, !result ? 'No result' : won ? 'Victory' : 'Defeat'),
+      el('p.lead', {}, `${how} ${clock(view.tick)} minutes, ${against}.`),
       el('table', {}, el('tr', {}, el('td'), el('th', {}, 'You'), el('th', {}, 'Enemy')),
         line('Credits from scrap', own.earned, enemy.earned), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),
-      el('div.row', {}, this.button('Play again', () => this.onStart?.(level), 'primary'), this.button('Start screen', () => this.onQuit?.())));
+      ...more,
+      el('div.row', {}, this.button('Play again', again, 'primary'), this.button('Start screen', () => this.onQuit?.())));
   }
 
   showFailure(message: string): void {
@@ -174,18 +182,18 @@ export class Menu {
       el('label', { for: 'quality' }, 'Picture', quality), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
   }
 
-  private save(): void {
+  save(): void {
     storage.write(KEY, JSON.stringify(this.settings));
     this.onSettings?.();
   }
 
-  private button(text: string, run: () => void, look = ''): HTMLButtonElement {
+  button(text: string, run: () => void, look = ''): HTMLButtonElement {
     const b = el('button', { type: 'button', class: look }, text);
     b.onclick = run;
     return b;
   }
 
-  private show(look: string, ...children: Node[]): void {
+  show(look: string, ...children: Node[]): void {
     this.root.hidden = false;
     this.root.className = `menu ${look}`;
     this.root.replaceChildren(el('div.sheet', { role: 'dialog' }, ...children));

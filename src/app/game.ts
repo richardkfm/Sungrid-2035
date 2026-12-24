@@ -1,13 +1,13 @@
 // One running match as the player sees it: the latest view, what is selected, and what the next click means.
 import { italy, rules } from '../data/index.ts';
-import type { LevelId } from '../data/validate.ts';
+import type { Packet } from '../net/wire.ts';
 import { cablesFor, cornerFor, placementProblem, usesGrid } from '../sim/construction.ts';
 import { GameMap } from '../sim/map.ts';
 import { CELL_CM, type Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { AlertKind } from '../sim/world.ts';
 import { TRAINERS } from '../ui/words.ts';
-import type { FromSimulation, ToSimulation } from './messages.ts';
+import type { FromSimulation, NetState, Opponent, ToSimulation } from './messages.ts';
 
 export type Tab = 'build' | 'train';
 
@@ -26,6 +26,13 @@ export class Game {
   lastAlert: { x: number; y: number } | undefined;
   onView: ((view: PlayerView) => void) | undefined;
   onFailure: ((message: string) => void) | undefined;
+  /** Orders for the other player's computer. */
+  onPacket: ((match: number, packet: Packet) => void) | undefined;
+  /** The match has a result. Comes before the view that shows it. */
+  onOver: (() => void) | undefined;
+  /** State of the connection. Only in online matches. */
+  net: NetState | undefined;
+  private online: number | undefined;
   onRefused: ((why: string) => void) | undefined;
   private readonly worker: Worker;
   private map = new GameMap(italy);
@@ -38,8 +45,12 @@ export class Game {
     this.worker = new Worker(new URL('./simulation.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data }: MessageEvent<FromSimulation>) => {
       if (data.kind === 'failed') this.onFailure?.(data.message);
-      else if (data.match === this.matchNumber) {
-        this.receive(data.view);
+      else if (data.match !== this.matchNumber) return;
+      else if (data.kind === 'packet') this.onPacket?.(this.online!, data.packet);
+      else if (data.kind === 'over') this.onOver?.();
+      else if (data.kind === 'net') this.net = data.state;
+      else {
+        this.take(data.view);
         const { match } = data;
         requestAnimationFrame(() => this.say({ kind: 'shown', match }));
       }
@@ -47,8 +58,9 @@ export class Game {
     this.worker.onerror = (e) => this.onFailure?.(e.message || 'The simulation could not start');
   }
 
-  start(level: LevelId, seed: number, demo: boolean, speed = 1): void {
-    this.view = undefined;
+  start(against: Opponent, seed: number, speed = 1): void {
+    this.view = this.net = undefined;
+    this.online = against.kind === 'online' ? against.start.match : undefined;
     this.selected.clear();
     this.groups.clear();
     this.placing = undefined;
@@ -57,15 +69,28 @@ export class Game {
     this.lastAlert = undefined;
     this.map = new GameMap(italy);
     this.standing.clear();
-    this.say({ kind: 'start', match: ++this.matchNumber, level, seed, demo, speed });
+    this.say({ kind: 'start', match: ++this.matchNumber, seed, speed, against });
   }
 
   order(order: Order): void {
     this.say({ kind: 'order', order });
   }
 
+  /** From the other player's computer. `match` is the number both players know it by. */
+  receive(match: number, packet: Packet): void {
+    if (match === this.online) this.say({ kind: 'packet', match: this.matchNumber, packet });
+  }
+
+  sendAgain(): void {
+    this.say({ kind: 'sendAgain' });
+  }
+
+  opponentLeft(): void {
+    this.say({ kind: 'opponentLeft' });
+  }
+
   pause(paused: boolean): void {
-    if (paused === this.paused) return;
+    if (paused === this.paused || this.online !== undefined) return;
     this.paused = paused;
     this.say({ kind: 'pause', paused });
   }
@@ -195,7 +220,7 @@ export class Game {
     if (b) this.order({ kind: 'cancelTraining', building: b.id });
   }
 
-  private receive(view: PlayerView): void {
+  private take(view: PlayerView): void {
     this.view = view;
     for (const e of view.events) if (e.kind === 'alert' && (e.x || e.y) && !QUIET.includes(e.alert)) this.lastAlert = { x: e.x, y: e.y };
     const now = new Map(view.buildings.map((b) => [b.id, `${b.type} ${b.x} ${b.y}`]));

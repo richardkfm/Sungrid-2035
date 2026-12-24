@@ -3,22 +3,28 @@ import '@fontsource/barlow-semi-condensed/latin-400.css';
 import '@fontsource/barlow-semi-condensed/latin-500.css';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '../ui/style.css';
-import { italy, rules } from '../data/index.ts';
-import type { LevelId } from '../data/validate.ts';
+import { italy, levels, rules } from '../data/index.ts';
+import { PeerExchange } from '../net/exchange.ts';
+import { readCode, Room } from '../net/room.ts';
 import { loadAssets } from '../render/assets.ts';
 import { GameScene, toMap, toScene } from '../render/scene.ts';
 import { cornerFor } from '../sim/construction.ts';
 import { CELL_CM } from '../sim/types.ts';
 import { Controls } from '../ui/controls.ts';
-import { el } from '../ui/dom.ts';
-import { Hud } from '../ui/hud.ts';
+import { el, setText } from '../ui/dom.ts';
+import { Hud, SHORT_WAIT_MS } from '../ui/hud.ts';
+import { Lobby } from '../ui/lobby.ts';
 import { Menu, loadSettings } from '../ui/menu.ts';
 import { Minimap } from '../ui/minimap.ts';
 import { Sound } from '../ui/sound.ts';
 import { BUILD_ORDER, TRAIN_ORDER } from '../ui/words.ts';
 import { Game } from './game.ts';
+import { COUNTDOWN_MS, type Opponent } from './messages.ts';
 
 const query = new URLSearchParams(location.search);
+/** Port of an exchange on this computer, for tests. */
+const localExchange = Number(query.get('exchange')) || undefined;
+const TITLE = document.title;
 const app = document.getElementById('app')!;
 const loading = document.getElementById('loading')!;
 const loadingBar = loading.querySelector('i')!;
@@ -47,7 +53,11 @@ async function run(): Promise<void> {
 
   let playing = false;
   let ended = false;
-  let level: LevelId = settings.level;
+  /** The online game, from the invite to the last match with the same opponent. */
+  let room: Room | undefined;
+  let startsAt = 0;
+  /** Counts matches, so that a late end screen does not cover the next one. */
+  let round = 0;
   const applySettings = () => {
     sound.setVolume(settings.volume);
     controls.edgeScroll = settings.edgeScroll;
@@ -55,31 +65,49 @@ async function run(): Promise<void> {
   };
   applySettings();
 
-  const start = (demo: boolean, chosen: LevelId = 'normal') => {
-    const seed = Number(query.get('seed')) || Math.floor(Math.random() * 2 ** 31);
+  /** The other player went away on purpose. */
+  let left = false;
+  const speed = Math.max(1, Math.min(20, Math.floor(Number(query.get('speed')) || 1)));
+  const fixedSeed = Math.floor(Math.abs(Number(query.get('seed')))) || undefined;
+  /** What the end screen calls the opponent. */
+  let against = '';
+
+  const start = (opponent: Opponent) => {
+    const demo = opponent.kind === 'demo';
+    const online = opponent.kind === 'online' ? opponent.start : undefined;
     playing = !demo;
-    ended = false;
-    level = chosen;
+    ended = left = false;
+    round++;
     scene.reset();
     hud.reset();
-    game.start(chosen, seed, demo, Math.min(20, Number(query.get('speed')) || 1));
+    hud.opponent = online && room?.them?.name;
+    against = opponent.kind === 'computer' ? levels[opponent.level].name : `against ${hud.opponent}`;
+    startsAt = online ? performance.now() + COUNTDOWN_MS : 0;
+    game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.speed ?? speed);
     document.body.classList.toggle('playing', !demo);
     hud.root.hidden = demo;
     controls.blocked = demo;
     controls.pings.length = 0;
-    const [x, y] = demo ? [italy.size / 2, italy.size / 2] : italy.starts[0]!;
+    // The second player starts in the opposite corner, turned by half a circle.
+    const side = online?.player === 1 ? -1 : 1;
+    const [x, y] = italy.starts[0]!.map((v) => (side === 1 ? v : italy.size - v)) as [number, number];
     Object.assign(scene.rig.goal, demo ? { distance: 150, yaw: 0 } : { distance: 165, yaw: 0 });
-    scene.rig.lookAt(toScene((x + (demo ? 0 : 3)) * CELL_CM), toScene(y * CELL_CM), true);
+    if (demo) scene.rig.lookAt(0, 0, true);
+    else scene.rig.lookAt(toScene((x + 3 * side) * CELL_CM), toScene(y * CELL_CM), true);
     scene.rig.tilt = demo ? 12 : undefined;
-    if (demo) menu.showStart();
-    else menu.hide();
+    if (!demo) menu.hide();
+  };
+  const toStartScreen = () => {
+    if (room) leaveRoom();
+    start({ kind: 'demo' });
+    menu.showStart();
   };
   const pause = () => {
     if (menu.failed || !playing || !game.view || game.view.result) return;
     if (menu.open) return resume();
     game.pause(true);
     controls.blocked = true;
-    menu.showPause();
+    menu.showPause(room !== undefined);
   };
   const resume = () => {
     game.pause(false);
@@ -87,13 +115,105 @@ async function run(): Promise<void> {
     menu.hide();
   };
 
-  menu.onStart = (chosen) => start(false, chosen);
+  const inviteFor = (code: string) => {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('join', code);
+    if (localExchange) url.searchParams.set('exchange', String(localExchange));
+    return url.href;
+  };
+  const lobby = new Lobby(menu, inviteFor);
+  const wantsMore = el('p.note', { role: 'status' });
+  /** Tells somebody who is looking at another tab. */
+  const callBack = (news: string) => {
+    if (!document.hidden) return;
+    document.title = `${news}. ${TITLE}`;
+    sound.finish(true);
+  };
+  const leaveRoom = () => {
+    const old = room;
+    room = undefined;
+    old?.leave();
+    // A reload should not try the old invite again.
+    if (query.has('join')) history.replaceState(null, '', location.pathname);
+    document.title = TITLE;
+  };
+  const enter = (host: boolean, name: string): Room => {
+    if (host) leaveRoom();
+    else room?.leave();
+    const r = new Room(new PeerExchange(localExchange), { host, name, build: __RULES__, ...(localExchange ? { seed: fixedSeed, speed } : {}) });
+    room = r;
+    let lastNews = '';
+    r.onChange = () => {
+      if (r !== room) return;
+      if (!playing) lobby.showRoom(r);
+      setText(wantsMore, r.them?.ready ? `${r.them.name} wants to play again.` : r.them ? '' : (r.note ?? r.problem ?? ''));
+      const news = r.them && r.state === 'lobby' ? (r.them.ready ? `${r.them.name} is ready` : `${r.them.name} is here`) : '';
+      // The one who sent the invite is often looking at another tab.
+      if (news && news !== lastNews) callBack(news);
+      lastNews = news;
+    };
+    r.onStart = (online) => {
+      start({ kind: 'online', start: online });
+      callBack('The match has started');
+    };
+    r.onPacket = (match, packet) => game.receive(match, packet);
+    r.onBack = () => game.sendAgain();
+    r.onGone = (why) => {
+      if (r !== room || ended) return;
+      if (why === 'left') {
+        left = true;
+        return game.opponentLeft();
+      }
+      finish();
+      menu.showEnd(game.view!, against, again, false, wantsMore);
+    };
+    lobby.showRoom(r, true);
+    return r;
+  };
+  game.onOver = () => {
+    room?.finish();
+    if (playing) callBack('The match is over');
+  };
+  game.onPacket = (match, packet) => room?.sendPacket(match, packet);
+  lobby.onOpen = (name) => void enter(true, name).open();
+  lobby.onJoin = (name, code) => void enter(false, name).join(code);
+  lobby.onReady = (ready) => room?.setReady(ready);
+  lobby.onLeave = () => {
+    const failed = room?.state === 'closed';
+    leaveRoom();
+    if (failed) lobby.showEntrance();
+    else menu.showStart();
+  };
+  /** No more orders in this match. */
+  const finish = () => {
+    ended = true;
+    controls.blocked = true;
+    hud.opponent = undefined;
+  };
+  /** Back to the lobby after a match, already ready for the next one. Or to the entrance when the other player is gone for good. */
+  const again = () => {
+    start({ kind: 'demo' });
+    if (!room || room.state === 'closed') return lobby.onLeave?.();
+    lobby.showRoom(room, true);
+    // Starts the match at once when the other player is already waiting for it.
+    if (room.state === 'lobby') room.setReady(true);
+  };
+  window.addEventListener('beforeunload', (e) => {
+    // The host's invite works only as long as this page is open.
+    if (room && room.state !== 'closed' && (room.host || (playing && !ended))) e.preventDefault();
+  });
+  window.addEventListener('pagehide', () => room?.leave());
+
+  menu.onStart = (level) => start({ kind: 'computer', level });
+  menu.onOnline = () => lobby.showEntrance();
   menu.onResume = resume;
   menu.onGiveUp = () => {
+    // Without a connection the order would reach nobody.
+    if (room && (game.net?.waiting ?? 0) > SHORT_WAIT_MS) return toStartScreen();
     resume();
     game.order({ kind: 'surrender' });
   };
-  menu.onQuit = () => start(true);
+  menu.onQuit = toStartScreen;
   menu.onSettings = applySettings;
   hud.onMenu = pause;
   hud.onStop = () => controls.stop();
@@ -103,12 +223,16 @@ async function run(): Promise<void> {
     if (playing) sound.event(event, near);
   };
   game.onRefused = (why) => hud.refuse(why);
-  game.onFailure = (message) => menu.showFailure(message);
+  game.onFailure = (message) => {
+    ended = true;
+    leaveRoom();
+    menu.showFailure(message);
+  };
   game.onView = (view) => {
     scene.update(view);
     if (!playing) {
       // The two computers behind the start screen never stop.
-      if (view.result) start(true);
+      if (view.result) start({ kind: 'demo' });
       return;
     }
     hud.events(view.events);
@@ -116,16 +240,23 @@ async function run(): Promise<void> {
     for (const e of view.events) if (e.kind === 'alert' && (e.x || e.y) && e.alert !== 'unitReady' && e.alert !== 'buildingDone') minimap.ping(e.x, e.y);
     if (view.tick % 2 === 0) minimap.draw(view, scene.outline().map((p) => ({ x: toMap(p.x), y: toMap(p.z) })));
     if (view.result && !ended) {
-      ended = true;
-      controls.blocked = true;
+      finish();
       sound.finish(view.result.winner === view.player);
-      setTimeout(() => playing && game.view?.result && menu.showEnd(game.view, level), 2600);
+      const played = room;
+      const thisRound = round;
+      setTimeout(() => {
+        if (round !== thisRound || room !== played) return;
+        if (played) menu.showEnd(view, against, again, left, wantsMore);
+        else menu.showEnd(view, against, () => menu.onStart?.(settings.level));
+      }, 2600);
     }
   };
   window.addEventListener('pointerdown', () => sound.wake());
   window.addEventListener('keydown', () => sound.wake());
-  // A match does not go on while nobody is looking.
+  // A match against the computer does not go on while nobody is looking. One against a person has to.
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) document.title = TITLE;
+    if (playing && room) return;
     if (!document.hidden) {
       if (!playing) game.pause(false);
     } else if (playing && !menu.open) pause();
@@ -152,6 +283,7 @@ async function run(): Promise<void> {
         selected: game.selected, hovered: controls.hovered, power: game.power || placing !== undefined, pings: controls.pings,
         ghost: placing && at && spot ? { type: placing, x: at.x, z: at.z, ok: !spot.problem, cables: spot.cables } : undefined,
       });
+      hud.showOnline(game.net, startsAt - now);
       hud.placeProblem = spot?.problem;
       hud.placeJoins = !placing || !spot || game.joins(placing, spot.cables);
       hud.drawLabels((b) => {
@@ -168,11 +300,13 @@ async function run(): Promise<void> {
       throw error;
     }
   };
-  start(true);
+  toStartScreen();
+  const invited = readCode(query.get('join') ?? '');
+  if (invited) lobby.showEntrance(invited);
   loading.remove();
   requestAnimationFrame(frame);
   // For the browser tests and for looking inside from the console.
-  Object.assign(window, { sungrid: { game, scene, controls } });
+  Object.assign(window, { sungrid: { game, scene, controls, get room() { return room; } } });
 }
 
 run().catch((error: unknown) => {

@@ -1,6 +1,8 @@
 // The panels around the picture. Built once, then only the parts that changed are written.
 import type { Game } from '../app/game.ts';
+import type { NetState } from '../app/messages.ts';
 import { rules } from '../data/index.ts';
+import { GIVE_UP_SECONDS } from '../net/room.ts';
 import type { BuildingType } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
@@ -14,6 +16,8 @@ interface Card {
   bar: HTMLElement;
 }
 
+/** Shorter hiccups are not worth a message. */
+export const SHORT_WAIT_MS = 1200;
 const HALLS_NEEDED = Math.ceil(rules.match.lockdown.storedKwTicks / rules.buildings.batteryHall!.store!.capacityKwTicks);
 
 export class Hud {
@@ -23,7 +27,7 @@ export class Hud {
   private readonly game: Game;
   private readonly sound: Sound;
   private readonly portraits: Map<string, string>;
-  private readonly numbers: Record<'credits' | 'power' | 'hz' | 'store' | 'sky' | 'units' | 'time', HTMLElement>;
+  private readonly numbers: Record<'credits' | 'power' | 'hz' | 'store' | 'sky' | 'units' | 'time' | 'opponent', HTMLElement>;
   private readonly meter = el('i');
   private readonly needle = el('i');
   private readonly storeBar = el('i');
@@ -36,6 +40,9 @@ export class Hud {
   private readonly lockdown = el('div.lockdown');
   private readonly mode = el('div.mode');
   private readonly labels = el('div.labels');
+  private readonly banner = el('div.banner', { role: 'status' });
+  /** Name of the other player in an online match. */
+  opponent: string | undefined;
   private readonly gridPanel = el('section.grid-panel');
   private readonly gridList = el('ul');
   private readonly steps = el('section.steps');
@@ -62,7 +69,7 @@ export class Hud {
     this.sound = sound;
     this.portraits = portraits;
     const number = () => el('b');
-    this.numbers = { credits: number(), power: number(), hz: number(), store: number(), sky: number(), units: number(), time: number() };
+    this.numbers = { credits: number(), power: number(), hz: number(), store: number(), sky: number(), units: number(), time: number(), opponent: number() };
     const item = (label: string, value: HTMLElement, title: string, ...more: Node[]) => el('div.stat', { title }, el('span', {}, label), value, ...more);
     const powerButton = el('button.power-button', { type: 'button', title: 'Shows cables, supply and use of every building (G)' }, 'Power view', el('kbd', {}, 'G'));
     powerButton.onclick = () => (game.power = !game.power);
@@ -76,6 +83,7 @@ export class Hud {
       item('Sun', this.numbers.sky, 'How much of its full output a Solar Field gives right now'),
       item('Units', this.numbers.units, 'Units and the most you may have'),
       item('Time', this.numbers.time, 'Length of the match'),
+      item('Opponent', this.numbers.opponent, 'The other player, and how long an order takes to reach both computers'),
       powerButton, menu);
     this.tabs = {
       build: el('button', { type: 'button', role: 'tab' }, 'Build', el('kbd', {}, 'B')),
@@ -87,8 +95,9 @@ export class Hud {
       (tab === 'build' ? BUILD_ORDER : TRAIN_ORDER).forEach((type, i) => this.panels[tab].append(this.card(tab, type, PANEL_KEYS[i]!)));
     }
     const side = el('aside.side', {}, this.mapSlot, el('div.tabs', { role: 'tablist' }, this.tabs.build, this.tabs.train), this.panels.build, this.panels.train);
-    this.selectionBox.hidden = this.chosen.hidden = this.gridPanel.hidden = this.steps.hidden = this.lockdown.hidden = true;
-    this.root.append(this.labels, this.selectionBox, top, el('div.left', {}, this.lockdown, this.feed, this.gridPanel, this.steps), this.mode, this.chosen, side, this.tip);
+    this.numbers.opponent.parentElement!.classList.add('opponent');
+    this.selectionBox.hidden = this.chosen.hidden = this.gridPanel.hidden = this.steps.hidden = this.lockdown.hidden = this.banner.hidden = true;
+    this.root.append(this.labels, this.selectionBox, top, el('div.left', {}, this.lockdown, this.feed, this.gridPanel, this.steps), this.mode, this.banner, this.chosen, side, this.tip);
     // Clicks on panels must not leave the keyboard focus on a button, or Space would press it again.
     this.root.addEventListener('click', () => (document.activeElement as HTMLElement | null)?.blur());
   }
@@ -99,6 +108,20 @@ export class Hud {
     this.stepsDone.clear();
     this.chosenKey = this.gridKey = this.stepsKey = '';
     this.stepsOff = storage.read('sungrid.steps') === 'off';
+  }
+
+  /** With every frame, also while no news comes from the match. `startsIn` counts down to the first tick, in ms. */
+  showOnline(net: NetState | undefined, startsIn: number): void {
+    const { opponent } = this;
+    const stat = this.numbers.opponent.parentElement!;
+    stat.hidden = opponent === undefined;
+    const waiting = net?.waiting ?? 0;
+    if (opponent) setText(this.numbers.opponent, opponent);
+    setText(stat.firstElementChild as HTMLElement, net ? `Opponent, ${net.delay} ms` : 'Opponent');
+    stat.classList.toggle('bad', waiting > SHORT_WAIT_MS);
+    const text = !opponent ? '' : startsIn > 0 ? `Against ${opponent}. Starts in ${Math.ceil(startsIn / 1000)}` : waiting > SHORT_WAIT_MS ? `Waiting for ${opponent}. The match goes on when the connection is back (${Math.max(0, GIVE_UP_SECONDS - Math.floor(waiting / 1000))} s left)` : '';
+    this.banner.hidden = text === '';
+    setText(this.banner, text);
   }
 
   refuse(why: string): void {
@@ -135,8 +158,10 @@ export class Hud {
     this.meter.style.width = `${Math.min(100, (supply / Math.max(1, supply, wanted)) * 100)}%`;
     const darkParts = all.filter((i) => i.dark).length;
     const milliHz = main?.milliHz ?? 0;
-    setText(n.hz, !main || main.dark ? 'Blackout' : `${(milliHz / 1000).toFixed(2)}${darkParts > 0 ? `, ${darkParts} dark` : ''}`);
-    n.hz.parentElement!.classList.toggle('bad', milliHz < 49500 || darkParts > 0);
+    // The grid starts with the first tick. An online match counts down before that.
+    const started = view.tick > 0;
+    setText(n.hz, !started ? '–' : !main || main.dark ? 'Blackout' : `${(milliHz / 1000).toFixed(2)}${darkParts > 0 ? `, ${darkParts} dark` : ''}`);
+    n.hz.parentElement!.classList.toggle('bad', started && (milliHz < 49500 || darkParts > 0));
     this.needle.style.left = `${Math.max(0, Math.min(100, ((milliHz - 47500) / 3000) * 100))}%`;
     const halls = this.game.ownBuildings.filter((b) => rules.buildings[b.type]!.store && main?.members.includes(b.id));
     const charge = halls.reduce((sum, b) => sum + b.chargeKwTicks, 0);

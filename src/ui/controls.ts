@@ -40,7 +40,10 @@ export class Controls {
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e));
     window.addEventListener('pointerup', (e) => this.up(e));
-    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('contextmenu', (e) => {
+      // Text fields keep their menu for copying and pasting.
+      if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+    });
     document.addEventListener('pointerleave', () => (this.mouse.inside = false));
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
