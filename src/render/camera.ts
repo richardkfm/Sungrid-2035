@@ -5,10 +5,12 @@ const NEAREST = 48;
 const FARTHEST = 250;
 
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(33, 1, 5, 900);
+  readonly camera = new THREE.PerspectiveCamera(33, 1, 5, 1400);
   /** Where it wants to be. */
   readonly goal = { x: 0, z: 0, distance: 125, yaw: 0 };
   private readonly now = { x: 0, z: 0, distance: 125, yaw: 0, y: 0 };
+  /** A fixed angle in degrees for the start screen. */
+  tilt: number | undefined;
   private shakeLeft = 0;
   private readonly heightAt: (x: number, z: number) => number;
   private readonly limit: number;
@@ -50,7 +52,7 @@ export class CameraRig {
     for (const key of ['x', 'z', 'distance', 'yaw'] as const) this.now[key] += (this.goal[key] - this.now[key]) * ease;
     const { x, z, distance, yaw } = this.now;
     this.now.y += (this.heightAt(x, z) - this.now.y) * (1 - Math.exp(-seconds * 4));
-    const pitch = THREE.MathUtils.degToRad(46 + 12 * Math.min(1, (distance - NEAREST) / 110));
+    const pitch = THREE.MathUtils.degToRad(this.tilt ?? 46 + 12 * Math.min(1, (distance - NEAREST) / 110));
     const flat = Math.cos(pitch) * distance;
     this.camera.position.set(x + Math.sin(yaw) * flat, this.now.y + Math.sin(pitch) * distance, z + Math.cos(yaw) * flat);
     this.camera.lookAt(x, this.now.y, z);

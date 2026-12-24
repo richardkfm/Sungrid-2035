@@ -66,8 +66,9 @@ async function run(): Promise<void> {
     controls.blocked = demo;
     controls.pings.length = 0;
     const [x, y] = demo ? [italy.size / 2, italy.size / 2] : italy.starts[0]!;
-    Object.assign(scene.rig.goal, demo ? { distance: 200, yaw: 0.6 } : { distance: 165, yaw: 0 });
+    Object.assign(scene.rig.goal, demo ? { distance: 150, yaw: 0 } : { distance: 165, yaw: 0 });
     scene.rig.lookAt(toScene((x + (demo ? 0 : 3)) * CELL_CM), toScene(y * CELL_CM), true);
+    scene.rig.tilt = demo ? 12 : undefined;
     if (demo) menu.showStart();
     else menu.hide();
   };
@@ -137,7 +138,8 @@ async function run(): Promise<void> {
     const seconds = Math.min(0.1, (now - before) / 1000);
     before = now;
     try {
-      if (!playing) scene.rig.goal.yaw += seconds * 0.02;
+      // A slow sway, with the hill town in the distance.
+      if (!playing) scene.rig.goal.yaw = 0.02 + Math.sin(now / 14_000) * 0.14;
       controls.step(seconds);
       const { placing } = game;
       const spot = placing && game.view ? game.preview(placing, toMap(controls.pointer.x), toMap(controls.pointer.z)) : undefined;

@@ -40,6 +40,7 @@ interface Actor {
   smokeAt: number;
 }
 
+const HAZE = 0xb9c6cc;
 const METRE = 100;
 const HALF = (italy.size * CELL_CM) / METRE / 2;
 const FLIGHT = 17;
@@ -108,7 +109,9 @@ export class GameScene {
     this.lines = new Ribbons(this.shared.uTime, 0.22, false);
     this.rig = new CameraRig((x, z) => this.heightAt(x, z), HALF * 2);
     this.ghost.visible = false;
-    this.scene.background = new THREE.Color(0x9fb0bd);
+    this.scene.background = new THREE.Color(HAZE);
+    // Only far away, where the ground ends. The usual camera never gets there.
+    this.scene.fog = new THREE.Fog(HAZE, 380, 720);
     if (this.quality.physical) this.scene.environment = this.skyLight();
     this.scene.add(this.groundMesh(), this.crowd.group, this.effects.group, this.markers.group, this.cables.mesh, this.lines.mesh, this.pipes, this.ghost, this.sky, this.sun, this.sun.target);
     this.renderer.shadowMap.enabled = this.quality.shadows > 0;
@@ -305,7 +308,7 @@ export class GameScene {
       const x = (o.x + 0.5) * (CELL_CM / METRE) - HALF;
       const z = (o.y + 0.5) * (CELL_CM / METRE) - HALF;
       const y = this.heightAt(x, z);
-      if (!view.buildings.some((b) => rules.buildings[b.type]!.offGrid === 'well' && Math.hypot(this.placeOf(b).x - x, this.placeOf(b).z - z) < 5)) this.crowd.add('well', x, y + 0.7, z, 0, PLAIN);
+      if (!view.buildings.some((b) => rules.buildings[b.type]!.offGrid === 'well' && Math.hypot(this.placeOf(b).x - x, this.placeOf(b).z - z) < 5)) this.crowd.add('well', x, Math.max(y, ...[[-6, 0], [6, 0], [0, -6], [0, 6]].map(([i, j]) => this.heightAt(x + i!, z + j!))) + 0.2, z, 0, PLAIN);
       if (o.burning > 0 && this.crowd.inView(x, y, z, 30)) {
         if (Math.random() < seconds * 40) this.effects.flame(x, y + 2 + Math.random() * 5, z, 4);
         if (Math.random() < seconds * 9) this.effects.smoke(x, y + 9, z, 5, 0.03, 5);
