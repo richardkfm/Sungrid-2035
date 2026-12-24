@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fresh-browser.ts';
 
 interface Inside {
   sungrid: {
@@ -45,7 +45,7 @@ const build = (page: Page, type: string) => page.evaluate((wanted) => {
 }, type);
 
 test('a player can build, train, see the power view, pause and give up', async ({ page }) => {
-  const errors = await open(page, 'seed=5&speed=6');
+  const errors = await open(page, 'seed=5&speed=3');
   expect(await build(page, 'barracks')).toBe(true);
   await page.waitForFunction(() => window.sungrid.game.ownBuildings.some((b) => b.type === 'barracks' && b.done));
   await page.keyboard.press('v');
@@ -71,9 +71,11 @@ test('a player can build, train, see the power view, pause and give up', async (
   await page.keyboard.press('g');
   await page.keyboard.press('Escape');
   await expect(page.locator('.menu')).toContainText('Paused');
+  // The last view from before the pause may still be on its way.
+  await page.waitForTimeout(600);
   const tick = await page.evaluate(() => window.sungrid.game.view!.tick);
   await page.waitForTimeout(800);
-  expect(await page.evaluate(() => window.sungrid.game.view!.tick)).toBeLessThanOrEqual(tick + 1);
+  expect(await page.evaluate(() => window.sungrid.game.view!.tick)).toBe(tick);
   await page.getByText('Give up').dispatchEvent('click');
   await expect(page.locator('.menu')).toContainText('Defeat', { timeout: 15_000 });
   expect(errors).toEqual([]);

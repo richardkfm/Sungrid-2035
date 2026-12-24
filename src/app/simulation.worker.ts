@@ -1,4 +1,4 @@
-// The simulation thread: runs the match ten times a second and sends the player's view after every tick.
+// The simulation thread: runs the match ten times a second and sends the player's view after every tick the page can keep up with.
 import { Computer } from '../ai/computer.ts';
 import { italy, levels, rules } from '../data/index.ts';
 import { Match } from '../sim/match.ts';
@@ -19,6 +19,10 @@ let match: Match | undefined;
 let computers: Computer[] = [];
 let paused = false;
 let next = 0;
+/** One view at a time: a slow page gets fewer, newer views instead of a growing queue. */
+let waiting = false;
+let unsent = false;
+let unsentEvents: GameEvent[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 scope.onmessage = ({ data }) => {
@@ -30,7 +34,8 @@ scope.onmessage = ({ data }) => {
     demo = data.demo;
     matchNumber = data.match;
     tickMs = 1000 / rules.match.ticksPerSecond / data.speed;
-    paused = false;
+    paused = waiting = unsent = false;
+    unsentEvents = [];
     send([]);
     next = performance.now() + tickMs;
     clearTimeout(timer);
@@ -40,7 +45,11 @@ scope.onmessage = ({ data }) => {
     // Giving up ends the match outside of a tick.
     if (match?.result) send([]);
   }
-  else {
+  else if (data.kind === 'shown') {
+    if (data.match !== matchNumber) return;
+    waiting = false;
+    if (unsent) send([]);
+  } else {
     paused = data.paused;
     next = performance.now() + tickMs;
     clearTimeout(timer);
@@ -74,6 +83,11 @@ function loop(): void {
 
 function send(events: GameEvent[]): void {
   if (!match) return;
-  const view = viewFor(match.world, 0, events, match.result, demo);
+  unsentEvents.push(...events);
+  unsent = waiting;
+  if (waiting) return;
+  waiting = true;
+  const view = viewFor(match.world, 0, unsentEvents, match.result, demo);
+  unsentEvents = [];
   scope.postMessage({ kind: 'view', match: matchNumber, view }, [view.sight.buffer]);
 }

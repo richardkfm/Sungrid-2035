@@ -38,7 +38,11 @@ export class Game {
     this.worker = new Worker(new URL('./simulation.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data }: MessageEvent<FromSimulation>) => {
       if (data.kind === 'failed') this.onFailure?.(data.message);
-      else if (data.match === this.matchNumber) this.receive(data.view);
+      else if (data.match === this.matchNumber) {
+        this.receive(data.view);
+        const { match } = data;
+        requestAnimationFrame(() => this.say({ kind: 'shown', match }));
+      }
     };
     this.worker.onerror = (e) => this.onFailure?.(e.message || 'The simulation could not start');
   }

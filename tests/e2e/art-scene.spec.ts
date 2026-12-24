@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fresh-browser.ts';
 
 for (const [code, country] of [['nl', 'Netherlands'], ['it', 'Italy'], ['fr', 'France']] as const) {
   test(`${country}: losing the switchyard splits the base, rebuilding joins it`, async ({ page }) => {
