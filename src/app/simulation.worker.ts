@@ -32,6 +32,7 @@ let next = 0;
 let waiting = false;
 let unsent = false;
 let unsentEvents: GameEvent[] = [];
+let toldOver = false;
 let netAt = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -89,7 +90,7 @@ function start({ match: number, seed, speed, against }: Extract<ToSimulation, { 
     // Behind the menu, two computers play each other.
     if (demo) computers.push(new Computer(0, level, seed ^ 0x1b873593));
   }
-  paused = waiting = unsent = false;
+  paused = waiting = unsent = toldOver = false;
   unsentEvents = [];
   send([]);
   const now = performance.now();
@@ -154,6 +155,10 @@ function reportNet(steps: Lockstep): void {
 
 function send(events: GameEvent[]): void {
   if (!match) return;
+  if (match.result && !toldOver) {
+    toldOver = true;
+    scope.postMessage({ kind: 'over', match: matchNumber }, []);
+  }
   unsentEvents.push(...events);
   if (unsentEvents.length > MOST_EVENTS) unsentEvents = unsentEvents.slice(-MOST_EVENTS);
   unsent = waiting;

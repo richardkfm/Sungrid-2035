@@ -90,7 +90,7 @@ test('two players meet through an invite, play, give up and play again', async (
   for (const page of people) await reach(page, 10);
   // Leaving hands the win to the other side.
   await anna.evaluate(() => window.sungrid.room!.leave());
-  await expect(ben.locator('.menu')).toContainText('Victory', { timeout: 20_000 });
+  await expect(ben.locator('.menu')).toContainText('The other player left the match', { timeout: 20_000 });
   expect(errors).toEqual([[], []]);
 });
 

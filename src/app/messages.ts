@@ -37,4 +37,6 @@ export type FromSimulation =
   | { kind: 'view'; match: number; view: PlayerView }
   | { kind: 'packet'; match: number; packet: Packet }
   | { kind: 'net'; match: number; state: NetState }
+  /** There is a result. Comes even when a hidden page takes no views. */
+  | { kind: 'over'; match: number }
   | { kind: 'failed'; message: string };

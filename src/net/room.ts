@@ -20,10 +20,13 @@ export interface OnlineStart {
 /** Without letters and digits that look alike. */
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
-/** The other side has been silent this long: the connection is probably dead, even if nobody said so. */
-const SILENT_MS = 6000;
-export const GIVE_UP_MS = 45_000;
-const REDIAL_MS = 3000;
+/** Seconds of silence after which the connection is probably dead, even if nobody said so. */
+const SILENT_SECONDS = 6;
+export const GIVE_UP_SECONDS = 45;
+const REDIAL_SECONDS = 3;
+const GREETING_MS = 10_000;
+/** Messages in one second. Far more than a match needs, also right after a broken connection. */
+const MOST_MESSAGES = 150;
 
 const random = (below: number): number => crypto.getRandomValues(new Uint32Array(1))[0]! % below;
 const newCode = (): string => Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[random(CODE_LETTERS.length)]).join('');
@@ -58,9 +61,13 @@ export class Room {
   /** Proves that a new connection belongs to the player who already has the seat. */
   private token = '';
   private matchNumber = 0;
-  private heardAt = 0;
+  /** Counted in seconds this page was awake, so a sleeping computer does not wake up to a lost match. */
+  private silent = 0;
+  private sinceDial = 0;
   private dialling = false;
-  private dialledAt = 0;
+  private heard = 0;
+  /** Repeated after a broken connection, in case it got lost. */
+  private lastStart: Message | undefined;
   private trips: number[] = [];
   private readonly timer: ReturnType<typeof setInterval>;
   private readonly seed: () => number;
@@ -75,6 +82,11 @@ export class Room {
     this.seed = () => options.seed ?? random(2 ** 31);
     this.speed = options.speed ?? 1;
     this.timer = setInterval(() => this.watch(), 1000);
+  }
+
+  /** False while a broken connection is being replaced. */
+  get connected(): boolean {
+    return this.link !== undefined;
   }
 
   /** Opens a game under a new code. */
@@ -158,7 +170,8 @@ export class Room {
       const hello = readMessage(text);
       if (hello?.kind !== 'hello' || this.state === 'closed') return link.close();
       const returning = this.token !== '' && hello.token === this.token;
-      if (this.them && !returning) {
+      // In the lobby, somebody new may take the seat of a player whose connection is gone.
+      if (this.them && !returning && (this.link || this.state === 'match')) {
         answer({ kind: 'full' });
         return void setTimeout(() => link.close(), 1000);
       }
@@ -177,14 +190,21 @@ export class Room {
   /** Guest: introduces itself and waits for the answer. */
   private greet(link: Link): void {
     if (this.state === 'closed') return link.close();
+    // A page that is stuck accepts connections and never answers.
+    const timer = setTimeout(() => {
+      if (this.link === link) return;
+      link.close();
+      if (!this.them) this.close('The other player does not answer. Ask them to look at their page, then try again.');
+    }, GREETING_MS);
     link.onText = (text) => {
+      clearTimeout(timer);
       const answer = readMessage(text);
-      if (answer?.kind === 'full') return this.state === 'match' ? this.gone('lost') : this.close('This game already has two players.');
+      if (answer?.kind === 'full') return this.them ? this.gone('lost') : this.close('This game already has two players.');
       if (answer?.kind !== 'hello') return link.close();
       if (answer.build !== this.build) return this.close('You two have different versions of the game. Reload the page on both sides and invite again.');
       const returning = this.token !== '' && this.token === answer.token;
-      // The host has given the match up in the meantime.
-      if (this.state === 'match' && !returning) {
+      // The host has given up waiting in the meantime.
+      if (this.them && !returning) {
         link.close();
         return this.gone('lost');
       }
@@ -192,6 +212,7 @@ export class Room {
       this.take(link, answer.name, returning);
     };
     link.onClosed = () => {
+      clearTimeout(timer);
       if (!this.them) this.close('The other player closed the game.');
     };
     link.send(JSON.stringify({ kind: 'hello', build: this.build, name: this.me.name, token: this.token } satisfies Message));
@@ -201,14 +222,19 @@ export class Room {
     const old = this.link;
     this.link = link;
     old?.close();
-    this.heardAt = performance.now();
+    this.silent = 0;
     link.onText = (text) => {
       if (this.link === link) this.hear(readMessage(text));
     };
     link.onClosed = () => {
       if (this.link === link) this.cut();
     };
-    if (returning) return this.onBack?.();
+    if (returning) {
+      this.say({ kind: 'ready', ready: this.me.ready });
+      if (this.state === 'match' && this.lastStart) this.say(this.lastStart);
+      this.onChange?.();
+      return this.onBack?.();
+    }
     this.them = { name, ready: false };
     this.me.ready = false;
     this.note = undefined;
@@ -219,7 +245,9 @@ export class Room {
   }
 
   private hear(message: Message | undefined): void {
-    this.heardAt = performance.now();
+    if (++this.heard > MOST_MESSAGES * this.speed) return this.gone('lost');
+    // In a match only packets keep it alive. Somebody who is not playing along must not hold the other one up.
+    if (this.state !== 'match' || message?.kind === 'packet') this.silent = 0;
     switch (message?.kind) {
       case 'ready':
         if (this.them) this.them.ready = message.ready;
@@ -235,7 +263,8 @@ export class Room {
         this.onChange?.();
         break;
       case 'start':
-        if (!this.host && this.state === 'lobby' && this.me.ready) this.begin(message.match, message.seed, message.guest, message.speed);
+        // Binding even if this player has just changed their mind: the host is already playing.
+        if (!this.host && this.state === 'lobby' && message.match > this.matchNumber) this.begin(message.match, message.seed, message.guest, message.speed);
         break;
       case 'packet':
         if (this.state === 'match' && message.match === this.matchNumber) this.onPacket?.(message.match, message.packet);
@@ -254,22 +283,24 @@ export class Room {
     // Chance decides who starts where.
     const guest = random(2) as PlayerId;
     const [match, seed] = [this.matchNumber + 1, this.seed()];
-    this.say({ kind: 'start', match, seed, guest, speed: this.speed });
+    this.lastStart = { kind: 'start', match, seed, guest, speed: this.speed };
+    this.say(this.lastStart);
     this.begin(match, seed, guest === 0 ? 1 : 0, this.speed);
   }
 
   private begin(match: number, seed: number, player: PlayerId, speed: number): void {
     this.matchNumber = match;
     this.me.ready = this.them!.ready = false;
-    this.heardAt = performance.now();
+    this.silent = 0;
     this.become('match');
     this.onStart?.({ match, seed, player, speed, roundTrip: this.roundTrip ?? 100 });
   }
 
-  /** The connection broke. In a match there is time to get it back. */
+  /** The connection broke. There is time to get it back, also after a match: the other side may still need the last orders. */
   private cut(): void {
     this.link = undefined;
-    if (this.state !== 'match') this.gone('lost');
+    this.sinceDial = REDIAL_SECONDS;
+    this.onChange?.();
   }
 
   private gone(why: 'left' | 'lost'): void {
@@ -295,14 +326,14 @@ export class Room {
 
   /** Once a second. */
   private watch(): void {
-    if (this.state === 'lobby') return this.ping();
-    if (this.state !== 'match') return;
-    const now = performance.now();
-    const silent = now - this.heardAt;
-    if (silent > GIVE_UP_MS) return this.gone('lost');
-    if (this.host || this.dialling || (this.link && silent < SILENT_MS) || now - this.dialledAt < REDIAL_MS) return;
+    this.heard = 0;
+    if (this.state !== 'lobby' && this.state !== 'match') return;
+    if (this.state === 'lobby') this.ping();
+    this.sinceDial++;
+    if (++this.silent > GIVE_UP_SECONDS) return this.gone('lost');
+    if (this.host || this.dialling || (this.link && this.silent < SILENT_SECONDS) || this.sinceDial < REDIAL_SECONDS) return;
     this.dialling = true;
-    this.dialledAt = now;
-    this.exchange.call(this.code).then((link) => this.state === 'match' ? this.greet(link) : link.close(), () => undefined).finally(() => (this.dialling = false));
+    this.sinceDial = 0;
+    this.exchange.call(this.code).then((link) => this.them ? this.greet(link) : link.close(), () => undefined).finally(() => (this.dialling = false));
   }
 }

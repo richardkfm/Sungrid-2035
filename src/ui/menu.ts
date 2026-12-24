@@ -92,23 +92,23 @@ export class Menu {
         this.button('Continue', () => this.onResume?.(), 'primary'),
         this.button('How to play', () => this.showHelp(() => this.showPause(online))),
         this.button('Give up', () => this.onGiveUp?.()),
-        this.button('Leave to start screen', () => this.onQuit?.())),
+        this.button(online ? 'Give up and leave' : 'Leave to start screen', () => this.onQuit?.())),
       this.settingsRow(true));
   }
 
-  /** `against` ends the sentence about the match. `again` starts the next one. */
-  showEnd(view: PlayerView, against: string, again: () => void, ...more: Node[]): void {
-    const result = view.result!;
-    const won = result.winner === view.player;
-    const how = {
+  /** `against` ends the sentence about the match, `left` says that the opponent went away. Without a result the connection was lost. */
+  showEnd(view: PlayerView, against: string, again: () => void, left = false, ...more: Node[]): void {
+    const { result } = view;
+    const won = result?.winner === view.player;
+    const how = !result ? 'The connection was lost for too long, so nobody wins.' : {
       destruction: won ? 'Every enemy building that made units is gone.' : 'You lost every building that made units.',
       lockdown: won ? 'Your Battery Halls held the whole grid. The enemy was locked out.' : 'The enemy held the grid long enough to lock you out.',
-      surrender: won ? 'The enemy gave up.' : 'You gave up.',
+      surrender: won ? (left ? 'The other player left the match.' : 'The enemy gave up.') : 'You gave up.',
     }[result.how];
     const { own, enemy } = view.stats;
     const line = (label: string, a: number, b: number) => el('tr', {}, el('th', { scope: 'row' }, label), el('td', {}, a.toLocaleString('en')), el('td', {}, b.toLocaleString('en')));
     this.show(won ? 'won' : 'lost',
-      el('h1', {}, won ? 'Victory' : 'Defeat'),
+      el('h1', {}, !result ? 'No result' : won ? 'Victory' : 'Defeat'),
       el('p.lead', {}, `${how} ${clock(view.tick)} minutes, ${against}.`),
       el('table', {}, el('tr', {}, el('td'), el('th', {}, 'You'), el('th', {}, 'Enemy')),
         line('Credits from scrap', own.earned, enemy.earned), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),

@@ -29,9 +29,10 @@ export type Message =
 
 export const NAME_LENGTH = 20;
 /** Far above what a real player sends, low enough that nobody can choke the other side. */
-const MOST_TEXT = 60_000;
-export const MOST_ORDERS = 100;
-const MOST_UNITS = 200;
+const MOST_TEXT = 20_000;
+/** Orders in one packet. The rest waits for the next. Every order may need a new route, so many at once would slow both computers down. */
+export const MOST_ORDERS = 20;
+const MOST_UNITS = 100;
 
 type Field = 'whole' | 'flag' | 'ids' | 'building' | 'unit';
 const ORDERS: { [K in Order['kind']]: Record<Exclude<keyof Extract<Order, { kind: K }>, 'kind'>, Field> } = {

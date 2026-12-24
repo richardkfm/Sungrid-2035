@@ -11,8 +11,9 @@ const HASH_EVERY = 50;
 const MOST_DELAY_MS = 1000;
 /** Ticks played in one go after this computer was held up. */
 const MOST_CATCH_UP = 20;
-/** A shorter delay is tried only after this many ticks without need for the present one. */
+/** A shorter delay is tried only after this many ticks without need for the present one, or sooner when it is far too long. */
 const CALM_TICKS = 50;
+const CALM_TICKS_FAR = 8;
 
 export class Lockstep {
   /** Both computers got the same orders and still have different matches. It cannot go on. */
@@ -74,6 +75,8 @@ export class Lockstep {
     this.confirm(packet, now);
     // Old ones come again after a broken connection. A gap closes by itself, because everything unconfirmed is sent again.
     if (packet.tick !== this.have + 1) return;
+    // An honest player cannot be further ahead: they wait for this computer's packets too.
+    if (packet.tick > this.match.world.tick + 2 * Math.ceil(MOST_DELAY_MS / this.tickMs) + 2) return;
     this.have = packet.tick;
     this.haveAt = now;
     this.theirs.set(packet.tick, packet.orders);
@@ -88,6 +91,8 @@ export class Lockstep {
 
   /** After the connection came back. */
   sendAgain(): void {
+    // The interruption says nothing about the usual travel time.
+    this.sentAt.clear();
     for (const packet of this.unconfirmed) this.send(packet);
   }
 
@@ -178,7 +183,7 @@ export class Lockstep {
     if (wanted >= this.delay) {
       this.delay = wanted;
       this.calm = 0;
-    } else if (++this.calm >= CALM_TICKS) {
+    } else if (++this.calm >= (this.delay - wanted > 1 ? CALM_TICKS_FAR : CALM_TICKS)) {
       this.delay--;
       this.calm = 0;
     }

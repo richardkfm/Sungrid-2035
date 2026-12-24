@@ -4,6 +4,8 @@ import { readCode, type Room } from '../net/room.ts';
 import { el, setText } from './dom.ts';
 import type { Menu } from './menu.ts';
 
+const ADDRESS = 'Your browsers connect directly, so the other player can see your internet address. Play with people you know.';
+
 export class Lobby {
   onOpen: ((name: string) => void) | undefined;
   onJoin: ((name: string, code: string) => void) | undefined;
@@ -35,7 +37,7 @@ export class Lobby {
     if (invited) {
       const join = () => this.onJoin?.(keepName(), invited);
       onEnter(name, join);
-      menu.show('online', el('h1', {}, 'You are invited'), el('p.lead', {}, 'One match, one against one, in Italy.'), nameField, el('div.row', {}, menu.button('Join game', join, 'primary'), back));
+      menu.show('online', el('h1', {}, 'You are invited'), el('p.lead', {}, 'One against one, in Italy.'), nameField, el('p.facts', {}, ADDRESS), el('div.row', {}, menu.button('Join game', join, 'primary'), back));
       return name.focus();
     }
     const code = el('input', { type: 'text', id: 'code', autocomplete: 'off', spellcheck: 'false' });
@@ -53,24 +55,25 @@ export class Lobby {
       menu.button('Open a game', () => this.onOpen?.(keepName()), 'primary'),
       el('div.field', {}, el('label', { for: 'code' }, 'Or join with a code or link'), el('div.beside', {}, code, menu.button('Join', join))),
       problem,
-      el('p.facts', {}, 'Your browsers connect directly, so the other player can see your internet address. Play with people you know.'),
+      el('p.facts', {}, ADDRESS),
       back);
   }
 
   /** Draws the room as it is now. */
   showRoom(room: Room, force = false): void {
     const { menu } = this;
-    setText(this.ping, room.roundTrip === undefined ? '' : `${room.roundTrip} ms to the other player`);
-    const { state, me, them, note, problem, code } = room;
-    const key = JSON.stringify([state, me, them, note, problem, code]);
+    setText(this.ping, room.roundTrip === undefined ? '' : `Response time ${room.roundTrip} ms.`);
+    const { state, me, them, note, problem, code, connected } = room;
+    const key = JSON.stringify([state, me, them, note, problem, code, connected]);
     if (key === this.key && !force) return;
     this.key = key;
     const leave = menu.button(state === 'closed' ? 'Back' : 'Leave', () => this.onLeave?.());
     if (state === 'closed') return menu.show('online', el('h1', {}, 'No game'), el('p.lead', {}, problem ?? 'The game was closed.'), leave);
     if (state === 'connecting') return menu.show('online', el('h1', {}, room.host ? 'Opening the game' : 'Joining'), el('p.lead', { role: 'status' }, 'This takes a few seconds.'), leave);
-    const seat = (name: string, ready: boolean, own: boolean) => el('li', { class: ready ? 'ready' : '' }, own ? `${name} (you)` : name, el('span', {}, ready ? 'Ready' : 'Not ready'));
+    const seat = (name: string, ready: boolean, own: boolean) => el('li', { class: ready ? 'ready' : '' }, own ? `${name} (you)` : name, el('span', {}, !them ? '' : ready ? 'Ready' : 'Not ready'));
     const children: Node[] = [el('h1', {}, them ? 'Get ready' : 'Invite a friend')];
     if (note) children.push(el('p.note', { role: 'status' }, note));
+    if (them && !connected) children.push(el('p.note', { role: 'status' }, `The connection to ${them.name} broke. Trying again.`));
     if (!them) children.push(...this.invite(code));
     children.push(el('ul.seats', {}, seat(me.name, me.ready, true), them ? seat(them.name, them.ready, false) : el('li.empty', {}, 'Waiting for the other player')));
     if (them) children.push(el('p.facts', {}, me.ready ? `The match starts when ${them.name} is ready.` : 'The match starts when both are ready. Chance decides who starts where.', ' ', this.ping));

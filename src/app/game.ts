@@ -28,6 +28,8 @@ export class Game {
   onFailure: ((message: string) => void) | undefined;
   /** Orders for the other player's computer. */
   onPacket: ((match: number, packet: Packet) => void) | undefined;
+  /** The match has a result. Comes before the view that shows it. */
+  onOver: (() => void) | undefined;
   /** State of the connection. Only in online matches. */
   net: NetState | undefined;
   private online: number | undefined;
@@ -45,6 +47,7 @@ export class Game {
       if (data.kind === 'failed') this.onFailure?.(data.message);
       else if (data.match !== this.matchNumber) return;
       else if (data.kind === 'packet') this.onPacket?.(this.online!, data.packet);
+      else if (data.kind === 'over') this.onOver?.();
       else if (data.kind === 'net') this.net = data.state;
       else {
         this.take(data.view);

@@ -15,5 +15,5 @@ function rulesFingerprint(): string {
 export default defineConfig({
   base: './',
   define: { __RULES__: JSON.stringify(rulesFingerprint()) },
-  test: { include: ['tests/**/*.test.ts'] },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000 },
 });

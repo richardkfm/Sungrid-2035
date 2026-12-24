@@ -14,12 +14,12 @@ test('anything that could upset the simulation is refused', () => {
   for (const order of [
     null, 'move', { kind: 'cheat' }, { kind: 'toString' }, { kind: 'move', units: 5, x: 1, y: 1, attack: true }, { kind: 'move', units: [1.5], x: 1, y: 1, attack: true },
     { kind: 'move', units: [1], x: null, y: 1, attack: true }, { kind: 'move', units: [1], x: 1, y: 1 }, { kind: 'build', type: 'constructor', x: 1, y: 1 },
-    { kind: 'train', building: 1, unit: '__proto__' }, { kind: 'stop', units: Array(500).fill(1) },
+    { kind: 'train', building: 1, unit: '__proto__' }, { kind: 'stop', units: Array(101).fill(1) },
   ]) {
     expect(readOrder(order)).toBeUndefined();
     expect(readMessage(packet([order]))).toBeUndefined();
   }
-  expect(readMessage(packet(Array(101).fill({ kind: 'surrender' })))).toBeUndefined();
+  expect(readMessage(packet(Array(21).fill({ kind: 'surrender' })))).toBeUndefined();
   for (const text of ['', '[]', '{"kind":"start","match":1,"seed":-1,"guest":0,"speed":1}', '{"kind":"start","match":1,"seed":1,"guest":2,"speed":1}', 'x'.repeat(70_000), new ArrayBuffer(8)]) expect(readMessage(text)).toBeUndefined();
 });
 

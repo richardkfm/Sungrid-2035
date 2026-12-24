@@ -102,6 +102,8 @@ test('after a cut of twelve seconds the match goes on where it stopped', () => {
   for (const s of sides) {
     expect(s.longestWait).toBeGreaterThan(10_000);
     expect(s.match.world.tick).toBeGreaterThan(640);
+    // The cut itself does not count as a slow connection.
+    expect(s.steps.delay).toBeLessThanOrEqual(2);
   }
 });
 
@@ -111,6 +113,14 @@ test('notices when the two matches are not the same any more', () => {
   sides[0]!.match.world.players[0].milliCredits += 1000;
   run(20_000);
   expect(sides.every((s) => s.steps.drifted)).toBe(true);
+});
+
+test('packets from far in the future are not kept', () => {
+  const { sides, run } = pair({ travel: 20, jitter: 0 });
+  run(2_000, false);
+  const { steps, match } = sides[0]!;
+  for (let i = 0; i < 5000; i++) steps.receive({ tick: match.world.tick + i, orders: [], at: 0, have: 0, held: 0 }, 2000);
+  expect((steps as unknown as { theirs: Map<number, unknown> }).theirs.size).toBeLessThan(30);
 });
 
 test('giving up ends the match for both', () => {

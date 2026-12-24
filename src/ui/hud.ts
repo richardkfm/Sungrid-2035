@@ -2,7 +2,7 @@
 import type { Game } from '../app/game.ts';
 import type { NetState } from '../app/messages.ts';
 import { rules } from '../data/index.ts';
-import { GIVE_UP_MS } from '../net/room.ts';
+import { GIVE_UP_SECONDS } from '../net/room.ts';
 import type { BuildingType } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
@@ -17,7 +17,7 @@ interface Card {
 }
 
 /** Shorter hiccups are not worth a message. */
-const SHORT_WAIT_MS = 1200;
+export const SHORT_WAIT_MS = 1200;
 const HALLS_NEEDED = Math.ceil(rules.match.lockdown.storedKwTicks / rules.buildings.batteryHall!.store!.capacityKwTicks);
 
 export class Hud {
@@ -95,6 +95,7 @@ export class Hud {
       (tab === 'build' ? BUILD_ORDER : TRAIN_ORDER).forEach((type, i) => this.panels[tab].append(this.card(tab, type, PANEL_KEYS[i]!)));
     }
     const side = el('aside.side', {}, this.mapSlot, el('div.tabs', { role: 'tablist' }, this.tabs.build, this.tabs.train), this.panels.build, this.panels.train);
+    this.numbers.opponent.parentElement!.classList.add('opponent');
     this.selectionBox.hidden = this.chosen.hidden = this.gridPanel.hidden = this.steps.hidden = this.lockdown.hidden = this.banner.hidden = true;
     this.root.append(this.labels, this.selectionBox, top, el('div.left', {}, this.lockdown, this.feed, this.gridPanel, this.steps), this.mode, this.banner, this.chosen, side, this.tip);
     // Clicks on panels must not leave the keyboard focus on a button, or Space would press it again.
@@ -115,9 +116,10 @@ export class Hud {
     const stat = this.numbers.opponent.parentElement!;
     stat.hidden = opponent === undefined;
     const waiting = net?.waiting ?? 0;
-    if (opponent) setText(this.numbers.opponent, net ? `${opponent}, ${net.delay} ms` : opponent);
+    if (opponent) setText(this.numbers.opponent, opponent);
+    setText(stat.firstElementChild as HTMLElement, net ? `Opponent, ${net.delay} ms` : 'Opponent');
     stat.classList.toggle('bad', waiting > SHORT_WAIT_MS);
-    const text = !opponent ? '' : startsIn > 0 ? `Against ${opponent}. Starts in ${Math.ceil(startsIn / 1000)}` : waiting > SHORT_WAIT_MS ? `Waiting for ${opponent}. The match goes on when the connection is back (${Math.ceil((GIVE_UP_MS - waiting) / 1000)} s left)` : '';
+    const text = !opponent ? '' : startsIn > 0 ? `Against ${opponent}. Starts in ${Math.ceil(startsIn / 1000)}` : waiting > SHORT_WAIT_MS ? `Waiting for ${opponent}. The match goes on when the connection is back (${Math.max(0, GIVE_UP_SECONDS - Math.floor(waiting / 1000))} s left)` : '';
     this.banner.hidden = text === '';
     setText(this.banner, text);
   }

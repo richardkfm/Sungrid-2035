@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CodeTaken, NoConnection, type Exchange, type Link } from '../../src/net/exchange.ts';
-import { GIVE_UP_MS, readCode, Room, type OnlineStart } from '../../src/net/room.ts';
+import { GIVE_UP_SECONDS, readCode, Room, type OnlineStart } from '../../src/net/room.ts';
 
 /** Connects rooms inside this test, 20 ms apart. */
 class Wire {
@@ -164,9 +164,66 @@ test('a silent connection is replaced, and given up after a while', async () => 
   await pass(5000);
   expect([anna.news.at(-1), ben.news.at(-1)]).toEqual(['back', 'back']);
   wire.down = true;
-  await pass(GIVE_UP_MS + 10_000);
+  await pass((GIVE_UP_SECONDS + 10) * 1000);
   expect([anna.news.at(-1), ben.news.at(-1)]).toEqual(['lost', 'lost']);
   expect([anna.room.state, ben.room.state]).toEqual(['waiting', 'closed']);
+});
+
+test('changing your mind just as the match starts does not leave the other one alone', async () => {
+  const { anna, ben } = await met();
+  ben.room.setReady(true);
+  await pass(100);
+  anna.room.setReady(true);
+  ben.room.setReady(false);
+  await pass(100);
+  expect([anna.room.state, ben.room.state]).toEqual(['match', 'match']);
+});
+
+test('a start that got lost with the connection arrives with the next one', async () => {
+  const { wire, anna, ben } = await met();
+  ben.room.setReady(true);
+  await pass(100);
+  wire.down = true;
+  anna.room.setReady(true);
+  await pass(8000);
+  expect([anna.starts.length, ben.starts.length]).toEqual([1, 0]);
+  wire.down = false;
+  await pass(6000);
+  expect(ben.starts).toHaveLength(1);
+});
+
+test('the connection comes back when only one side has seen the end of the match', async () => {
+  for (const first of ['anna', 'ben'] as const) {
+    const { wire, anna, ben } = await playing();
+    ({ anna, ben })[first].room.finish();
+    wire.links[0]!.close();
+    await pass(8000);
+    expect([anna.news, ben.news]).toEqual([['back'], ['back']]);
+    expect(anna.room.them?.name).toBe('Ben');
+  }
+});
+
+test('somebody who talks without playing along does not hold up the match', async () => {
+  const { anna, ben } = await playing();
+  ben.room.finish();
+  await pass((GIVE_UP_SECONDS + 5) * 1000);
+  expect(anna.news).toEqual(['lost']);
+});
+
+test('a flood of messages ends the connection', async () => {
+  const { wire, anna } = await met();
+  for (let i = 0; i < 500; i++) wire.links[0]!.send(JSON.stringify({ kind: 'ping', at: 1 }));
+  await pass(100);
+  expect(anna.room.them).toBeUndefined();
+});
+
+test('joining a page that never answers ends after a while', async () => {
+  const wire = new Wire();
+  wire.waiting.set('ABC234', () => undefined);
+  const ben = player(wire, 'Ben', false);
+  await ben.room.join('ABC234');
+  await pass(11_000);
+  expect(ben.room.problem).toContain('does not answer');
 });
 
 test('a code that is in use is replaced by another', async () => {

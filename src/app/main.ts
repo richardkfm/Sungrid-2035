@@ -12,7 +12,7 @@ import { cornerFor } from '../sim/construction.ts';
 import { CELL_CM } from '../sim/types.ts';
 import { Controls } from '../ui/controls.ts';
 import { el, setText } from '../ui/dom.ts';
-import { Hud } from '../ui/hud.ts';
+import { Hud, SHORT_WAIT_MS } from '../ui/hud.ts';
 import { Lobby } from '../ui/lobby.ts';
 import { Menu, loadSettings } from '../ui/menu.ts';
 import { Minimap } from '../ui/minimap.ts';
@@ -65,6 +65,8 @@ async function run(): Promise<void> {
   };
   applySettings();
 
+  /** The other player went away on purpose. */
+  let left = false;
   const speed = Math.max(1, Math.min(20, Math.floor(Number(query.get('speed')) || 1)));
   const fixedSeed = Math.floor(Math.abs(Number(query.get('seed')))) || undefined;
   /** What the end screen calls the opponent. */
@@ -74,7 +76,7 @@ async function run(): Promise<void> {
     const demo = opponent.kind === 'demo';
     const online = opponent.kind === 'online' ? opponent.start : undefined;
     playing = !demo;
-    ended = false;
+    ended = left = false;
     round++;
     scene.reset();
     hud.reset();
@@ -96,7 +98,7 @@ async function run(): Promise<void> {
     if (!demo) menu.hide();
   };
   const toStartScreen = () => {
-    leaveRoom();
+    if (room) leaveRoom();
     start({ kind: 'demo' });
     menu.showStart();
   };
@@ -121,6 +123,12 @@ async function run(): Promise<void> {
   };
   const lobby = new Lobby(menu, inviteFor);
   const wantsMore = el('p.note', { role: 'status' });
+  /** Tells somebody who is looking at another tab. */
+  const callBack = (news: string) => {
+    if (!document.hidden) return;
+    document.title = `${news}. ${TITLE}`;
+    sound.finish(true);
+  };
   const leaveRoom = () => {
     const old = room;
     room = undefined;
@@ -130,45 +138,69 @@ async function run(): Promise<void> {
     document.title = TITLE;
   };
   const enter = (host: boolean, name: string): Room => {
-    leaveRoom();
-    const r = new Room(new PeerExchange(localExchange), { host, name, build: __RULES__, seed: fixedSeed, speed });
+    if (host) leaveRoom();
+    else room?.leave();
+    const r = new Room(new PeerExchange(localExchange), { host, name, build: __RULES__, ...(localExchange ? { seed: fixedSeed, speed } : {}) });
     room = r;
+    let lastNews = '';
     r.onChange = () => {
       if (r !== room) return;
       if (!playing) lobby.showRoom(r);
       setText(wantsMore, r.them?.ready ? `${r.them.name} wants to play again.` : r.them ? '' : (r.note ?? r.problem ?? ''));
+      const news = r.them && r.state === 'lobby' ? (r.them.ready ? `${r.them.name} is ready` : `${r.them.name} is here`) : '';
       // The one who sent the invite is often looking at another tab.
-      if (r.state === 'lobby' && document.hidden) document.title = `${r.them!.name} is here. ${TITLE}`;
+      if (news && news !== lastNews) callBack(news);
+      lastNews = news;
     };
-    r.onStart = (online) => start({ kind: 'online', start: online });
+    r.onStart = (online) => {
+      start({ kind: 'online', start: online });
+      callBack('The match has started');
+    };
     r.onPacket = (match, packet) => game.receive(match, packet);
     r.onBack = () => game.sendAgain();
     r.onGone = (why) => {
       if (r !== room || ended) return;
-      if (why === 'left') return game.opponentLeft();
-      start({ kind: 'demo' });
-      lobby.showRoom(r, true);
+      if (why === 'left') {
+        left = true;
+        return game.opponentLeft();
+      }
+      finish();
+      menu.showEnd(game.view!, against, again, false, wantsMore);
     };
     lobby.showRoom(r, true);
     return r;
+  };
+  game.onOver = () => {
+    room?.finish();
+    if (playing) callBack('The match is over');
   };
   game.onPacket = (match, packet) => room?.sendPacket(match, packet);
   lobby.onOpen = (name) => void enter(true, name).open();
   lobby.onJoin = (name, code) => void enter(false, name).join(code);
   lobby.onReady = (ready) => room?.setReady(ready);
   lobby.onLeave = () => {
+    const failed = room?.state === 'closed';
     leaveRoom();
-    menu.showStart();
+    if (failed) lobby.showEntrance();
+    else menu.showStart();
   };
-  /** Back to the lobby after a match, already ready for the next one. */
+  /** No more orders in this match. */
+  const finish = () => {
+    ended = true;
+    controls.blocked = true;
+    hud.opponent = undefined;
+  };
+  /** Back to the lobby after a match, already ready for the next one. Or to the entrance when the other player is gone for good. */
   const again = () => {
     start({ kind: 'demo' });
-    lobby.showRoom(room!, true);
+    if (!room || room.state === 'closed') return lobby.onLeave?.();
+    lobby.showRoom(room, true);
     // Starts the match at once when the other player is already waiting for it.
-    if (room?.state === 'lobby') room.setReady(true);
+    if (room.state === 'lobby') room.setReady(true);
   };
   window.addEventListener('beforeunload', (e) => {
-    if (playing && !ended && room) e.preventDefault();
+    // The host's invite works only as long as this page is open.
+    if (room && room.state !== 'closed' && (room.host || (playing && !ended))) e.preventDefault();
   });
   window.addEventListener('pagehide', () => room?.leave());
 
@@ -176,6 +208,8 @@ async function run(): Promise<void> {
   menu.onOnline = () => lobby.showEntrance();
   menu.onResume = resume;
   menu.onGiveUp = () => {
+    // Without a connection the order would reach nobody.
+    if (room && (game.net?.waiting ?? 0) > SHORT_WAIT_MS) return toStartScreen();
     resume();
     game.order({ kind: 'surrender' });
   };
@@ -206,15 +240,13 @@ async function run(): Promise<void> {
     for (const e of view.events) if (e.kind === 'alert' && (e.x || e.y) && e.alert !== 'unitReady' && e.alert !== 'buildingDone') minimap.ping(e.x, e.y);
     if (view.tick % 2 === 0) minimap.draw(view, scene.outline().map((p) => ({ x: toMap(p.x), y: toMap(p.z) })));
     if (view.result && !ended) {
-      ended = true;
-      controls.blocked = true;
+      finish();
       sound.finish(view.result.winner === view.player);
       const played = room;
       const thisRound = round;
-      played?.finish();
       setTimeout(() => {
         if (round !== thisRound || room !== played) return;
-        if (played) menu.showEnd(view, against, again, wantsMore);
+        if (played) menu.showEnd(view, against, again, left, wantsMore);
         else menu.showEnd(view, against, () => menu.onStart?.(settings.level));
       }, 2600);
     }
