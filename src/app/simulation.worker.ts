@@ -6,9 +6,13 @@ import type { GameEvent } from '../sim/world.ts';
 import { viewFor } from '../sim/view.ts';
 import type { FromSimulation, ToSimulation } from './messages.ts';
 
-const TICK_MS = 1000 / rules.match.ticksPerSecond;
+/** Real time between two ticks. Shorter only when somebody tests with ?speed=. */
+let tickMs = 1000 / rules.match.ticksPerSecond;
+let demo = false;
+/** Tells views of this match from late ones of the match before. */
+let matchNumber = 0;
 /** After a long pause (a hidden tab), carry on from here instead of racing to catch up. */
-const MOST_CATCH_UP = 5;
+const MOST_CATCH_UP = 20;
 
 const scope = self as unknown as { postMessage(message: FromSimulation, transfer: Transferable[]): void; onmessage: ((e: MessageEvent<ToSimulation>) => void) | null };
 let match: Match | undefined;
@@ -23,15 +27,18 @@ scope.onmessage = ({ data }) => {
     computers = [new Computer(1, levels[data.level], data.seed ^ 0x5bd1e995)];
     // Behind the menu, two computers play each other.
     if (data.demo) computers.push(new Computer(0, levels[data.level], data.seed ^ 0x1b873593));
+    demo = data.demo;
+    matchNumber = data.match;
+    tickMs = 1000 / rules.match.ticksPerSecond / data.speed;
     paused = false;
     send([]);
-    next = performance.now() + TICK_MS;
+    next = performance.now() + tickMs;
     clearTimeout(timer);
     loop();
   } else if (data.kind === 'order') match?.order(0, data.order);
   else {
     paused = data.paused;
-    next = performance.now() + TICK_MS;
+    next = performance.now() + tickMs;
   }
 };
 
@@ -45,7 +52,7 @@ function loop(): void {
       for (const c of computers) for (const order of c.think(match.world)) match.order(c.player, order);
       match.step();
       events.push(...match.world.events);
-      next += TICK_MS;
+      next += tickMs;
       ticks++;
     }
   } catch (error) {
@@ -53,12 +60,12 @@ function loop(): void {
     scope.postMessage({ kind: 'failed', message: error instanceof Error ? error.message : String(error) }, []);
     return;
   }
-  if (performance.now() > next + TICK_MS) next = performance.now() + TICK_MS;
+  if (performance.now() > next + tickMs) next = performance.now() + tickMs;
   send(events);
 }
 
 function send(events: GameEvent[]): void {
   if (!match) return;
-  const view = viewFor(match.world, 0, events, match.result);
-  scope.postMessage({ kind: 'view', view }, [view.sight.buffer]);
+  const view = viewFor(match.world, 0, events, match.result, demo);
+  scope.postMessage({ kind: 'view', match: matchNumber, view }, [view.sight.buffer]);
 }

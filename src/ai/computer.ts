@@ -44,7 +44,7 @@ const TARGET_WORTH: Record<string, number> = {
 };
 
 /** Attacks never need to be larger than this. */
-const MOST_ATTACK_CREDITS = 9000;
+const MOST_ATTACK_CREDITS = 15000;
 
 export class Computer {
   readonly player: PlayerId;
@@ -58,6 +58,10 @@ export class Computer {
   private waves = 0;
   private nextAttack: number;
   private scoutStep = 0;
+  private nextScout = 0;
+  /** Drones still to be trained for this flight, and when the next one may start. */
+  private flight = 0;
+  private nextFlight = 0;
 
   constructor(player: PlayerId, level: ComputerLevel, seed: number) {
     this.player = player;
@@ -184,7 +188,8 @@ export class Computer {
     }
     if (opening && eyes.tick < 2400 && credits < 1700) return orders;
     if (count('engineer') < 1 && eyes.tick > 2000) train('barracks', 'engineer');
-    if (count('buggy') < 1) train('vehicleWorks', 'buggy');
+    // Scouts die often. A new one every two minutes is enough.
+    if (count('buggy') < 1 && eyes.tick >= this.nextScout && train('vehicleWorks', 'buggy')) this.nextScout = eyes.tick + 1200;
 
     const enemies = eyes.visibleEnemies();
     const armour = enemies.filter((e) => e.type.armour === 'heavy' || e.type.armour === 'light').length;
@@ -199,7 +204,14 @@ export class Computer {
     train('vehicleWorks', count('carrier') * 2 < tanks + foot ? 'carrier' : 'tank');
     const vehicles = tanks + count('carrier');
     if (rifles + missiles < 6 + vehicles) train('barracks', missiles * 2 < rifles + armour - foot ? 'missile' : 'rifle');
-    if (this.level.usesDrones && count('drone') < 4 * eyes.count('dronePad')) train('dronePad', 'drone');
+    // Drones come in flights of four, and a lost flight is not replaced at once.
+    if (this.level.usesDrones && eyes.count('dronePad') > 0 && (this.flight > 0 || eyes.tick >= this.nextFlight) && this.strikeGoal(eyes)) {
+      if (this.flight === 0) {
+        this.flight = 4;
+        this.nextFlight = eyes.tick + 2400;
+      }
+      if (train('dronePad', 'drone')) this.flight--;
+    }
     return orders;
   }
 
@@ -296,11 +308,16 @@ export class Computer {
 
   private fly(eyes: Eyes): Order[] {
     const ready = eyes.units((t, u) => t.move === 'air' && u.task === 'idle' && u.ammo === t.ammo);
-    if (ready.length < 2) return [];
+    if (ready.length < 3) return [];
+    const goal = this.strikeGoal(eyes);
+    return goal ? [{ kind: 'attack', units: ids(ready), target: goal.id }] : [];
+  }
+
+  /** A building worth a flight that no known turret covers. */
+  private strikeGoal(eyes: Eyes): KnownBuilding | undefined {
     const known = eyes.knownBuildings();
     const guards = known.filter((k) => k.kind.weapon);
-    const goal = best(known, (k) => (TARGET_WORTH[k.type] ?? 0) - 25 * guards.filter((g) => gap(g, k) < 4500).length);
-    return goal ? [{ kind: 'attack', units: ids(ready), target: goal.id }] : [];
+    return best(known.filter((k) => !guards.some((g) => gap(g, k) < 4800)), (k) => TARGET_WORTH[k.type] ?? 0);
   }
 
   /** The enemy unit closest to one of its own buildings, if any is close. */

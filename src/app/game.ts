@@ -1,0 +1,203 @@
+// One running match as the player sees it: the latest view, what is selected, and what the next click means.
+import { italy, rules } from '../data/index.ts';
+import type { LevelId } from '../data/validate.ts';
+import { cablesFor, cornerFor, placementProblem } from '../sim/construction.ts';
+import { GameMap } from '../sim/map.ts';
+import { CELL_CM, type Order } from '../sim/types.ts';
+import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
+import type { AlertKind } from '../sim/world.ts';
+import { TRAINERS } from '../ui/words.ts';
+import type { FromSimulation, ToSimulation } from './messages.ts';
+
+export type Tab = 'build' | 'train';
+
+export class Game {
+  view: PlayerView | undefined;
+  readonly selected = new Set<number>();
+  readonly groups = new Map<string, number[]>();
+  /** Building type waiting for a place. */
+  placing: string | undefined;
+  /** The next left click is an attack-move. */
+  aiming = false;
+  power = false;
+  tab: Tab = 'build';
+  paused = false;
+  /** Where the last alert happened, in cm. */
+  lastAlert: { x: number; y: number } | undefined;
+  onView: ((view: PlayerView) => void) | undefined;
+  onFailure: ((message: string) => void) | undefined;
+  onRefused: ((why: string) => void) | undefined;
+  private readonly worker: Worker;
+  private map = new GameMap(italy);
+  private matchNumber = 0;
+  private standing = new Map<number, string>();
+
+  constructor() {
+    this.worker = new Worker(new URL('./simulation.worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = ({ data }: MessageEvent<FromSimulation>) => {
+      if (data.kind === 'failed') this.onFailure?.(data.message);
+      else if (data.match === this.matchNumber) this.receive(data.view);
+    };
+    this.worker.onerror = (e) => this.onFailure?.(e.message || 'The simulation could not start');
+  }
+
+  start(level: LevelId, seed: number, demo: boolean, speed = 1): void {
+    this.view = undefined;
+    this.selected.clear();
+    this.groups.clear();
+    this.placing = undefined;
+    this.aiming = this.power = this.paused = false;
+    this.tab = 'build';
+    this.lastAlert = undefined;
+    this.map = new GameMap(italy);
+    this.standing.clear();
+    this.say({ kind: 'start', match: ++this.matchNumber, level, seed, demo, speed });
+  }
+
+  order(order: Order): void {
+    this.say({ kind: 'order', order });
+  }
+
+  pause(paused: boolean): void {
+    if (paused === this.paused) return;
+    this.paused = paused;
+    this.say({ kind: 'pause', paused });
+  }
+
+  unit(id: number): UnitView | undefined {
+    return this.view?.units.find((u) => u.id === id);
+  }
+
+  building(id: number): BuildingView | undefined {
+    return this.view?.buildings.find((b) => b.id === id);
+  }
+
+  get ownUnits(): UnitView[] {
+    return this.view?.units.filter((u) => u.owner === this.view!.player && u.type !== 'tanker') ?? [];
+  }
+
+  get ownBuildings(): BuildingView[] {
+    return this.view?.buildings.filter((b) => b.owner === this.view!.player) ?? [];
+  }
+
+  /** Selected units that take orders. */
+  get squad(): UnitView[] {
+    return this.ownUnits.filter((u) => this.selected.has(u.id));
+  }
+
+  /** The one selected building, or none. */
+  get chosenBuilding(): BuildingView | undefined {
+    const [id] = this.selected;
+    return this.selected.size === 1 ? this.building(id!) : undefined;
+  }
+
+  select(ids: Iterable<number>, add = false): void {
+    if (!add) this.selected.clear();
+    for (const id of ids) {
+      if (add && this.selected.has(id)) this.selected.delete(id);
+      else this.selected.add(id);
+    }
+    // Buildings and enemies are looked at one at a time.
+    if (this.selected.size > 1) {
+      const own = new Set(this.ownUnits.map((u) => u.id));
+      for (const id of this.selected) if (!own.has(id)) this.selected.delete(id);
+    }
+    const b = this.chosenBuilding;
+    if (b?.owner === this.view?.player && b && rules.buildings[b.type]!.trains) this.tab = 'train';
+  }
+
+  startPlacing(type: string): void {
+    const problem = this.lockedBecause(type);
+    if (problem) return this.onRefused?.(problem);
+    this.placing = this.placing === type ? undefined : type;
+    this.aiming = false;
+  }
+
+  /** Why a building cannot be ordered at all right now. */
+  lockedBecause(type: string): string | undefined {
+    const kind = rules.buildings[type]!;
+    if (!this.view) return 'Not ready';
+    if (!this.view.unlocked.includes(type)) return kind.needs ? `Needs a ${rules.buildings[kind.needs]!.name}` : 'Needs a Headquarters';
+    return this.view.credits < kind.credits ? 'Not enough Credits' : undefined;
+  }
+
+  /** The ghost of a building with its middle on this spot (cm). */
+  preview(type: string, xCm: number, yCm: number): { cx: number; cy: number; problem: string | undefined; cables: number[] } {
+    let cx = Math.floor(xCm / CELL_CM);
+    let cy = Math.floor(yCm / CELL_CM);
+    const view = this.view!;
+    if (rules.buildings[type]!.offGrid === 'well') {
+      // Snaps to the seep, because it has to stand on it exactly.
+      const seep = view.oil.find((o) => Math.hypot(o.x - cx, o.y - cy) < 6);
+      if (seep) [cx, cy] = [seep.x, seep.y];
+    }
+    const buildings = view.buildings.map((b) => ({ id: b.id, type: b.type, owner: b.owner, x: b.x, y: b.y, done: b.done }));
+    const plan = { rules, map: this.map, buildings, oil: view.oil, scrap: italy.scrap, player: view.player, sees: (cell: number) => view.sight[cell] === 2 };
+    const [left, top] = cornerFor(rules, type, cx, cy);
+    return { cx, cy, problem: placementProblem(plan, type, cx, cy), cables: cablesFor(rules, buildings, view.player, type, left, top) };
+  }
+
+  /** Orders the placed building. True when the click did something. */
+  place(xCm: number, yCm: number, keepGoing: boolean): boolean {
+    const type = this.placing!;
+    const { cx, cy, problem } = this.preview(type, xCm, yCm);
+    const why = problem ?? this.lockedBecause(type);
+    if (why) {
+      this.onRefused?.(why);
+      return false;
+    }
+    this.order({ kind: 'build', type, x: cx, y: cy });
+    if (!keepGoing) this.placing = undefined;
+    return true;
+  }
+
+  /** The building that will train this unit soonest: the selected one if it can, otherwise the one with the shortest queue. */
+  trainerFor(unit: string): BuildingView | undefined {
+    const able = this.ownBuildings.filter((b) => b.done && rules.buildings[b.type]!.trains?.includes(unit));
+    const chosen = this.chosenBuilding;
+    if (chosen && able.includes(chosen)) return chosen;
+    return able.sort((a, b) => a.queue.length - b.queue.length || Number(b.lit) - Number(a.lit))[0];
+  }
+
+  train(unit: string): void {
+    const trainer = this.trainerFor(unit);
+    const { view } = this;
+    if (!view) return;
+    if (!trainer) return this.onRefused?.(`Needs a ${rules.buildings[TRAINERS[unit]!]!.name}`);
+    if (trainer.queue.length >= rules.match.queueLimit) return this.onRefused?.('The queue is full');
+    if (view.credits < rules.units[unit]!.credits) return this.onRefused?.('Not enough Credits');
+    if (view.unitCount >= rules.match.unitLimit) return this.onRefused?.(`Unit limit of ${rules.match.unitLimit} reached`);
+    this.order({ kind: 'train', building: trainer.id, unit });
+  }
+
+  /** Takes the last unit of this type out of a queue. The simulation always removes from the end. */
+  cancel(unit: string): void {
+    const chosen = this.chosenBuilding;
+    const queues = this.ownBuildings.filter((b) => b.queue[b.queue.length - 1] === unit);
+    const b = chosen && queues.includes(chosen) ? chosen : queues[0];
+    if (b) this.order({ kind: 'cancelTraining', building: b.id });
+  }
+
+  private receive(view: PlayerView): void {
+    this.view = view;
+    for (const e of view.events) if (e.kind === 'alert' && (e.x || e.y) && !QUIET.includes(e.alert)) this.lastAlert = { x: e.x, y: e.y };
+    const now = new Map(view.buildings.map((b) => [b.id, `${b.type} ${b.x} ${b.y}`]));
+    const mark = (key: string, id: number) => {
+      const [type, x, y] = key.split(' ') as [string, string, string];
+      this.map.setBuilding(id, Number(x), Number(y), ...rules.buildings[type]!.size);
+    };
+    for (const [id, key] of this.standing) if (!now.has(id)) mark(key, 0);
+    for (const [id, key] of now) if (!this.standing.has(id)) mark(key, id);
+    this.standing = now;
+    const there = new Set([...view.units, ...view.buildings].map((a) => a.id));
+    for (const id of this.selected) if (!there.has(id)) this.selected.delete(id);
+    this.onView?.(view);
+  }
+
+  private say(message: ToSimulation): void {
+    this.worker.postMessage(message);
+  }
+}
+
+/** Good news is not worth jumping to. */
+const QUIET: AlertKind[] = ['unitReady', 'buildingDone', 'unitLimit'];

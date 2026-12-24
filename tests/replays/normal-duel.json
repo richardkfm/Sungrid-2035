@@ -1,0 +1,44 @@
+{
+  "hashes": [
+    "9b5b9721",
+    "00022699",
+    "5b2f41a9",
+    "a9a3d72a",
+    "86a952f6",
+    "a1ddceaa",
+    "b7f1568a",
+    "3c99c7a6",
+    "89eb0a4d",
+    "aad07c98",
+    "6856de9d",
+    "c2ed33f1",
+    "40b3c5de",
+    "4ca66295",
+    "33070bb3",
+    "d0c26398",
+    "75fb8e3e",
+    "56702833",
+    "ed99b76e",
+    "64517dc9",
+    "742cdf96",
+    "4656c7fe",
+    "9c1abc5c",
+    "0ab9f38d",
+    "e37bf4ad",
+    "af776ab8",
+    "13cb1bd6",
+    "ad6092a7"
+  ],
+  "result": {
+    "winner": 1,
+    "how": "destruction"
+  },
+  "timeline": [],
+  "about": "Two normal computers until one wins.",
+  "seed": 9,
+  "sides": [
+    "normal",
+    "normal"
+  ],
+  "ticks": 18000
+}

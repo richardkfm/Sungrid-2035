@@ -1,0 +1,297 @@
+// Mouse and keyboard: turns clicks and keys into selections, camera moves and orders.
+import type { Game } from '../app/game.ts';
+import { rules } from '../data/index.ts';
+import type { GameScene, Highlights } from '../render/scene.ts';
+import { toMap, toScene } from '../render/scene.ts';
+import type { UnitView } from '../sim/view.ts';
+import type { Minimap } from './minimap.ts';
+import type { Sound } from './sound.ts';
+import { BUILD_ORDER, PANEL_KEYS, TRAIN_ORDER } from './words.ts';
+
+const DRAG_PIXELS = 6;
+const EDGE_PIXELS = 4;
+
+export class Controls {
+  readonly pings: Highlights['pings'] = [];
+  hovered = 0;
+  /** Where the pointer meets the ground, in scene metres. */
+  pointer = { x: 0, z: 0 };
+  edgeScroll = true;
+  /** Set while menus cover the game. */
+  blocked = true;
+  onMenu: (() => void) | undefined;
+  private readonly game: Game;
+  private readonly scene: GameScene;
+  private readonly sound: Sound;
+  private readonly canvas: HTMLCanvasElement;
+  private readonly box: HTMLElement;
+  private readonly held = new Set<string>();
+  private mouse = { x: 0, y: 0, inside: false };
+  private drag: { x: number; y: number; button: number; moved: boolean } | undefined;
+  private lastClick = { at: 0, id: 0 };
+  private lastDigit = { at: 0, key: '' };
+
+  constructor(game: Game, scene: GameScene, canvas: HTMLCanvasElement, box: HTMLElement, sound: Sound) {
+    this.game = game;
+    this.scene = scene;
+    this.canvas = canvas;
+    this.box = box;
+    this.sound = sound;
+    canvas.addEventListener('pointerdown', (e) => this.down(e));
+    window.addEventListener('pointermove', (e) => this.move(e));
+    window.addEventListener('pointerup', (e) => this.up(e));
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('pointerleave', () => (this.mouse.inside = false));
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (!this.blocked) scene.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0024));
+    }, { passive: false });
+    window.addEventListener('keydown', (e) => this.key(e));
+    window.addEventListener('keyup', (e) => this.held.delete(e.key));
+    window.addEventListener('blur', () => {
+      this.held.clear();
+      this.mouse.inside = false;
+    });
+  }
+
+  useMinimap(map: Minimap): void {
+    let sliding = false;
+    const go = (e: PointerEvent) => {
+      const at = map.locate(e.clientX, e.clientY);
+      this.scene.rig.lookAt(toScene(at.x), toScene(at.y));
+    };
+    map.canvas.addEventListener('pointerdown', (e) => {
+      if (this.blocked) return;
+      const at = map.locate(e.clientX, e.clientY);
+      if (e.button === 2) this.send(toScene(at.x), toScene(at.y), 0, false);
+      else if (this.game.aiming) this.send(toScene(at.x), toScene(at.y), 0, true);
+      else {
+        sliding = true;
+        map.canvas.setPointerCapture(e.pointerId);
+        go(e);
+      }
+    });
+    map.canvas.addEventListener('pointermove', (e) => sliding && go(e));
+    map.canvas.addEventListener('pointerup', () => (sliding = false));
+  }
+
+  /** Once per frame: scrolling, and what lies under the pointer. */
+  step(seconds: number): void {
+    for (const p of this.pings) p.age += seconds * 1.8;
+    while (this.pings[0] && this.pings[0].age >= 1) this.pings.shift();
+    if (this.blocked) return;
+    const { rig } = this.scene;
+    const speed = rig.goal.distance * 0.85 * seconds;
+    const at = this.mouse;
+    const edge = this.edgeScroll && at.inside && !this.drag;
+    const go = (key: string, close: boolean) => (this.held.has(key) || (edge && close) ? speed : 0);
+    rig.pan(
+      go('ArrowRight', at.x >= window.innerWidth - EDGE_PIXELS) - go('ArrowLeft', at.x <= EDGE_PIXELS - 1),
+      go('ArrowUp', at.y <= EDGE_PIXELS - 1) - go('ArrowDown', at.y >= window.innerHeight - EDGE_PIXELS),
+    );
+    if (this.held.has(',')) rig.goal.yaw -= seconds * 1.6;
+    if (this.held.has('.')) rig.goal.yaw += seconds * 1.6;
+    this.pointer = this.scene.groundAt(at.x, at.y);
+    this.hovered = at.inside && !this.drag?.moved && !this.game.placing && document.elementFromPoint(at.x, at.y) === this.canvas ? this.scene.pick(at.x, at.y) : 0;
+    this.canvas.dataset.cursor = this.cursor();
+  }
+
+  private cursor(): string {
+    const { game } = this;
+    if (game.placing) return 'place';
+    if (game.aiming) return 'attack';
+    if (!this.hovered) return '';
+    const owner = (game.unit(this.hovered) ?? game.building(this.hovered))?.owner;
+    return owner === game.view?.player ? 'own' : game.squad.some((u) => rules.units[u.type]!.weapon) ? 'attack' : 'own';
+  }
+
+  private down(e: PointerEvent): void {
+    if (this.blocked) return;
+    this.canvas.setPointerCapture(e.pointerId);
+    this.drag = { x: e.clientX, y: e.clientY, button: e.button, moved: false };
+    this.track(e);
+    if (e.button === 1) e.preventDefault();
+  }
+
+  private track(e: PointerEvent): void {
+    this.mouse = { x: e.clientX, y: e.clientY, inside: true };
+  }
+
+  private move(e: PointerEvent): void {
+    const { drag } = this;
+    if (drag) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > DRAG_PIXELS) drag.moved = true;
+      if (drag.button === 1 && drag.moved) this.scene.rig.goal.yaw -= (e.clientX - this.mouse.x) * 0.006;
+      const frame = drag.button === 0 && drag.moved && !this.game.placing && !this.game.aiming;
+      this.box.hidden = !frame;
+      if (frame) {
+        this.box.style.transform = `translate(${Math.min(drag.x, e.clientX)}px, ${Math.min(drag.y, e.clientY)}px)`;
+        this.box.style.width = `${Math.abs(e.clientX - drag.x)}px`;
+        this.box.style.height = `${Math.abs(e.clientY - drag.y)}px`;
+      }
+    }
+    this.track(e);
+  }
+
+  private up(e: PointerEvent): void {
+    const { drag, game } = this;
+    this.drag = undefined;
+    this.box.hidden = true;
+    if (!drag || this.blocked || !game.view) return;
+    const at = this.scene.groundAt(e.clientX, e.clientY);
+    if (drag.button === 2) {
+      if (drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 60) return;
+      if (game.placing || game.aiming) {
+        game.placing = undefined;
+        game.aiming = false;
+      } else this.send(at.x, at.z, this.scene.pick(e.clientX, e.clientY), false);
+      return;
+    }
+    if (drag.button !== 0) return;
+    if (game.placing) {
+      if (game.place(toMap(at.x), toMap(at.z), e.shiftKey)) this.sound.order();
+    } else if (game.aiming) this.send(at.x, at.z, this.scene.pick(e.clientX, e.clientY), true);
+    else if (drag.moved) game.select(this.inBox(drag.x, drag.y, e.clientX, e.clientY), e.shiftKey);
+    else this.click(this.scene.pick(e.clientX, e.clientY), e.shiftKey);
+  }
+
+  private click(id: number, add: boolean): void {
+    const { game } = this;
+    const twice = id !== 0 && id === this.lastClick.id && performance.now() - this.lastClick.at < 350;
+    this.lastClick = { at: performance.now(), id };
+    const unit = game.ownUnits.find((u) => u.id === id);
+    if (unit && twice) game.select(game.ownUnits.filter((u) => u.type === unit.type && this.onScreen(u)).map((u) => u.id));
+    else game.select(id ? [id] : [], add);
+    if (id) this.sound.click();
+  }
+
+  private onScreen(u: UnitView): boolean {
+    const p = this.scene.screenOf(u.id);
+    return p !== undefined && p.x >= 0 && p.y >= 0 && p.x <= window.innerWidth && p.y <= window.innerHeight;
+  }
+
+  /** Units inside the frame. Fighters are preferred, so haulers are not dragged into battle by accident. */
+  private inBox(ax: number, ay: number, bx: number, by: number): number[] {
+    const inside = this.game.ownUnits.filter((u) => {
+      const p = this.scene.screenOf(u.id);
+      return p && p.x >= Math.min(ax, bx) - 4 && p.x <= Math.max(ax, bx) + 4 && p.y >= Math.min(ay, by) - 4 && p.y <= Math.max(ay, by) + 4;
+    });
+    const armed = inside.filter((u) => rules.units[u.type]!.weapon);
+    return (armed.length > 0 ? armed : inside).map((u) => u.id);
+  }
+
+  /** The order that fits the target. `attack`: an attack-move instead of a plain move. */
+  private send(x: number, z: number, target: number, attack: boolean): void {
+    const { game } = this;
+    const { view } = game;
+    game.aiming = false;
+    if (!view) return;
+    const [cx, cy] = [toMap(x), toMap(z)];
+    const squad = game.squad;
+    const base = game.chosenBuilding;
+    if (squad.length === 0) {
+      if (base?.owner === view.player && rules.buildings[base.type]!.trains) {
+        game.order({ kind: 'rally', building: base.id, x: cx, y: cy });
+        this.ping(x, z, false);
+      }
+      return;
+    }
+    const units = squad.map((u) => u.id);
+    const enemy = [...view.units, ...view.buildings].find((a) => a.id === target && a.owner !== view.player);
+    const friend = [...view.units, ...view.buildings].find((a) => a.id === target && a.owner === view.player);
+    if (enemy) {
+      const armed = squad.filter((u) => rules.units[u.type]!.weapon).map((u) => u.id);
+      if (armed.length > 0) {
+        game.order({ kind: 'attack', units: armed, target });
+        return this.ping(x, z, true);
+      }
+    }
+    const haulers = squad.filter((u) => rules.units[u.type]!.cargo).map((u) => u.id);
+    const scrap = view.scrap.filter((s) => Math.hypot(s.x - cx, s.y - cy) < 900).sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))[0];
+    const menders = squad.filter((u) => rules.units[u.type]!.repairPerTick).map((u) => u.id);
+    const busy = new Set<number>();
+    if (haulers.length > 0 && (scrap || (friend && rules.buildings[friend.type]?.dropOff))) {
+      game.order({ kind: 'harvest', units: haulers, scrap: scrap?.id ?? 0 });
+      for (const id of haulers) busy.add(id);
+    }
+    if (menders.length > 0 && friend && !squad.some((u) => u.id === friend.id)) {
+      game.order({ kind: 'mend', units: menders, target: friend.id });
+      for (const id of menders) busy.add(id);
+    }
+    const rest = units.filter((id) => !busy.has(id));
+    if (rest.length > 0) game.order({ kind: 'move', units: rest, x: cx, y: cy, attack });
+    this.ping(x, z, attack);
+  }
+
+  private ping(x: number, z: number, hostile: boolean): void {
+    this.pings.push({ x, z, age: 0, hostile });
+    this.sound.order();
+  }
+
+  private key(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const { game, scene } = this;
+    if (e.key === 'Escape') {
+      if (!this.blocked && (game.placing || game.aiming)) {
+        game.placing = undefined;
+        game.aiming = false;
+      } else if (!this.blocked && game.power) game.power = false;
+      else this.onMenu?.();
+      return;
+    }
+    if (this.blocked) return;
+    if (e.key.startsWith('Arrow') || e.key === ',' || e.key === '.') {
+      this.held.add(e.key);
+      e.preventDefault();
+      return;
+    }
+    if (e.repeat) return;
+    const digit = /^Digit(\d)$/.exec(e.code)?.[1];
+    if (digit) return this.group(digit, e.shiftKey);
+    const key = e.key.toLowerCase();
+    if (key === ' ' || key === 'tab') e.preventDefault();
+    if (key === 'a') game.aiming = game.squad.length > 0;
+    else if (key === 's') this.stop();
+    else if (key === 'g') game.power = !game.power;
+    else if (key === 'b') game.tab = 'build';
+    else if (key === 'v') game.tab = 'train';
+    else if (key === 'h') this.goHome();
+    else if (key === ' ' && game.lastAlert) scene.rig.lookAt(toScene(game.lastAlert.x), toScene(game.lastAlert.y));
+    else {
+      const slot = PANEL_KEYS.indexOf(key);
+      const list = game.tab === 'build' ? BUILD_ORDER : TRAIN_ORDER;
+      const type = list[slot];
+      if (!type) return;
+      this.sound.click();
+      if (game.tab === 'build') game.startPlacing(type);
+      else for (let i = 0; i < (e.shiftKey ? 5 : 1); i++) game.train(type);
+    }
+  }
+
+  stop(): void {
+    this.game.order({ kind: 'stop', units: this.game.squad.map((u) => u.id) });
+  }
+
+  goHome(atOnce = false): void {
+    const home = this.game.ownBuildings.find((b) => b.type === 'headquarters') ?? this.game.ownBuildings[0];
+    if (!home) return;
+    const { x, z } = this.scene.placeOf(home);
+    this.scene.rig.lookAt(x, z, atOnce);
+  }
+
+  private group(digit: string, assign: boolean): void {
+    const { game, scene } = this;
+    if (assign) {
+      game.groups.set(digit, game.squad.map((u) => u.id));
+      return;
+    }
+    const alive = game.ownUnits.filter((u) => game.groups.get(digit)?.includes(u.id));
+    if (alive.length === 0) return;
+    game.select(alive.map((u) => u.id));
+    const twice = this.lastDigit.key === digit && performance.now() - this.lastDigit.at < 400;
+    this.lastDigit = { key: digit, at: performance.now() };
+    if (!twice) return;
+    const middle = (axis: 'x' | 'y') => alive.reduce((sum, u) => sum + u[axis], 0) / alive.length;
+    scene.rig.lookAt(toScene(middle('x')), toScene(middle('y')));
+  }
+}

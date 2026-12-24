@@ -15,22 +15,22 @@
   },
   "buggy": {
     "name": "Scout Buggy", "about": "Fast eyes. Hunts haulers and infantry.",
-    "credits": 280, "buildTicks": 60, "hp": 260, "armour": "light", "speedCm": 165, "radiusCm": 210, "sightCm": 5600, "move": "wheels",
+    "credits": 280, "buildTicks": 60, "hp": 260, "armour": "light", "speedCm": 165, "radiusCm": 250, "sightCm": 5600, "move": "wheels",
     "weapon": { "kind": "rifle", "damage": 11, "rangeCm": 2400, "cooldownTicks": 4, "vs": { "infantry": 1000, "light": 700, "heavy": 200, "building": 200, "air": 700 } }
   },
   "carrier": {
     "name": "Wheeled Carrier", "about": "Fast autocannon. Strong against infantry and light vehicles, and can hit drones.",
-    "credits": 520, "buildTicks": 100, "hp": 520, "armour": "light", "speedCm": 115, "radiusCm": 260, "sightCm": 3800, "move": "wheels",
+    "credits": 520, "buildTicks": 100, "hp": 520, "armour": "light", "speedCm": 115, "radiusCm": 320, "sightCm": 3800, "move": "wheels",
     "weapon": { "kind": "cannon", "damage": 24, "rangeCm": 2800, "cooldownTicks": 6, "vs": { "infantry": 1000, "light": 1000, "heavy": 450, "building": 450, "air": 900 } }
   },
   "tank": {
     "name": "Hybrid Tank", "about": "The main battle unit. Breaks armour and buildings.",
-    "credits": 800, "buildTicks": 130, "hp": 1150, "armour": "heavy", "speedCm": 80, "radiusCm": 290, "sightCm": 3600, "move": "wheels",
+    "credits": 800, "buildTicks": 130, "hp": 1150, "armour": "heavy", "speedCm": 80, "radiusCm": 360, "sightCm": 3600, "move": "wheels",
     "weapon": { "kind": "shell", "damage": 105, "rangeCm": 3000, "cooldownTicks": 24, "vs": { "infantry": 550, "light": 1100, "heavy": 1000, "building": 1100, "air": 0 } }
   },
   "hauler": {
     "name": "Hauler", "about": "Collects scrap and brings it to a Salvage Yard on its own.",
-    "credits": 700, "buildTicks": 110, "hp": 600, "armour": "light", "speedCm": 105, "radiusCm": 260, "sightCm": 2600, "move": "wheels",
+    "credits": 700, "buildTicks": 110, "hp": 600, "armour": "light", "speedCm": 105, "radiusCm": 310, "sightCm": 2600, "move": "wheels",
     "cargo": 200, "loadPerTick": 2
   },
   "drone": {

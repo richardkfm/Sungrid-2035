@@ -1,0 +1,113 @@
+import { expect, test, type Page } from '@playwright/test';
+
+interface Inside {
+  sungrid: {
+    game: import('../../src/app/game.ts').Game;
+    scene: import('../../src/render/scene.ts').GameScene;
+  };
+}
+declare const window: Window & Inside;
+
+/** What an integrated graphics card can draw 60 times a second. */
+const MOST_CALLS = 150;
+const MOST_TRIANGLES = 1_000_000;
+
+async function open(page: Page, query: string): Promise<string[]> {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(`/?${query}`);
+  await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
+  // dispatchEvent instead of click: a software-drawn page is too slow for Playwright's stability checks.
+  await page.getByText('Start match').dispatchEvent('click');
+  await expect(page.locator('.card').first()).toBeVisible();
+  await page.waitForFunction(() => window.sungrid.game.view !== undefined);
+  return errors;
+}
+
+/** Puts a building on the first free place near the Headquarters, the way a click does. */
+const build = (page: Page, type: string) => page.evaluate((wanted) => {
+  const { game } = window.sungrid;
+  const hq = game.ownBuildings.find((b) => b.type === 'headquarters')!;
+  for (let r = 6; r < 16; r++) {
+    for (let a = 0; a < 24; a++) {
+      const x = (hq.x + 3 + Math.round(Math.cos(a / 4) * r)) * 400;
+      const y = (hq.y + 2 + Math.round(Math.sin(a / 4) * r)) * 400;
+      const spot = game.preview(wanted, x, y);
+      if (spot.problem || spot.cables.length === 0) continue;
+      game.startPlacing(wanted);
+      return game.place(x, y, false);
+    }
+  }
+  return false;
+}, type);
+
+test('a player can build, train, see the power view, pause and give up', async ({ page }) => {
+  const errors = await open(page, 'seed=5&speed=6');
+  expect(await build(page, 'barracks')).toBe(true);
+  await page.waitForFunction(() => window.sungrid.game.ownBuildings.some((b) => b.type === 'barracks' && b.done));
+  await page.keyboard.press('v');
+  await page.locator('[data-type=rifle]').dispatchEvent('click');
+  await page.waitForFunction(() => window.sungrid.game.ownUnits.filter((u) => u.type === 'rifle').length === 3);
+  await page.keyboard.press('g');
+  await expect(page.locator('.grid-panel')).toContainText('One grid');
+  await expect(page.locator('.labels')).toContainText('MW');
+  await page.keyboard.press('g');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.menu')).toContainText('Paused');
+  const tick = await page.evaluate(() => window.sungrid.game.view!.tick);
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(() => window.sungrid.game.view!.tick)).toBeLessThanOrEqual(tick + 1);
+  await page.getByText('Give up').dispatchEvent('click');
+  await expect(page.locator('.menu')).toContainText('Defeat', { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
+test('mouse: a click selects the Headquarters and a right click sends the buggy', async ({ page }) => {
+  const errors = await open(page, 'seed=5');
+  const at = (id: number) => page.evaluate((i) => window.sungrid.scene.screenOf(i), id);
+  const buggy = await page.evaluate(() => {
+    const { game, scene } = window.sungrid;
+    const u = game.ownUnits.find((o) => o.type === 'buggy')!;
+    scene.rig.lookAt(u.x / 100 - 256, u.y / 100 - 256, true);
+    return u.id;
+  });
+  await page.waitForTimeout(1500);
+  const p = (await at(buggy))!;
+  await page.mouse.click(p.x, p.y);
+  await expect(page.locator('.chosen')).toContainText('Scout Buggy');
+  await page.mouse.click(p.x - 120, p.y + 60, { button: 'right' });
+  await page.waitForFunction((id) => window.sungrid.game.unit(id)?.task === 'move', buggy);
+  await page.evaluate(() => {
+    const { game, scene } = window.sungrid;
+    const { x, z } = scene.placeOf(game.ownBuildings.find((b) => b.type === 'headquarters')!);
+    scene.rig.lookAt(x, z, true);
+  });
+  await page.waitForTimeout(1500);
+  const box = (await page.locator('canvas.world').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator('.chosen')).toContainText('Headquarters');
+  expect(errors).toEqual([]);
+});
+
+test('a long match stays within what integrated graphics can draw', async ({ page }) => {
+  const errors = await open(page, 'seed=5&speed=20');
+  await page.evaluate(() => window.sungrid.scene.rig.zoom(9));
+  let calls = 0;
+  let triangles = 0;
+  for (let i = 0; i < 24; i++) {
+    await page.waitForTimeout(1000);
+    if (i % 4 === 0) await build(page, ['barracks', 'solarField', 'vehicleWorks', 'batteryHall', 'gunTurret', 'solarField'][i / 4]!);
+    const now = await page.evaluate(() => {
+      const { game, scene } = window.sungrid;
+      for (const unit of ['rifle', 'tank', 'missile']) if (game.trainerFor(unit)) game.train(unit);
+      return scene.stats;
+    });
+    calls = Math.max(calls, now.calls);
+    triangles = Math.max(triangles, now.triangles);
+  }
+  expect(calls).toBeGreaterThan(5);
+  expect(calls).toBeLessThan(MOST_CALLS);
+  expect(triangles).toBeLessThan(MOST_TRIANGLES);
+  expect(errors).toEqual([]);
+});

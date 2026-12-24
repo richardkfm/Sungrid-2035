@@ -1,0 +1,105 @@
+// Loads the models and the ground of a map from public/game/.
+import * as THREE from 'three';
+
+interface ModelEntry {
+  v: number;
+  n: number;
+  i: number;
+  k: number;
+  lo: [number, number, number];
+  hi: [number, number, number];
+}
+
+export interface Model {
+  geometry: THREE.BufferGeometry;
+  height: number;
+  radius: number;
+}
+
+export interface Ground {
+  /** Side of the ground in metres and where it starts, in map metres. */
+  extent: number;
+  origin: number;
+  samples: number;
+  heights: Float32Array;
+  nearRange: [number, number];
+  near: THREE.Texture;
+  far: THREE.Texture;
+  props: Record<string, [number, number, number, number, number][]>;
+}
+
+export interface Assets {
+  models: Map<string, Model>;
+  ground: Ground;
+}
+
+const fetchOk = async (url: string): Promise<Response> => {
+  const answer = await fetch(url);
+  if (!answer.ok) throw new Error(`Could not load ${url} (${answer.status})`);
+  return answer;
+};
+
+export async function loadAssets(base: string, map: string, progress: (share: number) => void): Promise<Assets> {
+  let finished = 0;
+  const count = <T>(work: Promise<T>): Promise<T> => work.then((result) => {
+    progress(++finished / 6);
+    return result;
+  });
+  const [index, bytes, place, heights, near, far] = await Promise.all([
+    count(fetchOk(`${base}models.json`).then((r) => r.json() as Promise<{ unit: number; stride: number; models: Record<string, ModelEntry> }>)),
+    count(fetchOk(`${base}models.bin`).then((r) => r.arrayBuffer())),
+    count(fetchOk(`${base}${map}.json`).then((r) => r.json() as Promise<{ extent: number; origin: number; samples: number; near: [number, number]; props: Ground['props'] }>)),
+    count(fetchOk(`${base}${map}-height.bin`).then((r) => r.arrayBuffer())),
+    count(loadPicture(`${base}${map}-near.jpg`)),
+    count(loadPicture(`${base}${map}-far.jpg`)),
+  ]);
+  const models = new Map<string, Model>();
+  for (const [name, entry] of Object.entries(index.models)) models.set(name, unpack(bytes, entry, index.unit, index.stride));
+  return {
+    models,
+    ground: {
+      extent: place.extent, origin: place.origin, samples: place.samples, nearRange: place.near, props: place.props, near, far,
+      heights: Float32Array.from(new Int16Array(heights), (cm) => cm / 100),
+    },
+  };
+}
+
+async function loadPicture(url: string): Promise<THREE.Texture> {
+  const texture = await new THREE.TextureLoader().loadAsync(url);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+/** Turns the packed 20-byte vertices into attributes, and the modelling axes (z up, front -y) into the scene's (y up, front +z). */
+function unpack(bytes: ArrayBuffer, m: ModelEntry, unit: number, stride: number): Model {
+  const data = new DataView(bytes, m.v, m.n * stride);
+  const position = new Float32Array(m.n * 3);
+  const normal = new Int8Array(m.n * 3);
+  const colour = new Uint8Array(m.n * 4);
+  const surface = new Uint8Array(m.n * 4);
+  const sway = new Uint8Array(m.n);
+  for (let i = 0; i < m.n; i++) {
+    const at = i * stride;
+    position[i * 3] = data.getInt16(at, true) / unit;
+    position[i * 3 + 1] = data.getInt16(at + 4, true) / unit;
+    position[i * 3 + 2] = -data.getInt16(at + 2, true) / unit;
+    sway[i] = data.getUint8(at + 6);
+    normal[i * 3] = data.getInt8(at + 8);
+    normal[i * 3 + 1] = data.getInt8(at + 10);
+    normal[i * 3 + 2] = -data.getInt8(at + 9);
+    for (let j = 0; j < 4; j++) {
+      colour[i * 4 + j] = data.getUint8(at + 12 + j);
+      surface[i * 4 + j] = data.getUint8(at + 16 + j);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true));
+  geometry.setAttribute('aColour', new THREE.BufferAttribute(colour, 4, true));
+  geometry.setAttribute('aSurface', new THREE.BufferAttribute(surface, 4));
+  geometry.setAttribute('aSway', new THREE.BufferAttribute(sway, 1, true));
+  geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes.slice(m.i, m.i + m.k * 2)), 1));
+  const radius = Math.hypot(Math.max(-m.lo[0], m.hi[0]), Math.max(-m.lo[1], m.hi[1]), m.hi[2]);
+  return { geometry, height: m.hi[2], radius };
+}

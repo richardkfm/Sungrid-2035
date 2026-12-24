@@ -128,7 +128,7 @@ export function keepApart(world: World): void {
 }
 
 /** Gives every unit of a group its own place around a point, so they do not fight for one spot. */
-export function formation(world: World, units: Unit[], x: number, y: number): void {
+export function formation(world: World, units: Unit[], x: number, y: number, avoid: Unit[] = []): void {
   const spacing = units.reduce((s, u) => Math.max(s, world.unitType(u).radiusCm * 2 + 120), 0);
   const free = [...units];
   for (let ring = 0; free.length > 0; ring++) {
@@ -143,12 +143,14 @@ export function formation(world: World, units: Unit[], x: number, y: number): vo
         }
         const u = free[best]!;
         const { move } = world.unitType(u);
-        if (move === 'air' || world.map.passableAt(slotX, slotY, move)) {
+        const how = move === 'air' ? 'foot' : move;
+        const taken = ring <= 12 && avoid.some((o) => distance(o.goalX, o.goalY, slotX, slotY) < spacing);
+        if (!taken && (move === 'air' || world.map.passableAt(slotX, slotY, how))) {
           free.splice(best, 1);
           setGoal(u, slotX, slotY);
         } else if (ring > 12) {
           free.splice(best, 1);
-          const [mx, my] = middleOf(world, world.map.nearestPassable(world.map.cellOf(x, y), move));
+          const [mx, my] = middleOf(world, world.map.nearestPassable(world.map.cellOf(x, y), how));
           setGoal(u, mx, my);
         }
       }

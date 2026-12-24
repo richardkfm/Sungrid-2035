@@ -1,0 +1,27 @@
+{
+  "hashes": [
+    "af5c7198",
+    "a5d9aa17",
+    "58ab4bb8",
+    "cfdeec34",
+    "e18a59fd",
+    "adcb7650",
+    "7ffe4896",
+    "c662ff5b",
+    "face284d",
+    "becf5c7f",
+    "c5320003"
+  ],
+  "result": {
+    "winner": 1,
+    "how": "destruction"
+  },
+  "timeline": [],
+  "about": "An easy computer against a hard one.",
+  "seed": 4,
+  "sides": [
+    "easy",
+    "hard"
+  ],
+  "ticks": 12000
+}

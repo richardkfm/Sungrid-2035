@@ -198,8 +198,10 @@ function release(world: World, b: Building, unitType: string): void {
   }
   const unit = world.addUnit(unitType, b.owner, x, y);
   if (unit.task !== 'idle') return;
-  if (b.rallyX >= 0) formation(world, [unit], b.rallyX, b.rallyY);
-  else formation(world, [unit], x, y + 900);
+  // Lines up beside those who are already waiting there.
+  const waiting = [...world.units.values()].filter((u) => u.owner === b.owner && u.id !== unit.id);
+  if (b.rallyX >= 0) formation(world, [unit], b.rallyX, b.rallyY, waiting);
+  else formation(world, [unit], x, y + 900, waiting);
   unit.task = 'attackMove';
 }
 

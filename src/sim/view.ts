@@ -71,19 +71,21 @@ export interface PlayerView {
   result: Result | undefined;
 }
 
-export function viewFor(world: World, id: PlayerId, events: GameEvent[], result: Result | undefined): PlayerView {
+export function viewFor(world: World, id: PlayerId, events: GameEvent[], result: Result | undefined, everything = false): PlayerView {
+  // `everything` lifts the fog of war. For watching two computers play, never for a player.
+  const sees = (x: number, y: number) => everything || world.sees(id, x, y);
   const player = world.players[id];
   const enemy = world.players[id === 0 ? 1 : 0];
   const units: UnitView[] = [];
   for (const u of world.units.values()) {
-    if (u.owner !== id && !world.sees(id, u.x, u.y)) continue;
+    if (u.owner !== id && !sees(u.x, u.y)) continue;
     units.push({ id: u.id, type: u.type, owner: u.owner, x: u.x, y: u.y, hp: u.hp, cargo: u.cargo, ammo: u.ammo, task: u.task });
   }
   const buildings: BuildingView[] = [];
   const blank = { queue: [], training: 0, rally: undefined, running: true, repairing: false, chargeKwTicks: 0, outpost: 0, route: [] };
   for (const b of world.buildings.values()) {
     const own = b.owner === id;
-    if (!own && !world.seesBuilding(id, b)) continue;
+    if (!own && !everything && !world.seesBuilding(id, b)) continue;
     const type = world.buildingType(b);
     const node = world.players[b.owner].grid.node(b.id);
     const shared = {
@@ -107,7 +109,7 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     buildings.push({ ...k, owner: enemy.id, hp, done: true, progress: 1000, lit: true, remembered: true, ...blank });
   }
   const sight = new Uint8Array(player.visible.length);
-  for (let c = 0; c < sight.length; c++) sight[c] = player.visible[c] ? 2 : player.explored[c]!;
+  for (let c = 0; c < sight.length; c++) sight[c] = everything || player.visible[c] ? 2 : player.explored[c]!;
   return {
     tick: world.tick,
     player: id,
@@ -123,7 +125,7 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     unlocked: Object.keys(world.rules.buildings).filter((type) => unlocked(world, id, type)),
     lockdown: { ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks },
     sight,
-    events: events.filter((e) => (e.kind === 'alert' ? e.player === id : world.sees(id, e.x, e.y) || (e.kind === 'shot' && world.sees(id, e.toX, e.toY)))),
+    events: events.filter((e) => (e.kind === 'alert' ? e.player === id : sees(e.x, e.y) || (e.kind === 'shot' && sees(e.toX, e.toY)))),
     stats: { own: player.stats, enemy: enemy.stats },
     result,
   };
