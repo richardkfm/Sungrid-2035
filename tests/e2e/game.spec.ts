@@ -12,10 +12,12 @@ declare const window: Window & Inside;
 const MOST_CALLS = 150;
 const MOST_TRIANGLES = 1_000_000;
 
-async function open(page: Page, query: string): Promise<string[]> {
+async function open(page: Page, query: string, quality = 'low'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // Machines without a graphics card draw the low picture several times faster. Only the drawing budget needs the medium one.
+  await page.addInitScript((q) => localStorage.setItem('sungrid.settings', JSON.stringify({ quality: q })), quality);
   await page.goto(`/?${query}`);
   await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
   // dispatchEvent instead of click: a software-drawn page is too slow for Playwright's stability checks.
@@ -105,7 +107,7 @@ test('mouse: a click selects the Headquarters and a right click sends the buggy'
 });
 
 test('a long match stays within what integrated graphics can draw', async ({ page }) => {
-  const errors = await open(page, 'seed=5&speed=20');
+  const errors = await open(page, 'seed=5&speed=20', 'medium');
   await page.evaluate(() => window.sungrid.scene.rig.zoom(9));
   let calls = 0;
   let triangles = 0;
@@ -120,6 +122,8 @@ test('a long match stays within what integrated graphics can draw', async ({ pag
     calls = Math.max(calls, now.calls);
     triangles = Math.max(triangles, now.triangles);
   }
+  const { frameMs, pixelRatio } = await page.evaluate(() => window.sungrid.scene.stats);
+  console.log(`${calls} draw calls, ${triangles} triangles, ${frameMs.toFixed(0)} ms a frame at ${(pixelRatio * 100).toFixed(0)}% resolution`);
   expect(calls).toBeGreaterThan(5);
   expect(calls).toBeLessThan(MOST_CALLS);
   expect(triangles).toBeLessThan(MOST_TRIANGLES);

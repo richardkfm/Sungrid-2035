@@ -668,6 +668,7 @@ class Pace {
   private slow = 0;
   /** Frame time before the last cut, to see whether it helped. */
   private before = 0;
+  private gapBefore = false;
   /** Frames come at a fixed slower beat, for example in a battery saver. Fewer pixels would not help. */
   private capped = false;
 
@@ -677,11 +678,18 @@ class Pace {
   }
 
   note(frameMs: number): void {
-    // Hidden tabs and hiccups say nothing about the graphics card.
-    if (!(frameMs > 0) || frameMs > 400) return;
+    if (!(frameMs > 0)) return;
+    // A single long gap is a hidden tab or a hiccup. Several in a row are a computer that is far too slow.
+    const gap = frameMs > 400;
+    const alone = gap && !this.gapBefore;
+    this.gapBefore = gap;
+    if (alone) return;
+    frameMs = Math.min(frameMs, 1000);
     this.average += (frameMs - this.average) * 0.05;
     this.since += frameMs;
-    if (++this.frames < 40 || this.since < 1000) return;
+    this.frames++;
+    // Forty frames for a fair average, or four seconds when they are very slow.
+    if (this.since < 1000 || (this.frames < 40 && this.since < 4000)) return;
     const mean = this.since / this.frames;
     this.frames = this.since = 0;
     if (mean > 21 && !(this.capped && mean < 35)) this.tooSlow(mean);
