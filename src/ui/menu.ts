@@ -44,6 +44,8 @@ export class Menu {
   onOnline: (() => void) | undefined;
   onResume: (() => void) | undefined;
   onGiveUp: (() => void) | undefined;
+  /** Stop waiting for a player who cannot be reached. */
+  onAbandon: (() => void) | undefined;
   onQuit: (() => void) | undefined;
   /** Volume or scrolling changed. A new picture quality reloads the page by itself. */
   onSettings: (() => void) | undefined;
@@ -84,23 +86,34 @@ export class Menu {
       el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
   }
 
-  showPause(online = false): void {
+  /** `waiting`: the other player cannot be reached right now, so nobody can give up. */
+  showPause(online = false, waiting = false): void {
     this.show('pause',
       el('h1', {}, online ? 'Menu' : 'Paused'),
-      ...(online ? [el('p.lead', {}, 'The match goes on while this is open.')] : []),
+      ...(online ? [el('p.lead', {}, waiting ? 'The match is waiting for the other player.' : 'The match goes on while this is open.')] : []),
       el('div.column', {},
         this.button('Continue', () => this.onResume?.(), 'primary'),
-        this.button('How to play', () => this.showHelp(() => this.showPause(online))),
-        this.button('Give up', () => this.onGiveUp?.()),
+        this.button('How to play', () => this.showHelp(() => this.showPause(online, waiting))),
+        waiting ? this.button('End the match without a result', () => this.onAbandon?.()) : this.button('Give up', () => this.onGiveUp?.()),
         this.button(online ? 'Give up and leave' : 'Leave to start screen', () => this.onQuit?.())),
       this.settingsRow(true));
+  }
+
+  /** The other player has been unreachable for a while. */
+  showStillWaiting(opponent: string): void {
+    this.show('pause',
+      el('h1', {}, `Wait for ${opponent}?`),
+      el('p.lead', {}, `The connection to ${opponent} has been gone for a minute. The match can wait as long as you like and goes on when they are back.`),
+      el('div.column', {},
+        this.button('Keep waiting', () => this.onResume?.(), 'primary'),
+        this.button('End the match without a result', () => this.onAbandon?.())));
   }
 
   /** `against` ends the sentence about the match, `left` says that the opponent went away. Without a result the connection was lost. */
   showEnd(view: PlayerView, against: string, again: () => void, left = false, ...more: Node[]): void {
     const { result } = view;
     const won = result?.winner === view.player;
-    const how = !result ? 'The connection was lost for too long, so nobody wins.' : {
+    const how = !result ? 'The connection was lost, so nobody wins.' : {
       destruction: won ? 'Every enemy building that made units is gone.' : 'You lost every building that made units.',
       lockdown: won ? 'Your Battery Halls held the whole grid. The enemy was locked out.' : 'The enemy held the grid long enough to lock you out.',
       surrender: won ? (left ? 'The other player left the match.' : 'The enemy gave up.') : 'You gave up.',

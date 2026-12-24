@@ -67,6 +67,8 @@ async function run(): Promise<void> {
 
   /** The other player went away on purpose. */
   let left = false;
+  /** The question whether to go on waiting is on the screen. */
+  let asking = false;
   const speed = Math.max(1, Math.min(20, Math.floor(Number(query.get('speed')) || 1)));
   const fixedSeed = Math.floor(Math.abs(Number(query.get('seed')))) || undefined;
   /** What the end screen calls the opponent. */
@@ -76,7 +78,7 @@ async function run(): Promise<void> {
     const demo = opponent.kind === 'demo';
     const online = opponent.kind === 'online' ? opponent.start : undefined;
     playing = !demo;
-    ended = left = false;
+    ended = left = asking = false;
     round++;
     scene.reset();
     hud.reset();
@@ -107,9 +109,11 @@ async function run(): Promise<void> {
     if (menu.open) return resume();
     game.pause(true);
     controls.blocked = true;
-    menu.showPause(room !== undefined);
+    menu.showPause(room !== undefined, unreachable());
   };
+  const unreachable = () => room !== undefined && (game.net?.waiting ?? 0) > SHORT_WAIT_MS;
   const resume = () => {
+    asking = false;
     game.pause(false);
     controls.blocked = false;
     menu.hide();
@@ -158,6 +162,13 @@ async function run(): Promise<void> {
     };
     r.onPacket = (match, packet) => game.receive(match, packet);
     r.onBack = () => game.sendAgain();
+    r.onSilent = () => {
+      if (r !== room || !playing || ended) return;
+      asking = true;
+      controls.blocked = true;
+      menu.showStillWaiting(r.them!.name);
+      callBack(`Still waiting for ${r.them!.name}`);
+    };
     r.onGone = (why) => {
       if (r !== room || ended) return;
       if (why === 'left') {
@@ -209,9 +220,14 @@ async function run(): Promise<void> {
   menu.onResume = resume;
   menu.onGiveUp = () => {
     // Without a connection the order would reach nobody.
-    if (room && (game.net?.waiting ?? 0) > SHORT_WAIT_MS) return toStartScreen();
+    if (unreachable()) return room?.abandon();
     resume();
     game.order({ kind: 'surrender' });
+  };
+  menu.onAbandon = () => {
+    // It may have come back while the menu was open.
+    if (unreachable()) room?.abandon();
+    else resume();
   };
   menu.onQuit = toStartScreen;
   menu.onSettings = applySettings;
@@ -235,6 +251,8 @@ async function run(): Promise<void> {
       if (view.result) start({ kind: 'demo' });
       return;
     }
+    // The match goes on, so the question has answered itself.
+    if (asking && !view.result) resume();
     hud.events(view.events);
     hud.update(view);
     for (const e of view.events) if (e.kind === 'alert' && (e.x || e.y) && e.alert !== 'unitReady' && e.alert !== 'buildingDone') minimap.ping(e.x, e.y);
