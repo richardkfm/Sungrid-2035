@@ -94,8 +94,10 @@ test('mouse: a click selects the Headquarters and a right click sends the buggy'
   const p = (await at(buggy))!;
   await page.mouse.click(p.x, p.y);
   await expect(page.locator('.chosen')).toContainText('Scout Buggy');
+  const start = await page.evaluate((id) => window.sungrid.game.unit(id)!.x, buggy);
   await page.mouse.click(p.x - 120, p.y + 60, { button: 'right' });
-  await page.waitForFunction((id) => window.sungrid.game.unit(id)?.task === 'move', buggy);
+  // Compare places, not the task: on a slow machine the short trip can be over before the first look.
+  await page.waitForFunction(([id, x]) => window.sungrid.game.unit(id!)!.x < x! - 300, [buggy, start], { timeout: 30_000 });
   await page.evaluate(() => {
     const { game, scene } = window.sungrid;
     const { x, z } = scene.placeOf(game.ownBuildings.find((b) => b.type === 'headquarters')!);
