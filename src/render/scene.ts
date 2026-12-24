@@ -337,7 +337,7 @@ export class GameScene {
     const health = b.hp / type.hp;
     const height = b.done ? 1000 : 0.4 + (model.height * b.progress) / 1000;
     const hurt = b.done ? Math.max(0, 1 - health * 1.15) : 0;
-    const info: Info = [b.owner + 1, b.done && b.lit && !b.remembered ? 1 : 0, hurt, height];
+    const info: Info = [b.owner === view.player ? 1 : 2, b.done && b.lit && !b.remembered ? 1 : 0, hurt, height];
     this.crowd.add(b.type, x, y, z, 0, info);
     const turret = TURRETS[b.type];
     if (turret && b.done) {
@@ -378,7 +378,7 @@ export class GameScene {
     else a.y = ground;
     const { y } = a;
     const health = u.hp / type.hp;
-    const info: Info = [u.owner + 1, 1, Math.max(0, 0.9 - health), 1000];
+    const info: Info = [u.owner === view.player ? 1 : 2, 1, Math.max(0, 0.9 - health), 1000];
     if (!this.crowd.inView(x, y, z, 8)) return;
     const squad = SQUAD[u.type];
     const time = this.shared.uTime.value;

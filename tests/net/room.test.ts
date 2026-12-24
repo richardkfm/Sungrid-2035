@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { CodeTaken, NoConnection, type Exchange, type Link } from '../../src/net/exchange.ts';
+import { GIVE_UP_MS, readCode, Room, type OnlineStart } from '../../src/net/room.ts';
+
+/** Connects rooms inside this test, 20 ms apart. */
+class Wire {
+  readonly waiting = new Map<string, (link: Link) => void>();
+  readonly links: Link[] = [];
+  down = false;
+  taken = 0;
+
+  exchange(): Exchange {
+    const own: Link[] = [];
+    let mine = '';
+    return {
+      open: async (code, onLink) => {
+        if (this.taken-- > 0) throw new CodeTaken();
+        mine = code;
+        this.waiting.set(code, onLink);
+      },
+      call: async (code) => {
+        const onLink = this.waiting.get(code);
+        if (this.down || !onLink) throw new NoConnection('nobody there');
+        const [a, b] = this.pair();
+        own.push(a);
+        onLink(b);
+        return a;
+      },
+      close: () => {
+        this.waiting.delete(mine);
+        for (const l of own) l.close();
+      },
+    };
+  }
+
+  private pair(): [Link, Link] {
+    let open = true;
+    const end = (other: () => Link): Link => ({
+      onText: undefined,
+      onClosed: undefined,
+      send: (text) => open && !this.down && setTimeout(() => open && other().onText?.(text), 20),
+      close: () => {
+        if (!open) return;
+        open = false;
+        setTimeout(() => other().onClosed?.(), 20);
+      },
+    });
+    const a: Link = end(() => b);
+    const b: Link = end(() => a);
+    this.links.push(a, b);
+    return [a, b];
+  }
+}
+
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+function player(wire: Wire, name: string, host: boolean, build = 'v1') {
+  const starts: OnlineStart[] = [];
+  const news: string[] = [];
+  const room = new Room(wire.exchange(), { host, name, build });
+  room.onStart = (s) => starts.push(s);
+  room.onGone = (why) => news.push(why);
+  room.onBack = () => news.push('back');
+  return { room, starts, news };
+}
+async function met(wire = new Wire()) {
+  const anna = player(wire, 'Anna', true);
+  await anna.room.open();
+  const ben = player(wire, 'Ben', false);
+  await ben.room.join(anna.room.code);
+  await pass(100);
+  return { wire, anna, ben };
+}
+async function playing() {
+  const all = await met();
+  all.anna.room.setReady(true);
+  all.ben.room.setReady(true);
+  await pass(100);
+  return all;
+}
+
+test('both see each other and start the same match on opposite sides', async () => {
+  const { anna, ben } = await met();
+  expect([anna.room.them?.name, ben.room.them?.name]).toEqual(['Ben', 'Anna']);
+  anna.room.setReady(true);
+  await pass(100);
+  expect(anna.starts).toEqual([]);
+  ben.room.setReady(true);
+  await pass(100);
+  const [a, b] = [anna.starts[0]!, ben.starts[0]!];
+  expect([a.match, a.seed]).toEqual([b.match, b.seed]);
+  expect(a.player + b.player).toBe(1);
+  expect(a.roundTrip).toBe(40);
+});
+
+test('after a match both can play again', async () => {
+  const { anna, ben } = await playing();
+  anna.room.finish();
+  anna.room.setReady(true);
+  await pass(100);
+  // Ben's slower computer reaches the end only now.
+  ben.room.finish();
+  expect(ben.room.them?.ready).toBe(true);
+  ben.room.setReady(true);
+  await pass(100);
+  expect([anna.starts.length, ben.starts.length, ben.starts[1]!.match]).toEqual([2, 2, 2]);
+});
+
+test('a third player is turned away', async () => {
+  const { wire, anna } = await met();
+  const cleo = player(wire, 'Cleo', false);
+  await cleo.room.join(anna.room.code);
+  await pass(100);
+  expect(cleo.room.state).toBe('closed');
+  expect(cleo.room.problem).toContain('two players');
+  expect(anna.room.them?.name).toBe('Ben');
+});
+
+test('different versions do not play each other', async () => {
+  const wire = new Wire();
+  const anna = player(wire, 'Anna', true);
+  await anna.room.open();
+  const old = player(wire, 'Ben', false, 'v0');
+  await old.room.join(anna.room.code);
+  await pass(100);
+  expect(old.room.problem).toContain('different versions');
+  expect([anna.room.state, anna.room.them]).toEqual(['waiting', undefined]);
+  expect(anna.room.note).toContain('Ben');
+});
+
+test('a guest who leaves the lobby makes room for another', async () => {
+  const { wire, anna, ben } = await met();
+  ben.room.leave();
+  await pass(1000);
+  expect(anna.room.note).toContain('Ben left');
+  const cleo = player(wire, 'Cleo', false);
+  await cleo.room.join(anna.room.code);
+  await pass(100);
+  expect(anna.room.them?.name).toBe('Cleo');
+});
+
+test('leaving a match is reported once', async () => {
+  const { anna, ben } = await playing();
+  anna.room.leave();
+  await pass(5000);
+  expect(ben.news).toEqual(['left']);
+});
+
+test('a broken connection in a match is replaced', async () => {
+  const { wire, anna, ben } = await playing();
+  wire.links[0]!.close();
+  await pass(8000);
+  expect([anna.news, ben.news]).toEqual([['back'], ['back']]);
+  expect([anna.room.state, ben.room.state]).toEqual(['match', 'match']);
+});
+
+test('a silent connection is replaced, and given up after a while', async () => {
+  const { wire, anna, ben } = await playing();
+  wire.down = true;
+  await pass(12_000);
+  wire.down = false;
+  await pass(5000);
+  expect([anna.news.at(-1), ben.news.at(-1)]).toEqual(['back', 'back']);
+  wire.down = true;
+  await pass(GIVE_UP_MS + 10_000);
+  expect([anna.news.at(-1), ben.news.at(-1)]).toEqual(['lost', 'lost']);
+  expect([anna.room.state, ben.room.state]).toEqual(['waiting', 'closed']);
+});
+
+test('a code that is in use is replaced by another', async () => {
+  const wire = new Wire();
+  wire.taken = 2;
+  const anna = player(wire, 'Anna', true);
+  await anna.room.open();
+  expect(anna.room.state).toBe('waiting');
+  expect(readCode(`https://example.org/game/?join=${anna.room.code}&x=1`)).toBe(anna.room.code);
+  expect(readCode(` ${anna.room.code.toLowerCase().slice(0, 3)} ${anna.room.code.slice(3)}`)).toBe(anna.room.code);
+  expect(readCode('nonsense')).toBeUndefined();
+});

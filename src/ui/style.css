@@ -107,6 +107,8 @@ kbd { font: inherit; font-size: 12px; color: var(--dim); margin-left: 7px }
 
 .mode { position: absolute; top: 62px; left: calc((100% - var(--side)) / 2); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 14px; pointer-events: none !important; white-space: nowrap }
 .mode.bad { border-color: var(--bad); color: #ffb3a2 }
+
+.banner { position: absolute; top: 112px; left: calc((100% - var(--side)) / 2); transform: translateX(-50%); background: #274a63; border-radius: 4px; padding: 9px 18px; font-size: 20px; font-weight: 600; pointer-events: none !important }
 .chosen { position: absolute; left: 12px; bottom: 12px; width: 330px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px }
 .head { display: flex; gap: 11px; margin-bottom: 7px }
 .head img { width: 84px; height: 58px; object-fit: cover; border-radius: 3px }
@@ -159,6 +161,18 @@ kbd { font: inherit; font-size: 12px; color: var(--dim); margin-left: 7px }
 .menu table { border-collapse: collapse; width: 100%; font-size: 17px }
 .menu td, .menu th { text-align: right; padding: 6px 4px; border-bottom: 1px solid #34424788; font-weight: 500; font-variant-numeric: tabular-nums }
 .menu th[scope] { text-align: left; color: var(--dim) }
+
+.menu input[type='text'] { background: #141b1d; border: 1px solid var(--line); border-radius: 4px; padding: 8px 11px; font-size: 18px; width: 100%; user-select: text }
+.field { display: grid; gap: 5px; width: 100%; color: var(--dim) }
+.beside { display: flex; gap: 8px; width: 100% }
+.beside button { white-space: nowrap }
+.seats { list-style: none; width: 100%; display: grid; gap: 7px }
+.seats li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 13px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; font-size: 18px }
+.seats li span { color: var(--dim) }
+.seats .ready { border-color: var(--good) }
+.seats .ready span { color: var(--good) }
+.seats .empty { border-style: dashed; background: none; color: var(--dim) }
+.note { color: var(--amber) }
 .help > .help, .sheet .help { display: grid; grid-template-columns: 1fr 1fr; gap: 30px }
 .help h2 { font-size: 18px; font-weight: 600; margin-top: 10px }
 .help h2:first-child { margin-top: 0 }

@@ -2,7 +2,7 @@
 
 A 3D base-building strategy game for desktop browsers. Your buildings run on a real power grid buried under your base. Destroy the right building and the enemy's base falls apart into pieces that must survive alone.
 
-Sungrid 2035 is a working title. One match is playable today: Italy, against the computer, on three levels.
+Sungrid 2035 is a working title. One map is playable today: Italy, against the computer on three levels, or online against a friend.
 
 - [Game concept](https://claude.ai/artifact/3X2LYEukmR9Z7Yod5PgGGi) (private link)
 - [Rules for working in this repository](CLAUDE.md)
@@ -24,6 +24,12 @@ Add these to the address when testing:
 - `?seed=7` repeats the same match conditions
 - `?speed=5` runs the match faster, up to 20
 
+### Online
+
+"Play online", then "Open a game", gives a link for a friend. Both press "Ready" and the match starts. The two browsers connect directly. The public [PeerJS](https://peerjs.com) service introduces them and relays when a network allows nothing else, so there is no server to run.
+
+To try it alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `npm run dev` and add `?exchange=9417` to the address. The invite link then works in a second window.
+
 ## Work on it
 
 ```sh
@@ -40,6 +46,7 @@ node scripts/duel.ts 4 normal hard 1   # 4 matches between two computer players,
 | `src/sim/` | The simulation: whole numbers only, 10 steps per second |
 | `src/ai/` | The computer opponent. Sees only what a player sees |
 | `src/data/` | Loads and checks the JSON files |
+| `src/net/` | Online matches: invite, lobby, and keeping both computers in step |
 | `src/app/` | Joins the parts. The simulation runs in a Web Worker |
 | `src/render/`, `src/ui/` | Picture and interface |
 | `public/game/` | The models and the Italy map |
@@ -52,4 +59,4 @@ node scripts/duel.ts 4 normal hard 1   # 4 matches between two computer players,
 1. Done: duel, base building, movement and combat, Grid Lockdown, Italy against the computer
 2. Netherlands and France
 3. Two factions and final art
-4. Online multiplayer for 2 to 4 players
+4. Online multiplayer: one against one is done, 3 and 4 players are open
