@@ -8,6 +8,24 @@ export function el<K extends keyof HTMLElementTagNameMap>(what: K | `${K}.${stri
   return node;
 }
 
+/** Browser storage that may be blocked. Settings are then simply forgotten. */
+export const storage = {
+  read(key: string): string | null {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  write(key: string, value: string): void {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Private windows and strict settings refuse this.
+    }
+  },
+};
+
 /** Writes only when the text differs, so the browser has nothing to lay out again. */
 export function setText(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text;

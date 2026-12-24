@@ -2,7 +2,7 @@
 import { ceilDiv, distance, floorDiv, permille } from './int.ts';
 import { OPEN, cellMiddle, type GameMap } from './map.ts';
 import { fieldTo, formation } from './movement.ts';
-import { CELL_CM, type PlayerId, type Rules } from './types.ts';
+import { CELL_CM, type BuildingType, type PlayerId, type Rules } from './types.ts';
 import type { Building, World } from './world.ts';
 
 /** What a building looks like to somebody who only plans. The interface has these too. */
@@ -24,6 +24,8 @@ export interface Plan {
   scrap: { x: number; y: number }[];
   player: PlayerId;
   sees: (cell: number) => boolean;
+  /** Whether the planner knows of a building on this cell. An unseen enemy building may still be in the way. */
+  occupied: (cell: number) => boolean;
 }
 
 const middle = (rules: Rules, s: { type: string; x: number; y: number }): [number, number] => {
@@ -57,7 +59,7 @@ export function placementProblem(plan: Plan, type: string, cx: number, cy: numbe
   }
   // A free row all around, so units can always pass.
   for (let y = top - 1; y <= top + d; y++) {
-    for (let x = left - 1; x <= left + w; x++) if (map.buildingAt[y * map.size + x] !== 0) return 'Too close to another building';
+    for (let x = left - 1; x <= left + w; x++) if (plan.occupied(y * map.size + x)) return 'Too close to another building';
   }
   if (kind.offGrid !== 'well') {
     if (plan.oil.some((o) => o.x >= left - 3 && o.x <= left + w + 2 && o.y >= top - 3 && o.y <= top + d + 2)) return 'Would block the oil seep';
@@ -80,12 +82,12 @@ export function placementProblem(plan: Plan, type: string, cx: number, cy: numbe
  */
 export function cablesFor(rules: Rules, buildings: Iterable<Site>, player: PlayerId, type: string, left: number, top: number): number[] {
   const kind = rules.buildings[type]!;
-  if (kind.offGrid) return [];
+  if (!usesGrid(kind)) return [];
   const [x, y] = middle(rules, { type, x: left, y: top });
   const near: { id: number; gap: number; hub: boolean }[] = [];
   for (const b of buildings) {
     const other = rules.buildings[b.type]!;
-    if (b.owner !== player || !b.done || other.offGrid) continue;
+    if (b.owner !== player || !b.done || !usesGrid(other)) continue;
     const [bx, by] = middle(rules, b);
     near.push({ id: b.id, gap: distance(x, y, bx, by), hub: other.hub === true });
   }
@@ -98,8 +100,12 @@ export function cablesFor(rules: Rules, buildings: Iterable<Site>, player: Playe
 }
 
 export function planFor(world: World, player: PlayerId): Plan {
-  const { visible } = world.players[player];
-  return { rules: world.rules, map: world.map, buildings: world.buildings.values(), oil: world.oil, scrap: world.scrapSites, player, sees: (cell) => visible[cell] === 1 };
+  const { visible, known } = world.players[player];
+  const occupied = (cell: number) => {
+    const id = world.map.buildingAt[cell]!;
+    return id !== 0 && (known.has(id) || world.buildings.get(id)?.owner === player);
+  };
+  return { rules: world.rules, map: world.map, buildings: world.buildings.values(), oil: world.oil, scrap: world.scrapSites, player, sees: (cell) => visible[cell] === 1, occupied };
 }
 
 /** Whether the player has what a building needs, apart from Credits and ground. */
@@ -112,9 +118,21 @@ export function unlocked(world: World, player: PlayerId, type: string): boolean 
 
 export function build(world: World, player: PlayerId, type: string, cx: number, cy: number): Building | undefined {
   if (!unlocked(world, player, type) || world.rules.buildings[type]!.offGrid === 'pipeline') return undefined;
-  if (placementProblem(planFor(world, player), type, cx, cy) || !world.spend(player, world.rules.buildings[type]!.credits)) return undefined;
+  if (placementProblem(planFor(world, player), type, cx, cy)) return undefined;
   const [left, top] = cornerFor(world.rules, type, cx, cy);
+  if (hiddenInTheWay(world, type, left, top)) {
+    world.alert(player, 'blocked', cellMiddle(cx), cellMiddle(cy));
+    return undefined;
+  }
+  if (!world.spend(player, world.rules.buildings[type]!.credits)) return undefined;
   return world.addBuilding(type, player, left, top);
+}
+
+/** An enemy building this player has never seen, or one next to it. */
+function hiddenInTheWay(world: World, type: string, left: number, top: number): boolean {
+  const [w, d] = world.rules.buildings[type]!.size;
+  for (let y = top - 1; y <= top + d; y++) for (let x = left - 1; x <= left + w; x++) if (world.map.buildingAt[y * world.map.size + x] !== 0) return true;
+  return false;
 }
 
 /** Lays a pipeline from an outpost to the nearest Gas Plant, with a pumping station halfway. */
@@ -169,15 +187,19 @@ export const pipelineOf = (world: World, outpost: number): Building | undefined 
   return undefined;
 };
 
+/** Turrets, wells and pumps work without any connection. */
+export const usesGrid = (type: BuildingType): boolean =>
+  type.hub === true || [type.load, type.store, type.steadyKw, type.solarKw, type.fuelKw].some((x) => x !== undefined);
+
 /** A finished building starts working: it joins the grid and brings its free unit. */
 export function finish(world: World, b: Building): void {
   const type = world.buildingType(b);
   b.done = true;
   b.progress = type.buildTicks;
-  if (!type.offGrid) {
+  if (usesGrid(type)) {
     world.players[b.owner].grid.add(b.id, b.type, cablesFor(world.rules, others(world, b), b.owner, b.type, b.x, b.y));
   }
-  if (type.freeUnit) release(world, b, type.freeUnit);
+  if (type.freeUnit && world.unitCount(b.owner) < world.rules.match.unitLimit) release(world, b, type.freeUnit);
 }
 
 function* others(world: World, except: Building): Generator<Building> {
@@ -204,6 +226,10 @@ function release(world: World, b: Building, unitType: string): void {
   else formation(world, [unit], x, y + 900, waiting);
   unit.task = 'attackMove';
 }
+
+/** Full speed with power, and whatever the building manages without. In permille. */
+export const workingSpeed = (world: World, b: Building): number =>
+  world.players[b.owner].grid.powered(b.id) ? 1000 : (world.buildingType(b).unpoweredPermille ?? 1000);
 
 export function sell(world: World, b: Building): void {
   const { credits } = world.buildingType(b);
@@ -233,8 +259,7 @@ export function stepBuildings(world: World): void {
 
 function train(world: World, b: Building): void {
   const unit = b.queue[0]!;
-  const powered = world.players[b.owner].grid.powered(b.id);
-  b.trained += powered ? 1000 : world.rules.match.unpoweredSpeedPermille;
+  b.trained += workingSpeed(world, b);
   if (b.trained < world.rules.units[unit]!.buildTicks * 1000) return;
   b.trained = 0;
   b.queue.shift();

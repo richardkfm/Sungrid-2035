@@ -108,6 +108,11 @@ export function stepFighter(world: World, u: Unit, weapon: Weapon): void {
     settle(u);
   }
   const { ammo } = world.unitType(u);
+  if (ammo && u.ammo === 0 && u.task === 'attackMove') {
+    u.task = 'rearm';
+    startMoving(u);
+    return;
+  }
   if (ammo && u.ammo < ammo && u.task === 'idle' && world.buildingsOf(u.owner, (t, b) => t.rearms === true && b.done).length > 0) {
     u.task = 'rearm';
     return;

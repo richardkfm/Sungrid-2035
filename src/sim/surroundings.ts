@@ -30,13 +30,11 @@ export function updateSight(world: World, player: Player): void {
   };
   for (const u of world.units.values()) if (u.owner === player.id) look(u.x, u.y, world.unitType(u).sightCm);
   const enemy = world.players[player.id === 0 ? 1 : 0];
-  // Everyone sees the Battery Halls of a player who is halfway to a Lockdown.
-  const exposed = lockdownCharge(world, enemy) * 2 >= world.rules.match.lockdown.storedKwTicks;
   for (const b of world.buildings.values()) {
     const at = world.middle(b);
     const type = world.buildingType(b);
     if (b.owner === player.id) look(at.x, at.y, b.done ? type.sightCm : 1200);
-    else if (exposed && type.lockdown) look(at.x, at.y, 1200);
+    else if (enemy.exposed && type.lockdown) look(at.x, at.y, 1200);
   }
   for (let c = 0; c < player.visible.length; c++) if (player.visible[c]) player.explored[c] = 1;
   for (const b of world.buildings.values()) {
@@ -79,6 +77,16 @@ export function stepWeather(world: World): void {
   for (const seep of world.oil) if (seep.burning > 0) seep.burning--;
 }
 
+/** Wrecks nobody collects crumble away. */
+export function rustWrecks(world: World): void {
+  if (world.tick % world.rules.match.ticksPerSecond !== 0) return;
+  for (const s of world.scrap.values()) {
+    if (!s.wreck) continue;
+    s.amount -= world.rules.match.wreckRustPerSecond;
+    if (s.amount <= 0) world.scrap.delete(s.id);
+  }
+}
+
 /** Shares the oil among running Gas Plants, charges for it, and lets the grid settle. */
 export function stepPower(world: World, player: Player): void {
   const rules = world.rules.match;
@@ -89,6 +97,11 @@ export function stepPower(world: World, player: Player): void {
   }
   const plants = world.buildingsOf(player.id, (t, b) => t.fuelKw !== undefined && b.done && b.running);
   const fuelPermille = new Map<number, number>();
+  const starved = plants[0];
+  if (starved && (flow === 0 || player.milliCredits === 0)) {
+    const at = world.middle(starved);
+    world.alert(player.id, 'noFuel', at.x, at.y, 600);
+  }
   if (plants.length > 0 && player.milliCredits > 0) {
     const share = Math.min(1000, floorDiv(flow, plants.length));
     for (const b of plants) fuelPermille.set(b.id, share);
@@ -117,6 +130,10 @@ export function stepLockdown(world: World, player: Player): boolean {
   const charge = lockdownCharge(world, player);
   const enemy = player.id === 0 ? 1 : 0;
   const running = player.lockdownTicks > 0;
+  // Everyone sees the Battery Halls of a player who is halfway there.
+  const exposed = charge * 2 >= storedKwTicks;
+  if (exposed && !player.exposed) world.alert(enemy, 'enemyCharging', 0, 0, 600);
+  player.exposed = exposed;
   if (charge >= (running ? floorDiv(storedKwTicks * holdPermille, 1000) : storedKwTicks)) {
     if (!running) {
       world.alert(player.id, 'lockdownStart', 0, 0);

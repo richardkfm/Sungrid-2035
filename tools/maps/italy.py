@@ -137,6 +137,12 @@ for x, y in ((-60, 120), (-84, 330), (590, 210), (566, 420), (330, 590), (90, 60
 for x, y in r.uniform(-215, 727, (2600, 2)):
     if outside(x, y) < 5 or math.dist((x / 1.25, y), (160, -128)) < 80: continue
     if fbm(x, y, .018) > .54: put(('olive0', 'olive1', 'olive2', 'pine0', 'olive1', 'cypress0', 'pine1')[r.integers(7)], x, y, r.uniform(.8, 1.25))
+# cypresses, pines and olives on the slopes around both bases, so the plateaus are not bare
+ring = []
+for x, y in r.uniform(6, SIZE - 6, (9000, 2)):
+    near = min(math.dist((x, y), (26 * CELL, 102 * CELL)), math.dist((x, y), (101 * CELL, 25 * CELL)))
+    if kind_at(x, y) != '#' or not 55 < near < 118 or any(math.dist((x, y), q) < 8.5 for q in ring): continue
+    ring.append((x, y)); put(('cypress0', 'cypress1', 'olive0', 'cypress2', 'pine0', 'olive2', 'bush')[r.integers(7)], x, y, r.uniform(.75, 1.15), None, .3)
 json.dump({'extent': EXT, 'origin': -224, 'samples': S, 'near': [-64, 640], 'props': props}, open(os.path.join(out, 'italy.json'), 'w'), separators=(',', ':'))
 print({k: len(v) for k, v in props.items()})
 im = Image.new('RGB', (N, N)); im.putdata([{'.': (200, 180, 130), 'g': (90, 130, 60), '#': (60, 50, 45)}[k] for k in terrain.ravel()])

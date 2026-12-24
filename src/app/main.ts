@@ -47,6 +47,7 @@ async function run(): Promise<void> {
   hud.root.hidden = true;
 
   let playing = false;
+  let ended = false;
   let level: LevelId = settings.level;
   const applySettings = () => {
     sound.setVolume(settings.volume);
@@ -57,6 +58,7 @@ async function run(): Promise<void> {
   const start = (demo: boolean, chosen: LevelId = 'normal') => {
     const seed = Number(query.get('seed')) || Math.floor(Math.random() * 2 ** 31);
     playing = !demo;
+    ended = false;
     level = chosen;
     scene.reset();
     hud.reset();
@@ -73,7 +75,7 @@ async function run(): Promise<void> {
     else menu.hide();
   };
   const pause = () => {
-    if (!playing || !game.view || game.view.result) return;
+    if (menu.failed || !playing || !game.view || game.view.result) return;
     if (menu.open) return resume();
     game.pause(true);
     controls.blocked = true;
@@ -113,10 +115,11 @@ async function run(): Promise<void> {
     hud.update(view);
     for (const e of view.events) if (e.kind === 'alert' && (e.x || e.y) && e.alert !== 'unitReady' && e.alert !== 'buildingDone') minimap.ping(e.x, e.y);
     if (view.tick % 2 === 0) minimap.draw(view, scene.outline().map((p) => ({ x: toMap(p.x), y: toMap(p.z) })));
-    if (view.result && !menu.open) {
+    if (view.result && !ended) {
+      ended = true;
       controls.blocked = true;
       sound.finish(view.result.winner === view.player);
-      setTimeout(() => playing && game.view?.result && menu.showEnd(game.view, level), 1800);
+      setTimeout(() => playing && game.view?.result && menu.showEnd(game.view, level), 2600);
     }
   };
   window.addEventListener('pointerdown', () => sound.wake());
@@ -150,7 +153,7 @@ async function run(): Promise<void> {
         ghost: placing && at && spot ? { type: placing, x: at.x, z: at.z, ok: !spot.problem, cables: spot.cables } : undefined,
       });
       hud.placeProblem = spot?.problem;
-      hud.placeJoins = !placing || !spot || spot.cables.length > 0 || rules.buildings[placing]!.offGrid !== undefined;
+      hud.placeJoins = !placing || !spot || game.joins(placing, spot.cables);
       hud.drawLabels((b) => {
         const p = scene.placeOf(b);
         return scene.project(p.x, p.y + 6, p.z);

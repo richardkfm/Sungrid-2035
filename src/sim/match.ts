@@ -5,7 +5,7 @@ import { stepEngineer, stepHauler, stepRearming, stepTanker } from './economy.ts
 import { floorDiv, mixHash } from './int.ts';
 import { cellMiddle } from './map.ts';
 import { formation, keepApart, startMoving } from './movement.ts';
-import { stepLockdown, stepPower, stepWeather, updateSight } from './surroundings.ts';
+import { stepLockdown, stepPower, rustWrecks, stepWeather, updateSight } from './surroundings.ts';
 import { CELL_CM, type MapData, type Order, type PlayerId, type Rules } from './types.ts';
 import { World, type Building, type Unit } from './world.ts';
 
@@ -26,7 +26,7 @@ export class Match {
 
   /** Orders that make no sense (any more) are ignored: over a network they may arrive late. */
   order(player: PlayerId, order: Order): void {
-    if (this.result) return;
+    if (this.result || !sensible(order, this.world.map.size * CELL_CM)) return;
     const { world } = this;
     const own = (id: number): Building | undefined => {
       const b = world.buildings.get(id);
@@ -43,7 +43,12 @@ export class Match {
         }
         break;
       }
-      case 'attack':
+      case 'attack': {
+        // Only what this player knows about. Everything else would give away what the fog hides.
+        const unit = world.units.get(order.target);
+        const enemy = world.buildings.get(order.target);
+        const known = unit ? unit.owner !== player && world.sees(player, unit.x, unit.y) : enemy !== undefined && enemy.owner !== player && world.players[player].known.has(enemy.id);
+        if (!known) break;
         for (const u of this.ownUnits(player, order.units)) {
           if (!world.unitType(u).weapon) continue;
           u.target = order.target;
@@ -53,6 +58,7 @@ export class Match {
           u.task = world.unitType(u).ammo && u.ammo === 0 ? 'rearm' : 'attack';
         }
         break;
+      }
       case 'stop':
         for (const u of this.ownUnits(player, order.units)) {
           settle(u);
@@ -123,13 +129,14 @@ export class Match {
   }
 
   step(): void {
-    if (this.result) return;
     const { world } = this;
-    world.tick++;
     world.events = [];
+    if (this.result) return;
+    world.tick++;
     const income = floorDiv(world.rules.match.incomePerMinute * 1000, 60 * world.rules.match.ticksPerSecond);
     for (const p of world.players) p.milliCredits += income;
     stepWeather(world);
+    rustWrecks(world);
     stepBuildings(world);
     for (const p of world.players) stepPower(world, p);
     stepDefences(world);
@@ -139,16 +146,20 @@ export class Match {
     this.checkVictory();
   }
 
-  /** Fingerprint of the state. Two computers whose hashes differ have drifted apart. Sight follows from it. */
+  /** Fingerprint of the state. Two computers whose hashes differ have drifted apart. What is visible right now follows from it. */
   hash(): string {
     const { world } = this;
-    let h = mixHash(0x811c9dc5, [world.tick, world.rng, world.weather, world.oil, this.result ?? 0]);
+    let h = mixHash(0x811c9dc5, [world.tick, world.rng, world.nextId, world.weather, world.oil, this.result ?? 0]);
     for (const u of world.units.values()) h = mixHash(h, u);
     for (const b of world.buildings.values()) h = mixHash(h, b);
     for (const s of world.scrap.values()) h = mixHash(h, s);
     for (const p of world.players) {
       const { nodes, cables, switchTimers, defenceFirst } = p.grid;
-      h = mixHash(h, [p.milliCredits, p.lockdownTicks, nodes, cables, switchTimers, defenceFirst]);
+      h = mixHash(h, [p.milliCredits, p.lockdownTicks, p.exposed, nodes, cables, switchTimers, defenceFirst, [...p.known.values()]]);
+      for (let c = 0, bits = 0; c < p.explored.length; c++) {
+        bits = (bits << 1) | p.explored[c]!;
+        if (c % 32 === 31) h = mixHash(h, bits);
+      }
     }
     return (h >>> 0).toString(16).padStart(8, '0');
   }
@@ -212,4 +223,12 @@ export class Match {
     }
     for (const p of world.players) if (stepLockdown(world, p)) this.result ??= { winner: p.id, how: 'lockdown' };
   }
+}
+
+/** Refuses fractions and places outside the map. Over a network anything can arrive. */
+function sensible(order: Order, side: number): boolean {
+  for (const [name, value] of Object.entries(order)) {
+    if (name === 'units' ? !(value as unknown[]).every(Number.isSafeInteger) : typeof value === 'number' && !Number.isSafeInteger(value)) return false;
+  }
+  return !('x' in order) || (order.x >= 0 && order.y >= 0 && order.x < side && order.y < side);
 }

@@ -18,6 +18,9 @@ export interface Unit {
   task: Task;
   goalX: number;
   goalY: number;
+  /** The point the whole group was sent to. It shares one route there; the own goal beside it matters only at the end. */
+  viaX: number;
+  viaY: number;
   /** Building, unit or scrap the task is about. 0 when there is none. */
   target: number;
   /** Enemy it is shooting at on its own initiative. */
@@ -89,6 +92,8 @@ export interface Player {
   /** Enemy buildings this player has seen and not yet seen gone. */
   known: Map<number, { id: number; type: string; x: number; y: number }>;
   lockdownTicks: number;
+  /** Halfway to a Grid Lockdown: from here on the other side sees the Battery Halls. */
+  exposed: boolean;
   defeated: boolean;
   /** Tick of the last alert of each kind, so they do not repeat constantly. */
   alerts: Record<string, number>;
@@ -97,7 +102,7 @@ export interface Player {
 
 export type AlertKind =
   | 'baseAttack' | 'unitAttack' | 'haulerAttack' | 'buildingLost' | 'buildingDone' | 'shortage' | 'blackout'
-  | 'cloudsComing' | 'cloudsGone' | 'noFuel' | 'lockdownStart' | 'lockdownStop' | 'enemyLockdown' | 'enemyLockdownStop' | 'unitLimit' | 'unitReady';
+  | 'cloudsComing' | 'blocked' | 'enemyCharging' | 'cloudsGone' | 'noFuel' | 'lockdownStart' | 'lockdownStop' | 'enemyLockdown' | 'enemyLockdownStop' | 'unitLimit' | 'unitReady';
 
 /** Things that happened this tick, for picture and sound only. They never influence the match. */
 export type GameEvent =
@@ -114,7 +119,8 @@ export interface Weather {
 export class World {
   tick = 0;
   rng: number;
-  private nextId = 1;
+  /** Id of the next thing that appears. */
+  nextId = 1;
   readonly rules: Rules;
   readonly map: GameMap;
   readonly paths: Paths;
@@ -141,6 +147,7 @@ export class World {
       explored: new Uint8Array(data.size * data.size),
       known: new Map(),
       lockdownTicks: 0,
+      exposed: false,
       defeated: false,
       alerts: {},
       stats: { earned: 0, lost: 0, destroyed: 0, unitsLost: 0 },
@@ -192,7 +199,7 @@ export class World {
   addUnit(type: string, owner: PlayerId, x: number, y: number): Unit {
     const kind = this.rules.units[type]!;
     const unit: Unit = {
-      id: this.nextId++, type, owner, x, y, hp: kind.hp, task: 'idle', goalX: x, goalY: y, target: 0, focus: 0,
+      id: this.nextId++, type, owner, x, y, hp: kind.hp, task: 'idle', goalX: x, goalY: y, viaX: x, viaY: y, target: 0, focus: 0,
       homeX: x, homeY: y, cooldown: 0, ammo: kind.ammo ?? 0, cargo: 0, bestCm: 0, patience: 0,
     };
     if (kind.cargo) unit.task = 'harvest';
@@ -215,8 +222,7 @@ export class World {
     const [w, d] = this.buildingType(b).size;
     this.buildings.delete(b.id);
     this.map.setBuilding(0, b.x, b.y, w, d);
-    this.players[b.owner].grid.remove(b.id);
-    for (const p of this.players) p.known.delete(p.id === b.owner ? b.id : 0);
+    this.players[b.owner].grid.remove(b.id, this.rules.match.hubLossTicks);
   }
 
   addScrap(x: number, y: number, amount: number, wreck: boolean): void {

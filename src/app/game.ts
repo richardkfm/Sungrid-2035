@@ -1,7 +1,7 @@
 // One running match as the player sees it: the latest view, what is selected, and what the next click means.
 import { italy, rules } from '../data/index.ts';
 import type { LevelId } from '../data/validate.ts';
-import { cablesFor, cornerFor, placementProblem } from '../sim/construction.ts';
+import { cablesFor, cornerFor, placementProblem, usesGrid } from '../sim/construction.ts';
 import { GameMap } from '../sim/map.ts';
 import { CELL_CM, type Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
@@ -30,6 +30,8 @@ export class Game {
   private readonly worker: Worker;
   private map = new GameMap(italy);
   private matchNumber = 0;
+  /** Place the player was warned about, so the second click counts. */
+  private warnedAt = '';
   private standing = new Map<number, string>();
 
   constructor() {
@@ -91,10 +93,11 @@ export class Game {
     return this.selected.size === 1 ? this.building(id!) : undefined;
   }
 
-  select(ids: Iterable<number>, add = false): void {
+  /** `add` keeps the present selection, `toggle` also takes out what was already in it. */
+  select(ids: Iterable<number>, add = false, toggle = false): void {
     if (!add) this.selected.clear();
     for (const id of ids) {
-      if (add && this.selected.has(id)) this.selected.delete(id);
+      if (toggle && this.selected.has(id)) this.selected.delete(id);
       else this.selected.add(id);
     }
     // Buildings and enemies are looked at one at a time.
@@ -132,18 +135,28 @@ export class Game {
       if (seep) [cx, cy] = [seep.x, seep.y];
     }
     const buildings = view.buildings.map((b) => ({ id: b.id, type: b.type, owner: b.owner, x: b.x, y: b.y, done: b.done }));
-    const plan = { rules, map: this.map, buildings, oil: view.oil, scrap: italy.scrap, player: view.player, sees: (cell: number) => view.sight[cell] === 2 };
+    const plan = { rules, map: this.map, buildings, oil: view.oil, scrap: italy.scrap, player: view.player, sees: (cell: number) => view.sight[cell] === 2, occupied: (cell: number) => this.map.buildingAt[cell] !== 0 };
     const [left, top] = cornerFor(rules, type, cx, cy);
     return { cx, cy, problem: placementProblem(plan, type, cx, cy), cables: cablesFor(rules, buildings, view.player, type, left, top) };
+  }
+
+  /** Whether a building at this place gets into the grid, if it needs one at all. */
+  joins(type: string, cables: number[]): boolean {
+    return cables.length > 0 || !usesGrid(rules.buildings[type]!);
   }
 
   /** Orders the placed building. True when the click did something. */
   place(xCm: number, yCm: number, keepGoing: boolean): boolean {
     const type = this.placing!;
-    const { cx, cy, problem } = this.preview(type, xCm, yCm);
+    const { cx, cy, problem, cables } = this.preview(type, xCm, yCm);
     const why = problem ?? this.lockedBecause(type);
     if (why) {
       this.onRefused?.(why);
+      return false;
+    }
+    if (!this.joins(type, cables) && this.warnedAt !== `${type} ${cx} ${cy}`) {
+      this.warnedAt = `${type} ${cx} ${cy}`;
+      this.onRefused?.('No cable reaches this place. Click again to build it anyway');
       return false;
     }
     this.order({ kind: 'build', type, x: cx, y: cy });

@@ -37,10 +37,12 @@ interface Actor {
   turret: number;
   aimUntil: number;
   moving: boolean;
-  smokeAt: number;
 }
 
 const HAZE = 0xb9c6cc;
+const SUNNY = new THREE.Color(0xffe2b8);
+const BLUE_SKY = new THREE.Color(0xb4cdf0);
+const OVERCAST = new THREE.Color(0x93a7bb);
 const METRE = 100;
 const HALF = (italy.size * CELL_CM) / METRE / 2;
 const FLIGHT = 17;
@@ -75,6 +77,7 @@ export class GameScene {
   private readonly actors = new Map<number, Actor>();
   private before: PlayerView | undefined;
   private view: PlayerView | undefined;
+  private readonly spot = new THREE.Vector3();
   private earlier = new Map<number, UnitView>();
   private viewAt = 0;
   private lastFrame = 0;
@@ -83,6 +86,8 @@ export class GameScene {
   private readonly canvas: HTMLCanvasElement;
   private readonly pace: Pace;
   private shadowTurn = 0;
+  /** Where the picture is on the page. Read once per frame, because asking is slow. */
+  private box = new DOMRect(0, 0, 1, 1);
   /** Called for sounds: what happened, and how close it is to the middle of the screen (0..1). */
   onEvent: ((event: GameEvent, near: number) => void) | undefined;
 
@@ -238,10 +243,10 @@ export class GameScene {
   }
 
   project(x: number, y: number, z: number): { x: number; y: number; pixelsPerMetre: number } | undefined {
-    const p = new THREE.Vector3(x, y, z).project(this.rig.camera);
+    const away = this.rig.camera.position.distanceTo(this.spot.set(x, y, z));
+    const p = this.spot.project(this.rig.camera);
     if (Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1 || p.z > 1) return undefined;
-    const box = this.canvas.getBoundingClientRect();
-    const away = this.rig.camera.position.distanceTo(new THREE.Vector3(x, y, z));
+    const { box } = this;
     const pixelsPerMetre = box.height / (2 * away * Math.tan(THREE.MathUtils.degToRad(this.rig.camera.fov / 2)));
     return { x: box.left + ((p.x + 1) / 2) * box.width, y: box.top + ((1 - p.y) / 2) * box.height, pixelsPerMetre };
   }
@@ -255,7 +260,7 @@ export class GameScene {
 
   /** The four corners of the picture on the ground, for the small map. */
   outline(): { x: number; z: number }[] {
-    const { left, top, right, bottom } = this.canvas.getBoundingClientRect();
+    const { left, top, right, bottom } = this.box;
     return [[left, top], [right, top], [right, bottom], [left, bottom]].map(([x, y]) => this.groundAt(x!, y!));
   }
 
@@ -275,8 +280,10 @@ export class GameScene {
     const { clearSunPermille, cloudSunPermille } = rules.match.weather;
     const sun = this.view?.weather.sunPermille ?? clearSunPermille;
     uCloud.value = (clearSunPermille - sun) / (clearSunPermille - cloudSunPermille);
-    this.sun.intensity = 3.4 - 2.7 * uCloud.value;
-    this.sky.intensity = 1.35 - 0.15 * uCloud.value;
+    this.sun.intensity = 3.4 - 3 * uCloud.value;
+    this.sun.color.copy(SUNNY).lerp(OVERCAST, uCloud.value);
+    this.sky.intensity = 1.35 - 0.3 * uCloud.value;
+    this.sky.color.copy(BLUE_SKY).lerp(OVERCAST, uCloud.value);
     this.rig.step(seconds);
     this.crowd.begin(this.rig.camera);
     this.markers.begin();
@@ -302,7 +309,7 @@ export class GameScene {
     for (const s of view.scrap) {
       const [x, z] = [toScene(s.x), toScene(s.y)];
       const left = 0.45 + 0.55 * Math.sqrt(s.amount / s.full);
-      this.crowd.add(s.wreck ? 'wreck' : `scrap${s.id % 3}`, x, this.heightAt(x, z) - (1 - left) * 1.5, z, s.id * 2.4, s.wreck ? [0, 0, 1, 1000] : PLAIN, s.wreck ? 1.1 : left * 1.25);
+      this.crowd.add(s.wreck ? 'wreck' : `scrap${s.id % 3}`, x, this.heightAt(x, z) - (1 - left) * 1.5, z, s.id * 2.4, s.wreck ? [0, 0, 1, 1.15] : PLAIN, s.wreck ? 0.55 + 0.4 * left : left * 1.25);
     }
     for (const o of view.oil) {
       const x = (o.x + 0.5) * (CELL_CM / METRE) - HALF;
@@ -367,7 +374,9 @@ export class GameScene {
     a.moving = Math.hypot(dx, dz) > 12;
     if (a.moving) a.turn = turnTo(a.turn, Math.atan2(dx, dz), seconds * (flies ? 5 : 7));
     [a.x, a.z] = [x, z];
-    const y = (a.y = flies ? ground + FLIGHT * (u.task === 'idle' ? 0.35 : 1) * 0.12 + a.y * 0.88 - ground * 0.12 : ground);
+    if (flies) a.y += (ground + FLIGHT * (u.task === 'idle' ? 0.35 : 1) - a.y) * (1 - Math.exp(-seconds * 5));
+    else a.y = ground;
+    const { y } = a;
     const health = u.hp / type.hp;
     const info: Info = [u.owner + 1, 1, Math.max(0, 0.9 - health), 1000];
     if (!this.crowd.inView(x, y, z, 8)) return;
@@ -410,6 +419,11 @@ export class GameScene {
   }
 
   private drawLines(view: PlayerView, highlights: Highlights): void {
+    if (!highlights.power && !highlights.ghost && highlights.selected.size === 0) {
+      this.cables.hide();
+      this.lines.hide();
+      return;
+    }
     const lines: Ribbon[] = [];
     const cables: Ribbon[] = [];
     const at = new Map(view.buildings.map((b) => [b.id, this.placeOf(b)]));
@@ -505,7 +519,7 @@ export class GameScene {
   private actor(id: number, x: number, y: number, z: number): Actor {
     let a = this.actors.get(id);
     if (!a) {
-      a = { x, y, z, turn: Math.atan2(-x, -z), turret: Math.atan2(-x, -z), aimUntil: 0, moving: false, smokeAt: 0 };
+      a = { x, y, z, turn: Math.atan2(-x, -z), turret: Math.atan2(-x, -z), aimUntil: 0, moving: false };
       this.actors.set(id, a);
     }
     return a;
@@ -534,7 +548,9 @@ export class GameScene {
     this.pipeSignature = signature;
     for (const child of [...this.pipes.children]) {
       this.pipes.remove(child);
-      ((child as THREE.Mesh).geometry as THREE.BufferGeometry).dispose();
+      const { geometry, material } = child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+      geometry.dispose();
+      material.dispose();
     }
     for (const b of routes) {
       const points = b.route.map((cell) => {
@@ -601,11 +617,8 @@ export class GameScene {
     const z = Math.round(target.z / texel) * texel;
     this.sun.target.position.set(x, target.y, z);
     this.sun.position.copy(direction).multiplyScalar(260).add(this.sun.target.position);
+    this.sun.castShadow = this.quality.shadows > 0 && !this.pace.struggling;
     if (!this.sun.castShadow) return;
-    if (this.pace.struggling) {
-      this.sun.castShadow = false;
-      return;
-    }
     const camera = this.sun.shadow.camera;
     const wide = Math.ceil(reach / 10) * 10;
     if (camera.right !== wide) {
@@ -620,6 +633,7 @@ export class GameScene {
   }
 
   private resize(): void {
+    this.box = this.canvas.getBoundingClientRect();
     const { clientWidth, clientHeight } = this.canvas;
     const ratio = this.pace.ratio;
     const width = Math.floor(clientWidth * ratio);
@@ -632,7 +646,7 @@ export class GameScene {
   }
 
   private ray(clientX: number, clientY: number): THREE.Ray {
-    const box = this.canvas.getBoundingClientRect();
+    const { box } = this;
     const caster = new THREE.Raycaster();
     caster.setFromCamera(new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2), this.rig.camera);
     return caster.ray;
@@ -643,16 +657,23 @@ export class GameScene {
 class Pace {
   ratio: number;
   average = 16;
-  /** Even the fewest pixels are too slow. */
+  /** Even the fewest pixels are too slow: do without shadows for a while. */
   struggling = false;
   private readonly most: number;
+  private readonly least: number;
   private ceiling: number;
   private since = 0;
   private frames = 0;
   private calm = 0;
+  private slow = 0;
+  /** Frame time before the last cut, to see whether it helped. */
+  private before = 0;
+  /** Frames come at a fixed slower beat, for example in a battery saver. Fewer pixels would not help. */
+  private capped = false;
 
   constructor(most: number) {
     this.most = this.ceiling = this.ratio = most;
+    this.least = 0.6 * Math.min(1, most);
   }
 
   note(frameMs: number): void {
@@ -663,23 +684,35 @@ class Pace {
     if (++this.frames < 40 || this.since < 1000) return;
     const mean = this.since / this.frames;
     this.frames = this.since = 0;
-    const least = 0.6 * Math.min(1, this.most);
-    if (mean > 21) {
-      this.calm = 0;
-      if (this.ratio <= least) this.struggling ||= mean > 34;
-      else {
-        this.ceiling = this.ratio;
-        this.ratio = Math.max(least, this.ratio * Math.max(0.75, Math.sqrt(18 / mean)));
-      }
-    } else if (mean < 17.6 && this.ratio < this.most && ++this.calm > 8) {
-      // Stay below the last size that was too slow for a long while.
-      const next = Math.min(this.most, this.ratio * 1.12);
-      if (next < this.ceiling || this.calm > 45) {
-        this.ratio = next;
-        this.calm = 0;
-        this.ceiling = this.most * 1.01;
-      }
+    if (mean > 21 && !(this.capped && mean < 35)) this.tooSlow(mean);
+    else if (mean < 17.6) this.roomLeft();
+  }
+
+  private tooSlow(mean: number): void {
+    this.calm = 0;
+    if (this.before > 0 && Math.abs(mean - 33.3) < 1 && Math.abs(this.before - 33.3) < 1) {
+      this.capped = true;
+      this.ratio = this.most;
+      return;
     }
+    this.before = mean;
+    if (this.ratio > this.least) {
+      this.ceiling = this.ratio;
+      this.ratio = Math.max(this.least, this.ratio * Math.max(0.75, Math.sqrt(18 / mean)));
+    } else if (mean > 30 && ++this.slow >= 3) this.struggling = true;
+  }
+
+  private roomLeft(): void {
+    this.before = this.slow = 0;
+    this.capped = false;
+    if (++this.calm <= 8 || (this.ratio >= this.most && !this.struggling)) return;
+    // Stay below the last size that was too slow for a long while.
+    const next = Math.min(this.most, this.ratio * 1.12);
+    if (next >= this.ceiling && this.calm <= 45) return;
+    if (this.struggling) this.struggling = false;
+    else this.ratio = next;
+    this.calm = 0;
+    this.ceiling = this.most * 1.01;
   }
 }
 

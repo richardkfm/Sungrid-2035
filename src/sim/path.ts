@@ -8,12 +8,15 @@ const DIAGONAL = 14;
 /** Extra cost beside an obstacle, so vehicles keep a little distance from walls. */
 const NEAR_WALL = 8;
 const BUCKETS = 32;
-const KEEP = 64;
+/** More than there can be units, so that a tick never throws away a route it needs again. */
+const KEEP = 160;
 
 export class Paths {
   private readonly map: GameMap;
   private readonly fields = new Map<string, Int32Array>();
   private version = -1;
+  /** Routes worked out so far, for tests and measurements. */
+  built = 0;
 
   constructor(map: GameMap) {
     this.map = map;
@@ -63,6 +66,7 @@ export class Paths {
   }
 
   private build(goals: number[], how: MoveClass): Int32Array {
+    this.built++;
     const { map } = this;
     const { size } = map;
     const open = new Uint8Array(size * size);

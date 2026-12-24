@@ -5,6 +5,8 @@ import { CELL_CM } from './types.ts';
 import type { Building, Unit, World } from './world.ts';
 
 const DIRECT_CM = 4000;
+/** This close to the point the group was sent to, everybody heads for their own place. */
+const NEAR_VIA_CM = 1500;
 const LOOK_AHEAD = 6;
 const MAX_PUSH_CM = 45;
 const BUCKET_CM = 800;
@@ -50,7 +52,9 @@ function waypoint(world: World, u: Unit, x: number, y: number, left: number, how
   const { map, paths } = world;
   const cell = map.cellOf(u.x, u.y);
   if (left < DIRECT_CM && map.clearLine(u.x, u.y, x, y, how)) return [x, y];
-  const field = building ? fieldTo(world, building, how) : fieldToCell(world, map.nearestPassable(map.cellOf(x, y), how), how);
+  const together = x === u.goalX && y === u.goalY && distance(u.x, u.y, u.viaX, u.viaY) > NEAR_VIA_CM;
+  const end = together ? map.cellOf(u.viaX, u.viaY) : map.cellOf(x, y);
+  const field = building ? fieldTo(world, building, how) : fieldToCell(world, map.nearestPassable(end, how), how);
   if (!map.passable(cell, how) || !paths.reaches(field, cell)) return middleOf(world, map.nearestPassable(cell, how));
   let at = cell;
   let aim: [number, number] = middleOf(world, cell);
@@ -148,6 +152,7 @@ export function formation(world: World, units: Unit[], x: number, y: number, avo
         if (!taken && (move === 'air' || world.map.passableAt(slotX, slotY, how))) {
           free.splice(best, 1);
           setGoal(u, slotX, slotY);
+          [u.viaX, u.viaY] = [x, y];
         } else if (ring > 12) {
           free.splice(best, 1);
           const [mx, my] = middleOf(world, world.map.nearestPassable(world.map.cellOf(x, y), how));
@@ -161,6 +166,8 @@ export function formation(world: World, units: Unit[], x: number, y: number, avo
 export function setGoal(u: Unit, x: number, y: number): void {
   u.goalX = x;
   u.goalY = y;
+  u.viaX = x;
+  u.viaY = y;
   u.homeX = x;
   u.homeY = y;
   startMoving(u);

@@ -1,5 +1,6 @@
 // The computer opponent. It sees what a player sees and answers with the same orders a player gives.
-import { distance, floorDiv, nextRandom } from '../sim/int.ts';
+import { distance, floorDiv, mixHash, nextRandom } from '../sim/int.ts';
+import { usesGrid } from '../sim/construction.ts';
 import { CELL_CM, type Order, type PlayerId } from '../sim/types.ts';
 import type { Unit, World } from '../sim/world.ts';
 import { Eyes, type KnownBuilding, type Point } from './eyes.ts';
@@ -19,6 +20,8 @@ export interface ComputerLevel {
   spareCredits: number;
   /** Army worth it wants for every minute played before it puts more into buildings. */
   armyCreditsPerMinute: number;
+  /** It leaves the enemy alone until then. */
+  scoutFromTicks: number;
   picksTargets: boolean;
   usesDrones: boolean;
   buildAtOnce: number;
@@ -27,13 +30,13 @@ export interface ComputerLevel {
 /** How many of each building it wants, in this order. */
 type Plan = [type: string, count: number][];
 
-const OPENING: Plan = [['barracks', 1], ['solarField', 2], ['vehicleWorks', 1]];
+const OPENING: Plan = [['barracks', 1], ['gunTurret', 1], ['solarField', 2], ['vehicleWorks', 1]];
 const CLEAN: Plan = [
-  ['batteryHall', 1], ['gunTurret', 1], ['solarField', 3], ['vehicleWorks', 2], ['switchyard', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
+  ['switchyard', 2], ['batteryHall', 1], ['solarField', 3], ['vehicleWorks', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
   ['solarField', 4], ['gunTurret', 2], ['hydrogenPlant', 1], ['laser', 2], ['solarField', 5], ['laser', 4], ['vehicleWorks', 3], ['dronePad', 2], ['solarField', 7], ['batteryHall', 7], ['solarField', 9],
 ];
 const FOSSIL: Plan = [
-  ['fuelOutpost', 1], ['gasPlant', 1], ['gunTurret', 1], ['vehicleWorks', 2], ['pipeline', 1], ['laser', 1], ['switchyard', 2], ['salvageYard', 2], ['dronePad', 1],
+  ['switchyard', 2], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['vehicleWorks', 2], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
   ['gasPlant', 2], ['gunTurret', 3], ['laser', 2], ['batteryHall', 1], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
 ];
 
@@ -57,6 +60,9 @@ export class Computer {
   private waveStrength = 0;
   private waves = 0;
   private nextAttack: number;
+  /** Hundredths of enemy vehicles and squads seen at once, fading by one with every thought. */
+  private metArmour = 0;
+  private metFoot = 0;
   private scoutStep = 0;
   private nextScout = 0;
   /** Drones still to be trained for this flight, and when the next one may start. */
@@ -76,6 +82,11 @@ export class Computer {
     return this.plan.some(([type]) => type === 'gasPlant');
   }
 
+  /** Fingerprint of everything it remembers, for replays and later for network play. */
+  hash(): number {
+    return mixHash(this.rng, [[...this.wave], this.waveGoal ?? 0, this.waveStrength, this.waves, this.nextAttack, this.scoutStep, this.nextScout, this.flight, this.nextFlight, this.metArmour, this.metFoot]);
+  }
+
   think(world: World): Order[] {
     if ((world.tick + this.player * 5) % this.level.thinkEveryTicks !== 0) return [];
     const eyes = new Eyes(world, this.player);
@@ -93,7 +104,10 @@ export class Computer {
       return outpost ? [{ kind: 'pipeline', outpost: outpost.id }] : [];
     }
     const spot = type === 'fuelOutpost' ? this.oilSpot(eyes) : this.place(eyes, type);
-    return spot ? [{ kind: 'build', type, ...spot }] : [];
+    if (spot) return [{ kind: 'build', type, ...spot }];
+    // No room left where cables reach. Another hub opens up new ground.
+    const hub = type !== 'fuelOutpost' && eyes.count('switchyard') < 5 ? this.place(eyes, 'switchyard') : undefined;
+    return hub ? [{ kind: 'build', type: 'switchyard', ...hub }] : [];
   }
 
   private nextBuilding(eyes: Eyes): string | undefined {
@@ -134,18 +148,16 @@ export class Computer {
     } else if (kind.hub) from = towards(home, enemy, 2000);
     const cx = floorDiv(from.x, CELL_CM) + nextRandom(this, 5) - 2;
     const cy = floorDiv(from.y, CELL_CM) + nextRandom(this, 5) - 2;
-    let fallback: Point | undefined;
     for (let r = 0; r < 22; r++) {
       for (let y = cy - r; y <= cy + r; y++) {
         const edge = y === cy - r || y === cy + r;
         for (let x = cx - r; x <= cx + r; x += edge || r === 0 ? 1 : 2 * r) {
           if (!eyes.fits(type, x, y)) continue;
-          if (kind.offGrid || kind.weapon && !kind.load || eyes.cables(type, x, y) > 0) return { x, y };
-          fallback ??= { x, y };
+          if (!usesGrid(kind) || eyes.cables(type, x, y) > 0) return { x, y };
         }
       }
     }
-    return fallback;
+    return undefined;
   }
 
   private oilSpot(eyes: Eyes): Point | undefined {
@@ -192,8 +204,12 @@ export class Computer {
     if (count('buggy') < 1 && eyes.tick >= this.nextScout && train('vehicleWorks', 'buggy')) this.nextScout = eyes.tick + 1200;
 
     const enemies = eyes.visibleEnemies();
-    const armour = enemies.filter((e) => e.type.armour === 'heavy' || e.type.armour === 'light').length;
-    const foot = enemies.filter((e) => e.type.armour === 'infantry').length;
+    // What it has met lately counts too, and fades slowly.
+    const lately = (before: number, now: number) => Math.max(now * 100, before - 1);
+    this.metArmour = lately(this.metArmour, enemies.filter((e) => e.type.armour === 'heavy' || e.type.armour === 'light').length);
+    this.metFoot = lately(this.metFoot, enemies.filter((e) => e.type.armour === 'infantry').length);
+    const armour = floorDiv(this.metArmour, 100);
+    const foot = floorDiv(this.metFoot, 100);
     const rifles = count('rifle');
     const missiles = count('missile');
     // An army that keeps up with the clock comes first. Beyond that it saves for the next building.
@@ -220,6 +236,7 @@ export class Computer {
   }
 
   private scout(eyes: Eyes): Order[] {
+    if (eyes.tick < this.level.scoutFromTicks) return [];
     const buggy = eyes.units((_, u) => u.type === 'buggy' && u.task === 'idle')[0];
     if (!buggy) return [];
     const oil = eyes.count('fuelOutpost') < this.plan.filter(([t]) => t === 'fuelOutpost').length ? this.wantedOil(eyes) : undefined;
@@ -274,6 +291,8 @@ export class Computer {
       this.nextAttack = eyes.tick + this.level.attackEveryTicks;
       return [{ kind: 'move', units: ids(group), ...towards(eyes.home, eyes.enemyStart, 5000), attack: false }];
     }
+    // A Lockdown has to be broken, whatever the plan was.
+    if (eyes.enemyLockdown && this.waveGoal && !this.waveGoal.kind.lockdown && known.some((k) => k.kind.lockdown)) this.waveGoal = undefined;
     if (this.waveGoal && !known.some((k) => k.id === this.waveGoal!.id)) this.waveGoal = undefined;
     this.waveGoal ??= this.pickTarget(eyes, known, middle);
     const goal: Point = this.waveGoal ?? eyes.enemyStart;

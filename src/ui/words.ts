@@ -14,22 +14,26 @@ export const TRAINERS: Record<string, string> = Object.fromEntries(
 
 export const nameOf = (type: string): string => rules.buildings[type]?.name ?? rules.units[type]?.name ?? type;
 
+const seconds = (ticks: number): number => ticks / rules.match.ticksPerSecond;
+
 export function alertText(alert: AlertKind, type: string | undefined): string {
   const name = type ? nameOf(type) : '';
   switch (alert) {
     case 'baseAttack': return `${name} under attack`;
-    case 'unitAttack': return 'Our units are under fire';
+    case 'unitAttack': return 'Units under fire';
     case 'haulerAttack': return 'Hauler under attack';
     case 'buildingLost': return `${name} destroyed`;
     case 'buildingDone': return `${name} ready`;
     case 'shortage': return 'Power shortage: buildings are being switched off';
     case 'blackout': return 'Blackout in part of the base';
-    case 'cloudsComing': return 'Clouds in 45 seconds. Solar output will drop';
+    case 'cloudsComing': return `Clouds in ${seconds(rules.match.weather.warningTicks)} seconds. Solar output will drop`;
+    case 'enemyCharging': return 'The enemy is halfway to a Grid Lockdown. Their Battery Halls are on the map';
+    case 'blocked': return 'Something we cannot see is in the way';
     case 'cloudsGone': return 'The sky is clearing';
     case 'noFuel': return 'A Gas Plant has no fuel';
-    case 'lockdownStart': return 'Grid Lockdown running. Keep the halls charged for 90 seconds';
+    case 'lockdownStart': return `Grid Lockdown running. Keep the halls charged for ${seconds(rules.match.lockdown.ticks)} seconds`;
     case 'lockdownStop': return 'Grid Lockdown interrupted';
-    case 'enemyLockdown': return 'The enemy starts a Grid Lockdown. Destroy a Battery Hall within 90 seconds';
+    case 'enemyLockdown': return `The enemy starts a Grid Lockdown. Destroy a Battery Hall within ${seconds(rules.match.lockdown.ticks)} seconds`;
     case 'enemyLockdownStop': return 'The enemy Lockdown is broken';
     case 'unitLimit': return `Unit limit of ${rules.match.unitLimit} reached`;
     case 'unitReady': return `${name} ready`;
@@ -37,7 +41,7 @@ export function alertText(alert: AlertKind, type: string | undefined): string {
 }
 
 export const ALERT_TONE: Partial<Record<AlertKind, 'bad' | 'good'>> = {
-  baseAttack: 'bad', unitAttack: 'bad', haulerAttack: 'bad', buildingLost: 'bad', shortage: 'bad', blackout: 'bad', noFuel: 'bad',
+  baseAttack: 'bad', unitAttack: 'bad', haulerAttack: 'bad', buildingLost: 'bad', shortage: 'bad', blackout: 'bad', noFuel: 'bad', blocked: 'bad', enemyCharging: 'bad',
   enemyLockdown: 'bad', lockdownStop: 'bad', buildingDone: 'good', cloudsGone: 'good', lockdownStart: 'good', enemyLockdownStop: 'good', unitReady: 'good',
 };
 

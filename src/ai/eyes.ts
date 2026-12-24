@@ -51,8 +51,9 @@ export class Eyes {
     return { x: cellMiddle(x), y: cellMiddle(y) };
   }
 
+  /** Announced to both sides: the enemy is at least halfway to a Grid Lockdown. */
   get enemyLockdown(): boolean {
-    return this.world.players[this.player === 0 ? 1 : 0].lockdownTicks > 0;
+    return this.world.players[this.player === 0 ? 1 : 0].exposed;
   }
 
   units(matches: (type: UnitType, u: Unit) => boolean = () => true): Unit[] {

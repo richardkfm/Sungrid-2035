@@ -38,6 +38,8 @@ export interface BuildingView {
   running: boolean;
   repairing: boolean;
   chargeKwTicks: number;
+  /** What it produces right now. */
+  outputKw: number;
   outpost: number;
   route: number[];
 }
@@ -63,13 +65,19 @@ export interface PlayerView {
   enemyCables: [number, number][];
   /** Building types that may be ordered now, Credits aside. */
   unlocked: string[];
-  lockdown: { ownTicks: number; ownCharge: number; enemyTicks: number };
+  lockdown: { ownTicks: number; ownCharge: number; ownFull: number; enemyTicks: number };
   /** Per cell: 0 never seen, 1 seen before, 2 in sight. */
   sight: Uint8Array;
   events: GameEvent[];
   stats: { own: Player['stats']; enemy: Player['stats'] };
   result: Result | undefined;
 }
+
+/** Connected Battery Halls that hold enough for their share of a Lockdown. */
+const fullHalls = (world: World, player: Player): number => player.grid.nodes.filter((n) => {
+  const type = world.rules.buildings[n.type]!;
+  return type.lockdown && !n.dark && n.chargeKwTicks * 100 >= type.store!.capacityKwTicks * 98;
+}).length;
 
 export function viewFor(world: World, id: PlayerId, events: GameEvent[], result: Result | undefined, everything = false): PlayerView {
   // `everything` lifts the fog of war. For watching two computers play, never for a player.
@@ -82,7 +90,7 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     units.push({ id: u.id, type: u.type, owner: u.owner, x: u.x, y: u.y, hp: u.hp, cargo: u.cargo, ammo: u.ammo, task: u.task });
   }
   const buildings: BuildingView[] = [];
-  const blank = { queue: [], training: 0, rally: undefined, running: true, repairing: false, chargeKwTicks: 0, outpost: 0, route: [] };
+  const blank = { queue: [], training: 0, rally: undefined, running: true, repairing: false, chargeKwTicks: 0, outputKw: 0, outpost: 0, route: [] };
   for (const b of world.buildings.values()) {
     const own = b.owner === id;
     if (!own && !everything && !world.seesBuilding(id, b)) continue;
@@ -98,7 +106,7 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
       buildings.push({
         ...shared, queue: [...b.queue], training: first ? Math.floor(b.trained / world.rules.units[first]!.buildTicks) : 0,
         rally: b.rallyX < 0 ? undefined : [b.rallyX, b.rallyY], running: b.running, repairing: b.repairing,
-        chargeKwTicks: node?.chargeKwTicks ?? 0, outpost: b.outpost, route: b.route,
+        chargeKwTicks: node?.chargeKwTicks ?? 0, outputKw: node && !node.dark ? player.grid.outputKw(node) : 0, outpost: b.outpost, route: b.route,
       });
     }
   }
@@ -123,7 +131,7 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     grid: { cables: player.grid.cables, islands: player.grid.islands, defenceFirst: player.grid.defenceFirst },
     enemyCables: enemy.grid.cables.filter(([a, b]) => player.known.has(a) && player.known.has(b)),
     unlocked: Object.keys(world.rules.buildings).filter((type) => unlocked(world, id, type)),
-    lockdown: { ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks },
+    lockdown: { ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks, ownFull: fullHalls(world, player) },
     sight,
     events: events.filter((e) => (e.kind === 'alert' ? e.player === id : sees(e.x, e.y) || (e.kind === 'shot' && sees(e.toX, e.toY)))),
     stats: { own: player.stats, enemy: enemy.stats },

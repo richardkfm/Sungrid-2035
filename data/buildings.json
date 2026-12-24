@@ -5,7 +5,7 @@
     "steadyKw": 6000, "load": { "kw": 6000, "priority": 0 }, "production": true
   },
   "switchyard": {
-    "name": "Switchyard", "about": "The hub. Joins every building in reach into one grid. Build a second one and losing the first will not split your base.",
+    "name": "Switchyard", "about": "The hub. Joins every building in reach into one grid. Losing the only one blacks out everything it joined, so build a second.",
     "credits": 500, "buildTicks": 100, "hp": 1000, "size": [4, 3], "sightCm": 3000, "hub": true
   },
   "solarField": {
@@ -13,9 +13,9 @@
     "credits": 700, "buildTicks": 120, "hp": 750, "size": [5, 5], "sightCm": 2800, "solarKw": 44000
   },
   "batteryHall": {
-    "name": "Battery Hall", "about": "Stores surplus and gives back up to 26 MW. Six full halls start a Grid Lockdown.",
+    "name": "Battery Hall", "about": "Stores surplus and gives back up to 26 MW. Six full halls start a Grid Lockdown. They come empty and take five minutes to fill.",
     "credits": 900, "buildTicks": 150, "hp": 1000, "size": [4, 3], "sightCm": 2800,
-    "store": { "dischargeKw": 26000, "chargeKw": 20000, "capacityKwTicks": 24000000, "startKwTicks": 4000000, "keptPermille": 1000 }, "lockdown": true
+    "store": { "dischargeKw": 26000, "chargeKw": 20000, "capacityKwTicks": 60000000, "startKwTicks": 0, "keptPermille": 1000 }, "lockdown": true
   },
   "hydrogenPlant": {
     "name": "Hydrogen Plant", "about": "A very large, armoured store for long cloudy spells. Half of the energy is lost on the way in.",
@@ -23,11 +23,11 @@
     "store": { "dischargeKw": 20000, "chargeKw": 24000, "capacityKwTicks": 96000000, "startKwTicks": 12000000, "keptPermille": 500 }
   },
   "gasPlant": {
-    "name": "Gas Plant", "about": "40 MW in any weather. Needs an oil outpost and 200 Credits of fuel a minute.",
+    "name": "Gas Plant", "about": "40 MW in any weather. Needs an oil outpost and 240 Credits of fuel a minute.",
     "credits": 1200, "buildTicks": 180, "hp": 1600, "size": [5, 4], "sightCm": 2800, "fuelKw": 40000
   },
   "fuelOutpost": {
-    "name": "Oil Outpost", "about": "Goes on an oil seep you can see. A tanker carries a quarter of its fuel, a pipeline all of it.",
+    "name": "Oil Outpost", "about": "Goes on an oil seep you can see. A tanker brings enough for a little over half a Gas Plant, a pipeline enough for two.",
     "credits": 1000, "buildTicks": 160, "hp": 1300, "size": [6, 5], "sightCm": 4400, "offGrid": "well"
   },
   "pipeline": {
@@ -35,24 +35,24 @@
     "credits": 800, "buildTicks": 140, "hp": 700, "size": [2, 2], "sightCm": 2400, "offGrid": "pipeline"
   },
   "salvageYard": {
-    "name": "Salvage Yard", "about": "Turns scrap into Credits. Comes with one Hauler.",
+    "name": "Salvage Yard", "about": "Turns scrap into Credits. Comes with one Hauler. Unloads at a third of the speed without power.",
     "credits": 1100, "buildTicks": 160, "hp": 1300, "size": [5, 4], "sightCm": 3000,
-    "load": { "kw": 5000, "priority": 2 }, "trains": ["hauler"], "freeUnit": "hauler", "dropOff": true
+    "load": { "kw": 5000, "priority": 2 }, "unpoweredPermille": 330, "trains": ["hauler"], "freeUnit": "hauler", "dropOff": true
   },
   "barracks": {
     "name": "Barracks", "about": "Trains infantry and engineers. Works at half speed without power.",
     "credits": 500, "buildTicks": 100, "hp": 1100, "size": [4, 3], "sightCm": 3000,
-    "load": { "kw": 5000, "priority": 3 }, "trains": ["rifle", "missile", "engineer"], "production": true
+    "load": { "kw": 5000, "priority": 3 }, "unpoweredPermille": 500, "trains": ["rifle", "missile", "engineer"], "production": true
   },
   "vehicleWorks": {
-    "name": "Vehicle Works", "about": "Builds vehicles. Needs 24 MW and works at half speed without it.",
+    "name": "Vehicle Works", "about": "Builds vehicles. Needs 24 MW and stands still without it.",
     "credits": 1400, "buildTicks": 200, "hp": 2000, "size": [6, 6], "sightCm": 3000,
-    "load": { "kw": 24000, "priority": 4 }, "trains": ["buggy", "carrier", "tank", "hauler"], "production": true
+    "load": { "kw": 24000, "priority": 4 }, "unpoweredPermille": 0, "trains": ["buggy", "carrier", "tank", "hauler"], "production": true
   },
   "dronePad": {
-    "name": "Drone Pad", "about": "Launches Strike Drones and reloads them while it has power.",
+    "name": "Drone Pad", "about": "Launches Strike Drones and reloads them. Does neither without power.",
     "credits": 900, "buildTicks": 160, "hp": 900, "size": [4, 4], "sightCm": 3000, "needs": "vehicleWorks",
-    "load": { "kw": 8000, "priority": 3 }, "trains": ["drone"], "production": true, "rearms": true
+    "load": { "kw": 8000, "priority": 3 }, "unpoweredPermille": 0, "trains": ["drone"], "production": true, "rearms": true
   },
   "gunTurret": {
     "name": "Gun Turret", "about": "Solid defence that never needs power.",

@@ -65,6 +65,7 @@ const building = object({
   name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), size: list(whole(1), 2), sightCm: whole(1),
   'limit?': whole(), 'needs?': text, 'hub?': flag, 'steadyKw?': whole(), 'solarKw?': whole(), 'fuelKw?': whole(),
   'load?': object({ kw: whole(1), priority: whole() }),
+  'unpoweredPermille?': whole(),
   'store?': object({ dischargeKw: whole(1), chargeKw: whole(1), capacityKwTicks: whole(1), startKwTicks: whole(), keptPermille: whole(1) }),
   'lockdown?': flag, 'offGrid?': oneOf('well', 'pipeline'), 'trains?': list(text), 'freeUnit?': text, 'production?': flag, 'dropOff?': flag,
   'rearms?': flag, 'weapon?': weapon,
@@ -85,7 +86,7 @@ const grid = object({
 
 const match = object({
   ticksPerSecond: whole(1), startCredits: whole(), incomePerMinute: whole(), unitLimit: whole(1), buildReachCm: whole(1), queueLimit: whole(1),
-  unpoweredSpeedPermille: whole(1), sellPermille: whole(), wreckPermille: whole(), repairHpPerTick: whole(1), repairHpPerCredit: whole(1),
+ hubLossTicks: whole(), wreckRustPerSecond: whole(), sellPermille: whole(), wreckPermille: whole(), repairHpPerTick: whole(1), repairHpPerCredit: whole(1),
   fuelCreditsPerMinute: whole(), pipelineFuelPermille: whole(), tankerFuelPermille: whole(), tankerReplaceTicks: whole(1), wellBurnTicks: whole(),
   engineerDousesTicks: whole(1), highGroundDm: whole(1), highGroundRangePermille: whole(1000),
   lockdown: object({ storedKwTicks: whole(1), holdPermille: whole(1), ticks: whole(1) }),
@@ -126,7 +127,7 @@ const yesNo: Check = (v, path) => {
 };
 const level = object({
   name: text, about: text, thinkEveryTicks: whole(1), haulers: whole(1), trainAhead: whole(1), firstAttackTicks: whole(), attackEveryTicks: whole(1),
-  attackCredits: whole(), attackGrowth: whole(), spareCredits: whole(), armyCreditsPerMinute: whole(), picksTargets: yesNo, usesDrones: yesNo, buildAtOnce: whole(1),
+  attackCredits: whole(), attackGrowth: whole(), spareCredits: whole(), armyCreditsPerMinute: whole(), scoutFromTicks: whole(), picksTargets: yesNo, usesDrones: yesNo, buildAtOnce: whole(1),
 });
 
 export function validateLevels(value: unknown): Record<LevelId, ComputerLevel> {

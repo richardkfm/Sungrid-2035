@@ -45,6 +45,8 @@ export interface BuildingType {
   fuelKw?: number;
   /** Priority 0 is never switched off. The highest number is switched off first. */
   load?: { kw: number; priority: number };
+  /** Speed at which it works without power. */
+  unpoweredPermille?: number;
   store?: Store;
   /** Charge in this building counts towards a Grid Lockdown. */
   lockdown?: boolean;
@@ -104,7 +106,10 @@ export interface MatchRules {
   unitLimit: number;
   buildReachCm: number;
   queueLimit: number;
-  unpoweredSpeedPermille: number;
+  /** How long buildings stay dark when they lose their last hub. */
+  hubLossTicks: number;
+  /** What a wreck loses every second, so that battlefields clear up. */
+  wreckRustPerSecond: number;
   sellPermille: number;
   wreckPermille: number;
   repairHpPerTick: number;

@@ -1,13 +1,14 @@
 // Working units: haulers bring scrap, tankers bring oil, engineers repair, drones reload.
 import { settle } from './combat.ts';
-import { distance } from './int.ts';
+import { distance, permille } from './int.ts';
+import { workingSpeed } from './construction.ts';
 import { cellMiddle } from './map.ts';
 import { moveTowards, startMoving } from './movement.ts';
 import type { BuildingType } from './types.ts';
 import type { Building, Scrap, Unit, World } from './world.ts';
 
 const WORK_REACH_CM = 650;
-const UNLOAD_PER_TICK = 25;
+const UNLOAD_PER_TICK = 24;
 const REARM_TICKS = 25;
 const MEND_REACH_CM = 900;
 const MEND_LOOK_CM = 2600;
@@ -68,7 +69,8 @@ export function stepHauler(world: World, u: Unit): void {
   if (u.focus === 1) {
     const yard = nearestOwn(world, u, (t) => t.dropOff === true);
     if (!yard || !driveTo(world, u, yard)) return;
-    const amount = Math.min(u.cargo, UNLOAD_PER_TICK);
+    // Without power the yard unloads by hand.
+    const amount = Math.min(u.cargo, permille(UNLOAD_PER_TICK, workingSpeed(world, yard)));
     u.cargo -= amount;
     world.earn(u.owner, amount);
     if (u.cargo === 0) {

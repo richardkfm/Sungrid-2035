@@ -48,6 +48,20 @@ test('a player can build, train, see the power view, pause and give up', async (
   await page.waitForFunction(() => window.sungrid.game.ownBuildings.some((b) => b.type === 'barracks' && b.done));
   await page.keyboard.press('v');
   await page.locator('[data-type=rifle]').dispatchEvent('click');
+  // Slow presses on the selection panel must count, although the numbers in it change all the time.
+  await page.evaluate(() => {
+    const { game } = window.sungrid;
+    game.select([game.ownBuildings.find((b) => b.type === 'salvageYard')!.id]);
+    game.train('hauler');
+  });
+  const undo = page.getByText('Cancel last');
+  await expect(undo).toBeVisible();
+  const spot = (await undo.boundingBox())!;
+  await page.mouse.move(spot.x + 10, spot.y + 8);
+  await page.mouse.down();
+  await page.waitForTimeout(250);
+  await page.mouse.up();
+  await expect(undo).toHaveCount(0);
   await page.waitForFunction(() => window.sungrid.game.ownUnits.filter((u) => u.type === 'rifle').length === 3);
   await page.keyboard.press('g');
   await expect(page.locator('.grid-panel')).toContainText('One grid');

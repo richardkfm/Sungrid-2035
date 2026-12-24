@@ -23,12 +23,13 @@ export function play(replay: Replay): Pick<Replay, 'hashes' | 'result'> {
   const match = new Match(rules, italy, replay.seed);
   const computers = replay.sides.flatMap((level, i) => (level ? [new Computer(i as PlayerId, levels[level], replay.seed * 7 + i)] : []));
   const hashes: string[] = [];
+  const note = () => hashes.push([match.hash(), ...computers.map((c) => (c.hash() >>> 0).toString(16))].join(' '));
   while (match.world.tick < replay.ticks && !match.result) {
     for (const { tick, player, order } of replay.timeline) if (tick === match.world.tick) match.order(player, order);
     for (const c of computers) for (const order of c.think(match.world)) match.order(c.player, order);
     match.step();
-    if (match.world.tick % MINUTE === 0) hashes.push(match.hash());
+    if (match.world.tick % MINUTE === 0) note();
   }
-  hashes.push(match.hash());
+  note();
   return { hashes, result: match.result ?? null };
 }

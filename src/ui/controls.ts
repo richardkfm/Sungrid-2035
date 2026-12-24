@@ -47,7 +47,7 @@ export class Controls {
       if (!this.blocked) scene.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0024));
     }, { passive: false });
     window.addEventListener('keydown', (e) => this.key(e));
-    window.addEventListener('keyup', (e) => this.held.delete(e.key));
+    window.addEventListener('keyup', (e) => this.held.delete(e.code));
     window.addEventListener('blur', () => {
       this.held.clear();
       this.mouse.inside = false;
@@ -89,8 +89,8 @@ export class Controls {
       go('ArrowRight', at.x >= window.innerWidth - EDGE_PIXELS) - go('ArrowLeft', at.x <= EDGE_PIXELS - 1),
       go('ArrowUp', at.y <= EDGE_PIXELS - 1) - go('ArrowDown', at.y >= window.innerHeight - EDGE_PIXELS),
     );
-    if (this.held.has(',')) rig.goal.yaw -= seconds * 1.6;
-    if (this.held.has('.')) rig.goal.yaw += seconds * 1.6;
+    if (this.held.has('Comma')) rig.goal.yaw -= seconds * 1.6;
+    if (this.held.has('Period')) rig.goal.yaw += seconds * 1.6;
     this.pointer = this.scene.groundAt(at.x, at.y);
     this.hovered = at.inside && !this.drag?.moved && !this.game.placing && document.elementFromPoint(at.x, at.y) === this.canvas ? this.scene.pick(at.x, at.y) : 0;
     this.canvas.dataset.cursor = this.cursor();
@@ -161,7 +161,7 @@ export class Controls {
     this.lastClick = { at: performance.now(), id };
     const unit = game.ownUnits.find((u) => u.id === id);
     if (unit && twice) game.select(game.ownUnits.filter((u) => u.type === unit.type && this.onScreen(u)).map((u) => u.id));
-    else game.select(id ? [id] : [], add);
+    else game.select(id ? [id] : [], add, add);
     if (id) this.sound.click();
   }
 
@@ -240,8 +240,8 @@ export class Controls {
       return;
     }
     if (this.blocked) return;
-    if (e.key.startsWith('Arrow') || e.key === ',' || e.key === '.') {
-      this.held.add(e.key);
+    if (e.code.startsWith('Arrow') || e.code === 'Comma' || e.code === 'Period') {
+      this.held.add(e.code);
       e.preventDefault();
       return;
     }

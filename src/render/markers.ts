@@ -141,6 +141,11 @@ export class Ribbons {
   }
   private readonly width: number;
 
+  hide(): void {
+    this.mesh.visible = false;
+    this.signature = '';
+  }
+
   /** Builds the lines again, but only when something about them has changed. */
   show(ribbons: Ribbon[], heightAt: HeightAt): void {
     const signature = JSON.stringify(ribbons);

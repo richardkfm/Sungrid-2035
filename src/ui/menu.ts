@@ -3,7 +3,7 @@ import { levels, rules } from '../data/index.ts';
 import type { LevelId } from '../data/validate.ts';
 import type { Quality } from '../render/scene.ts';
 import type { PlayerView } from '../sim/view.ts';
-import { el } from './dom.ts';
+import { el, storage } from './dom.ts';
 import { clock } from './words.ts';
 
 export interface Settings {
@@ -13,12 +13,13 @@ export interface Settings {
   edgeScroll: boolean;
 }
 
+const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
 const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true };
 
 export function loadSettings(): Settings {
   try {
-    const saved = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) };
+    const saved = { ...DEFAULTS, ...(JSON.parse(storage.read(KEY) ?? '{}') as Partial<Settings>) };
     return {
       level: saved.level in levels ? saved.level : DEFAULTS.level,
       quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
@@ -44,11 +45,15 @@ export class Menu {
     this.settings = settings;
   }
 
+  /** The game has stopped for good; only a reload helps. */
+  failed = false;
+
   get open(): boolean {
     return !this.root.hidden;
   }
 
   hide(): void {
+    if (this.failed) return;
     this.root.hidden = true;
   }
 
@@ -88,7 +93,7 @@ export class Menu {
     const won = result.winner === view.player;
     const how = {
       destruction: won ? 'Every enemy building that made units is gone.' : 'You lost every building that made units.',
-      lockdown: won ? 'Your Battery Halls held the whole grid. The enemy was locked out.' : 'The enemy held the grid for 90 seconds and locked you out.',
+      lockdown: won ? 'Your Battery Halls held the whole grid. The enemy was locked out.' : 'The enemy held the grid long enough to lock you out.',
       surrender: won ? 'The enemy gave up.' : 'You gave up.',
     }[result.how];
     const { own, enemy } = view.stats;
@@ -102,6 +107,7 @@ export class Menu {
   }
 
   showFailure(message: string): void {
+    this.failed = true;
     this.show('lost', el('h1', {}, 'The game stopped'), el('p.lead', {}, `Something went wrong: ${message}`), this.button('Reload', () => location.reload(), 'primary'));
   }
 
@@ -123,9 +129,9 @@ export class Menu {
       el('div.help', {},
         el('div', {},
           el('h2', {}, 'Winning'),
-          el('p', {}, 'Destroy every enemy building that makes units: Headquarters, Barracks, Vehicle Works and Drone Pads. Or charge six Battery Halls and hold them for 90 seconds, which is a Grid Lockdown. The enemy sees it coming.'),
+          el('p', {}, `Destroy every enemy building that makes units: Headquarters, Barracks, Vehicle Works and Drone Pads. Or charge six Battery Halls and hold them for ${LOCKDOWN_SECONDS} seconds, which is a Grid Lockdown. The enemy sees it coming from half charge on.`),
           el('h2', {}, 'The grid'),
-          el('p', {}, 'Every building joins the grid through underground cables, best through a Switchyard. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only Switchyard and the base falls apart into islands.'),
+          el('p', {}, 'Every building joins the grid through underground cables, best through a Switchyard. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only Switchyard and everything it joined goes dark, then falls apart into islands. Factories stand still without power.'),
           el('h2', {}, 'Sources'),
           el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`),
           el('h2', {}, 'Credits'),
@@ -161,7 +167,7 @@ export class Menu {
   }
 
   private save(): void {
-    localStorage.setItem(KEY, JSON.stringify(this.settings));
+    storage.write(KEY, JSON.stringify(this.settings));
     this.onSettings?.();
   }
 

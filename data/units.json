@@ -6,8 +6,8 @@
   },
   "missile": {
     "name": "Missile Team", "about": "Stops tanks and drones. Helpless against infantry. Can enter groves.",
-    "credits": 240, "buildTicks": 80, "hp": 210, "armour": "infantry", "speedCm": 38, "radiusCm": 170, "sightCm": 3600, "move": "foot",
-    "weapon": { "kind": "missile", "damage": 78, "rangeCm": 3500, "cooldownTicks": 28, "vs": { "infantry": 250, "light": 1000, "heavy": 1000, "building": 600, "air": 1300 } }
+    "credits": 300, "buildTicks": 90, "hp": 210, "armour": "infantry", "speedCm": 38, "radiusCm": 170, "sightCm": 3600, "move": "foot",
+    "weapon": { "kind": "missile", "damage": 78, "rangeCm": 3200, "cooldownTicks": 28, "vs": { "infantry": 250, "light": 1000, "heavy": 1000, "building": 600, "air": 1300 } }
   },
   "engineer": {
     "name": "Engineer", "about": "Repairs buildings and vehicles nearby for free and puts out burning wells.",
@@ -20,8 +20,8 @@
   },
   "carrier": {
     "name": "Wheeled Carrier", "about": "Fast autocannon. Strong against infantry and light vehicles, and can hit drones.",
-    "credits": 520, "buildTicks": 100, "hp": 520, "armour": "light", "speedCm": 115, "radiusCm": 320, "sightCm": 3800, "move": "wheels",
-    "weapon": { "kind": "cannon", "damage": 24, "rangeCm": 2800, "cooldownTicks": 6, "vs": { "infantry": 1000, "light": 1000, "heavy": 450, "building": 450, "air": 900 } }
+    "credits": 450, "buildTicks": 100, "hp": 520, "armour": "light", "speedCm": 115, "radiusCm": 320, "sightCm": 3800, "move": "wheels",
+    "weapon": { "kind": "cannon", "damage": 30, "rangeCm": 2800, "cooldownTicks": 6, "vs": { "infantry": 1000, "light": 1000, "heavy": 450, "building": 450, "air": 900 } }
   },
   "tank": {
     "name": "Hybrid Tank", "about": "The main battle unit. Breaks armour and buildings.",
@@ -31,11 +31,11 @@
   "hauler": {
     "name": "Hauler", "about": "Collects scrap and brings it to a Salvage Yard on its own.",
     "credits": 700, "buildTicks": 110, "hp": 600, "armour": "light", "speedCm": 105, "radiusCm": 310, "sightCm": 2600, "move": "wheels",
-    "cargo": 200, "loadPerTick": 2
+    "cargo": 120, "loadPerTick": 1
   },
   "drone": {
     "name": "Strike Drone", "about": "Flies over walls and hits one building hard, then returns to its pad to reload.",
-    "credits": 600, "buildTicks": 130, "hp": 170, "armour": "air", "speedCm": 230, "radiusCm": 260, "sightCm": 3600, "move": "air", "ammo": 3,
+    "credits": 450, "buildTicks": 120, "hp": 260, "armour": "air", "speedCm": 230, "radiusCm": 260, "sightCm": 3600, "move": "air", "ammo": 3,
     "weapon": { "kind": "missile", "damage": 110, "rangeCm": 1900, "cooldownTicks": 8, "vs": { "infantry": 300, "light": 900, "heavy": 700, "building": 1300, "air": 0 } }
   },
   "tanker": {

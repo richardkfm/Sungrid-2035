@@ -35,20 +35,28 @@ scope.onmessage = ({ data }) => {
     next = performance.now() + tickMs;
     clearTimeout(timer);
     loop();
-  } else if (data.kind === 'order') match?.order(0, data.order);
+  } else if (data.kind === 'order') {
+    match?.order(0, data.order);
+    // Giving up ends the match outside of a tick.
+    if (match?.result) send([]);
+  }
   else {
     paused = data.paused;
     next = performance.now() + tickMs;
+    clearTimeout(timer);
+    loop();
   }
 };
 
 function loop(): void {
+  // Resuming or a new match starts it again.
+  if (!match || paused || match.result) return;
   timer = setTimeout(loop, Math.max(1, next - performance.now()));
-  if (!match || paused || performance.now() < next) return;
+  if (performance.now() < next) return;
   const events: GameEvent[] = [];
   let ticks = 0;
   try {
-    while (performance.now() >= next && ticks < MOST_CATCH_UP) {
+    while (performance.now() >= next && ticks < MOST_CATCH_UP && !match.result) {
       for (const c of computers) for (const order of c.think(match.world)) match.order(c.player, order);
       match.step();
       events.push(...match.world.events);

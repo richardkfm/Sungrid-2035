@@ -2,9 +2,9 @@
 import type { Game } from '../app/game.ts';
 import { rules } from '../data/index.ts';
 import type { BuildingType } from '../sim/types.ts';
-import type { BuildingView, PlayerView } from '../sim/view.ts';
+import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
-import { el, setText } from './dom.ts';
+import { el, setText, storage } from './dom.ts';
 import type { Sound } from './sound.ts';
 import { ALERT_TONE, BUILD_ORDER, PANEL_KEYS, TRAINERS, TRAIN_ORDER, alertText, clock, megawatts, nameOf } from './words.ts';
 
@@ -14,9 +14,11 @@ interface Card {
   bar: HTMLElement;
 }
 
+const HALLS_NEEDED = Math.ceil(rules.match.lockdown.storedKwTicks / rules.buildings.batteryHall!.store!.capacityKwTicks);
+
 export class Hud {
   readonly root = el('div.hud');
-  readonly mapSlot = el('div.map-slot');
+  readonly mapSlot = el('div.map-slot', { title: 'Yellow: scrap. White rings: oil seeps. Blue: you. Red: enemy' });
   readonly selectionBox = el('div.selection-box');
   private readonly game: Game;
   private readonly sound: Sound;
@@ -35,11 +37,16 @@ export class Hud {
   private readonly mode = el('div.mode');
   private readonly labels = el('div.labels');
   private readonly gridPanel = el('section.grid-panel');
+  private readonly gridList = el('ul');
   private readonly steps = el('section.steps');
   private stepsOff = false;
   private stepsKey = '';
+  /** Steps that were done once stay done. */
+  private readonly stepsDone = new Set<string>();
   private chosenKey = '';
   private gridKey = '';
+  /** Parts of the selection panel that change all the time. They are written in place, so no click gets lost. */
+  private live: { facts: HTMLElement; health: HTMLElement; training: HTMLElement | undefined } | undefined;
   private refusal = { text: '', until: 0 };
   private shownCredits = 0;
   /** Why the building in hand cannot stand under the pointer. */
@@ -89,8 +96,9 @@ export class Hud {
   reset(): void {
     this.feed.replaceChildren();
     this.shownCredits = 0;
+    this.stepsDone.clear();
     this.chosenKey = this.gridKey = this.stepsKey = '';
-    this.stepsOff = localStorage.getItem('sungrid.steps') === 'off';
+    this.stepsOff = storage.read('sungrid.steps') === 'off';
   }
 
   refuse(why: string): void {
@@ -115,20 +123,21 @@ export class Hud {
     if (Math.abs(view.credits - this.shownCredits) < 2) this.shownCredits = view.credits;
     setText(n.credits, Math.round(this.shownCredits).toLocaleString('en'));
     const all = view.grid.islands;
-    const sum = (key: 'supplyKw' | 'wantedKw' | 'usedKw' | 'storeKw') => all.reduce((s, i) => s + i[key], 0);
-    const [supply, wanted] = [sum('supplyKw'), sum('wantedKw')];
-    setText(n.power, `${megawatts(supply)} / ${megawatts(wanted)}`);
-    n.power.parentElement!.classList.toggle('bad', supply < wanted);
+    // The largest part that is still running speaks for the grid. Cut-off parts are named beside it.
+    const main = [...all].sort((a, b) => Number(a.dark) - Number(b.dark) || b.members.length - a.members.length)[0];
+    const missing = all.reduce((sum, i) => sum + i.wantedKw - i.usedKw, 0);
+    const [supply, wanted] = [main?.supplyKw ?? 0, main?.wantedKw ?? 0];
+    setText(n.power, missing > 0 ? `${megawatts(missing)} missing` : `${megawatts(supply)} / ${megawatts(wanted)}`);
+    n.power.parentElement!.classList.toggle('bad', missing > 0 || supply < wanted);
     this.meter.style.width = `${Math.min(100, (supply / Math.max(1, supply, wanted)) * 100)}%`;
-    const home = view.buildings.find((b) => b.owner === view.player && b.type === 'headquarters');
-    const main = all.find((i) => home && i.members.includes(home.id)) ?? all[0];
-    const worst = all.reduce((low, i) => Math.min(low, i.milliHz), 50000);
-    setText(n.hz, main?.dark || worst < 47500 ? 'Blackout' : (worst / 1000).toFixed(2));
-    n.hz.parentElement!.classList.toggle('bad', worst < 49500);
-    this.needle.style.left = `${Math.max(0, Math.min(100, ((worst - 47500) / 3000) * 100))}%`;
-    const halls = this.game.ownBuildings.filter((b) => b.done && rules.buildings[b.type]!.store);
-    const charge = halls.reduce((s, b) => s + b.chargeKwTicks, 0);
-    const room = halls.reduce((s, b) => s + rules.buildings[b.type]!.store!.capacityKwTicks, 0);
+    const darkParts = all.filter((i) => i.dark).length;
+    const milliHz = main?.milliHz ?? 0;
+    setText(n.hz, !main || main.dark ? 'Blackout' : `${(milliHz / 1000).toFixed(2)}${darkParts > 0 ? `, ${darkParts} dark` : ''}`);
+    n.hz.parentElement!.classList.toggle('bad', milliHz < 49500 || darkParts > 0);
+    this.needle.style.left = `${Math.max(0, Math.min(100, ((milliHz - 47500) / 3000) * 100))}%`;
+    const halls = this.game.ownBuildings.filter((b) => rules.buildings[b.type]!.store && main?.members.includes(b.id));
+    const charge = halls.reduce((sum, b) => sum + b.chargeKwTicks, 0);
+    const room = halls.reduce((sum, b) => sum + rules.buildings[b.type]!.store!.capacityKwTicks, 0);
     setText(n.store, halls.length ? `${Math.round((charge / room) * 100)}%` : '–');
     this.storeBar.style.width = `${room ? (charge / room) * 100 : 0}%`;
     const sun = `${Math.round(view.weather.sunPermille / 10)}%`;
@@ -155,11 +164,13 @@ export class Hud {
   drawLabels(place: (b: BuildingView) => { x: number; y: number } | undefined): void {
     const { view, power } = this.game;
     let used = 0;
-    if (view && power) {
+    if (view) {
       const dark = new Set(view.grid.islands.filter((i) => i.dark).flatMap((i) => i.members));
       for (const b of view.buildings) {
         if (b.owner !== view.player || !b.done) continue;
-        const text = powerText(b, rules.buildings[b.type]!, view, dark.has(b.id));
+        const kind = rules.buildings[b.type]!;
+        // Without the power view only trouble is marked.
+        const text = power ? powerText(b, kind, dark.has(b.id)) : kind.load && !b.lit ? (['No power', 'off'] as const) : undefined;
         const at = text && place(b);
         if (!at) continue;
         const label = (this.labelPool[used] ??= this.labels.appendChild(el('span')));
@@ -223,12 +234,12 @@ export class Hud {
 
   private updateLockdown(view: PlayerView): void {
     const { ticks, storedKwTicks } = rules.match.lockdown;
-    const { ownTicks, ownCharge, enemyTicks } = view.lockdown;
+    const { ownTicks, ownCharge, ownFull, enemyTicks } = view.lockdown;
     const left = (t: number) => Math.ceil((ticks - t) / rules.match.ticksPerSecond);
     const text = enemyTicks > 0
       ? `Enemy Grid Lockdown: ${left(enemyTicks)} s. Destroy a Battery Hall`
       : ownTicks > 0 ? `Grid Lockdown: hold for ${left(ownTicks)} s`
-      : ownCharge * 4 >= storedKwTicks ? `Grid Lockdown charge: ${Math.min(100, Math.floor((ownCharge / storedKwTicks) * 100))}%` : '';
+      : ownCharge * 4 >= storedKwTicks ? `Grid Lockdown: ${ownFull} of ${HALLS_NEEDED} Battery Halls full` : '';
     this.lockdown.hidden = text === '';
     setText(this.lockdown, text);
     this.lockdown.className = `lockdown${enemyTicks > 0 ? ' bad' : ''}`;
@@ -272,16 +283,26 @@ export class Hud {
     const [only] = game.selected;
     const unit = game.selected.size === 1 ? game.unit(only!) : undefined;
     let key: string;
-    if (squad.length > 1) key = squad.map((u) => `${u.type}${Math.ceil(u.hp / 20)}`).join();
-    else if (unit) key = `${unit.id} ${unit.hp} ${unit.cargo} ${unit.ammo}`;
-    else if (building) key = `${building.id} ${building.hp} ${building.done} ${building.progress >> 4} ${building.lit} ${building.queue} ${building.training >> 4} ${building.running} ${building.repairing} ${building.chargeKwTicks >> 18} ${this.hasPipeline(building)} ${view.credits >= rules.buildings.pipeline!.credits}`;
+    if (squad.length > 1) key = squad.map((u) => u.type).join();
+    else if (unit) key = String(unit.id);
+    else if (building) {
+      const { type, done, hp, queue, running, repairing } = building;
+      key = [building.id, done, done && hp >= rules.buildings[type]!.hp, queue, running, repairing, this.hasPipeline(building), view.credits >= rules.buildings.pipeline!.credits].join();
+    }
     else key = '';
-    if (key === this.chosenKey) return;
-    this.chosenKey = key;
-    chosen.hidden = key === '';
-    if (squad.length > 1) return this.showSquad(squad.map((u) => u.type));
-    if (unit) return this.showUnit(unit.type, unit.owner === view.player, unit.hp, unit.cargo, unit.ammo);
-    if (building) this.showBuilding(building, view);
+    if (key !== this.chosenKey) {
+      this.chosenKey = key;
+      this.live = undefined;
+      chosen.hidden = key === '';
+      if (squad.length > 1) this.showSquad(squad.map((u) => u.type));
+      else if (unit) this.showUnit(unit.type, unit.owner === view.player);
+      else if (building) this.showBuilding(building, view);
+    }
+    if (!this.live) return;
+    const [facts, share] = unit ? this.unitFacts(unit, view) : building ? this.buildingFacts(building, view) : ['', 0];
+    setText(this.live.facts, facts);
+    setBar(this.live.health, share);
+    if (building && this.live.training) setBar(this.live.training, building.training / 1000);
   }
 
   private showSquad(types: string[]): void {
@@ -303,20 +324,33 @@ export class Hud {
     return el('div.actions', {}, attack, stop);
   }
 
-  private showUnit(type: string, own: boolean, hp: number, cargo: number, ammo: number): void {
-    const kind = rules.units[type]!;
-    const facts = [`${hp} / ${kind.hp} health`];
-    if (own && kind.cargo) facts.push(`${cargo} / ${kind.cargo} scrap`);
-    if (own && kind.ammo) facts.push(`${ammo} / ${kind.ammo} missiles`);
-    this.chosen.replaceChildren(this.head(type, own, facts.join(' · '), hp / kind.hp), el('p', {}, kind.about), ...(own && type !== 'tanker' ? [this.unitButtons()] : []));
+  private unitFacts(u: UnitView, view: PlayerView): [string, number] {
+    const kind = rules.units[u.type]!;
+    const facts = [`${u.hp} / ${kind.hp} health`];
+    if (u.owner === view.player && kind.cargo) facts.push(`${u.cargo} / ${kind.cargo} scrap`);
+    if (u.owner === view.player && kind.ammo) facts.push(`${u.ammo} / ${kind.ammo} missiles`);
+    return [facts.join(' · '), u.hp / kind.hp];
+  }
+
+  private buildingFacts(b: BuildingView, view: PlayerView): [string, number] {
+    const kind = rules.buildings[b.type]!;
+    if (!b.done) return [`Under construction, ${Math.floor(b.progress / 10)}%`, b.progress / 1000];
+    const facts = [`${Math.max(0, b.hp)} / ${kind.hp} health`];
+    if (b.owner === view.player) {
+      if (!b.lit) facts.push('no power');
+      if (kind.store) facts.push(`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% charged`);
+      if (kind.fuelKw) facts.push(`${megawatts(b.outputKw)} MW`);
+    }
+    return [facts.join(' · '), b.hp / kind.hp];
+  }
+
+  private showUnit(type: string, own: boolean): void {
+    this.chosen.replaceChildren(this.head(type, own), el('p', {}, rules.units[type]!.about), ...(own && type !== 'tanker' ? [this.unitButtons()] : []));
   }
 
   private showBuilding(b: BuildingView, view: PlayerView): void {
     const kind = rules.buildings[b.type]!;
     const own = b.owner === view.player;
-    const facts = [b.done ? `${Math.max(0, b.hp)} / ${kind.hp} health` : `Under construction, ${Math.floor(b.progress / 10)}%`];
-    if (own && b.done && !b.lit) facts.push('no power');
-    if (own && kind.store) facts.push(`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% charged`);
     const actions = el('div.actions');
     const act = (label: string, title: string, run: () => void, off = false) => {
       const button = el('button', { type: 'button', title }, label);
@@ -339,39 +373,49 @@ export class Hud {
     }
     const queue = el('div.queue');
     if (own && b.queue.length) {
-      b.queue.forEach((type, i) => queue.append(el('span', {}, el('img', { src: this.portraits.get(type) ?? '', alt: nameOf(type) }), ...(i === 0 ? [bar(b.training / 1000)] : []))));
+      const training = bar();
+      b.queue.forEach((type, i) => queue.append(el('span', {}, el('img', { src: this.portraits.get(type) ?? '', alt: nameOf(type) }), ...(i === 0 ? [training] : []))));
       const undo = el('button', { type: 'button', title: 'Take back the last one in full' }, 'Cancel last');
       undo.onclick = () => game.order({ kind: 'cancelTraining', building: b.id });
       queue.append(undo);
     } else if (own && kind.trains && b.done) queue.append(el('p', {}, 'Right click on the ground sets where new units gather'));
-    this.chosen.replaceChildren(this.head(b.type, own, facts.join(' · '), b.done ? b.hp / kind.hp : b.progress / 1000), el('p', {}, kind.about), queue, actions);
+    this.chosen.replaceChildren(this.head(b.type, own), el('p', {}, kind.about), queue, actions);
+    if (this.live) this.live.training = queue.querySelector<HTMLElement>('.bar') ?? undefined;
   }
 
   private hasPipeline(b: BuildingView): boolean {
     return this.game.ownBuildings.some((o) => o.outpost === b.id);
   }
 
-  private head(type: string, own: boolean, facts: string, share: number): HTMLElement {
-    return el('div.head', {}, el('img', { src: this.portraits.get(type) ?? '', alt: '' }), el('div', {}, el('h2', {}, own ? nameOf(type) : `Enemy ${nameOf(type)}`), el('p.facts', {}, facts), bar(share)));
+  private head(type: string, own: boolean): HTMLElement {
+    const facts = el('p.facts');
+    const health = bar();
+    this.live = { facts, health, training: undefined };
+    return el('div.head', {}, el('img', { src: this.portraits.get(type) ?? '', alt: '' }), el('div', {}, el('h2', {}, own ? nameOf(type) : `Enemy ${nameOf(type)}`), facts, health));
   }
 
   /** What the power view explains besides the picture. */
   private updateGrid(view: PlayerView): void {
     const { islands, defenceFirst } = view.grid;
-    const key = this.game.power ? JSON.stringify([defenceFirst, islands.map((i) => [i.members.length, i.dark, i.supplyKw >> 10, i.wantedKw >> 10, i.usedKw >> 10, i.storeKw >> 10])]) : '';
-    if (key === this.gridKey) return;
-    this.gridKey = key;
-    this.gridPanel.hidden = key === '';
+    const key = this.game.power ? String(defenceFirst) : '';
+    if (key !== this.gridKey) {
+      this.gridKey = key;
+      this.gridPanel.hidden = key === '';
+      const choice = (label: string, value: boolean) => {
+        const b = el('button', { type: 'button', 'aria-pressed': String(defenceFirst === value) }, label);
+        b.onclick = () => this.game.order({ kind: 'priority', defenceFirst: value });
+        return b;
+      };
+      this.gridPanel.replaceChildren(el('h2', {}, 'Power'), this.gridList, el('p', {}, 'In a shortage, keep running:'), el('div.actions', {}, choice('Lasers', true), choice('Factories', false)));
+    }
     if (!key) return;
-    const rows = islands.map((i, n) => el(`li${i.dark ? '.dark' : ''}` as 'li', {},
-      el('b', {}, islands.length > 1 ? `Island ${n + 1}, ${i.members.length} buildings` : `One grid, ${i.members.length} buildings`),
-      el('span', {}, i.dark ? 'Dark. It restarts by itself once it has supply' : `${megawatts(i.supplyKw)} MW supply, ${megawatts(i.usedKw)} of ${megawatts(i.wantedKw)} MW used${i.storeKw > 500 ? `, ${megawatts(i.storeKw)} MW from storage` : ''}`)));
-    const choice = (label: string, value: boolean) => {
-      const b = el('button', { type: 'button', 'aria-pressed': String(defenceFirst === value) }, label);
-      b.onclick = () => this.game.order({ kind: 'priority', defenceFirst: value });
-      return b;
-    };
-    this.gridPanel.replaceChildren(el('h2', {}, 'Power'), el('ul', {}, ...rows), el('p', {}, 'In a shortage, keep running:'), el('div.actions', {}, choice('Lasers', true), choice('Factories', false)));
+    islands.forEach((i, n) => {
+      const row = this.gridList.children[n] ?? this.gridList.appendChild(el('li', {}, el('b'), el('span')));
+      row.className = i.dark ? 'dark' : '';
+      setText(row.children[0] as HTMLElement, islands.length > 1 ? `Part ${n + 1}, ${i.members.length} ${i.members.length === 1 ? 'building' : 'buildings'}` : `One grid, ${i.members.length} buildings`);
+      setText(row.children[1] as HTMLElement, i.dark ? 'Dark. It restarts by itself once it has supply' : `${megawatts(i.supplyKw)} MW supply, ${megawatts(i.usedKw)} of ${megawatts(i.wantedKw)} MW used${i.storeKw > 500 ? `, ${megawatts(i.storeKw)} MW from storage` : ''}`);
+    });
+    while (this.gridList.children.length > islands.length) this.gridList.lastElementChild!.remove();
   }
 
   /** A short list for the first minutes. It ticks itself off. */
@@ -387,8 +431,12 @@ export class Hud {
       ['Find the enemy base with a Scout Buggy', view.buildings.some((o) => o.owner !== view.player)],
       ['Destroy every building that makes units', false],
     ];
+    for (const step of list) {
+      if (step[1]) this.stepsDone.add(step[0]);
+      step[1] = this.stepsDone.has(step[0]);
+    }
     const next = list.findIndex(([, done]) => !done);
-    const key = this.stepsOff || view.tick > 9000 ? '' : list.map(([, done]) => done).join();
+    const key = this.stepsOff || this.game.power || view.tick > 9000 ? '' : list.map(([, done]) => done).join();
     if (key === this.stepsKey) return;
     this.stepsKey = key;
     this.steps.hidden = key === '';
@@ -396,25 +444,26 @@ export class Hud {
     const close = el('button', { type: 'button', title: 'Do not show again' }, 'Hide');
     close.onclick = () => {
       this.stepsOff = true;
-      localStorage.setItem('sungrid.steps', 'off');
+      storage.write('sungrid.steps', 'off');
     };
     this.steps.replaceChildren(el('div.title', {}, el('h2', {}, 'First steps'), close),
       el('ol', {}, ...list.map(([text, done], i) => el('li', { class: done ? 'done' : i === next ? 'next' : '' }, text))));
   }
 }
 
-const bar = (share: number): HTMLElement => {
-  const i = el('i');
-  i.style.width = `${Math.max(0, Math.min(1, share)) * 100}%`;
-  return el(`div.bar${share < 0.35 ? '.low' : ''}`, {}, i);
-};
+const bar = (): HTMLElement => el('div.bar', {}, el('i'));
+
+function setBar(node: HTMLElement, share: number): void {
+  (node.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(1, share)) * 100}%`;
+  node.classList.toggle('low', share < 0.35 && !node.closest('.queue'));
+}
 
 /** Text and look of a building's label in the power view. */
-function powerText(b: BuildingView, kind: BuildingType, view: PlayerView, dark: boolean): [string, string] | undefined {
+function powerText(b: BuildingView, kind: BuildingType, dark: boolean): [string, string] | undefined {
   if (kind.offGrid) return undefined;
   if (dark) return ['Dark', 'off'];
-  if (kind.solarKw) return [`+${megawatts((kind.solarKw * view.weather.sunPermille) / 1000)} MW`, 'gives'];
-  if (kind.fuelKw) return b.running ? [`Gas ${megawatts(kind.fuelKw)} MW`, 'gives'] : ['Shut down', 'off'];
+  if (kind.solarKw) return [`+${megawatts(b.outputKw)} MW`, 'gives'];
+  if (kind.fuelKw) return !b.running ? ['Shut down', 'off'] : b.outputKw === 0 ? ['No fuel', 'off'] : [`Gas +${megawatts(b.outputKw)} MW`, 'gives'];
   if (kind.store) return [`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% stored`, 'stores'];
   if (kind.hub) return ['Hub', 'plain'];
   if (kind.steadyKw) return ['Own generator', 'plain'];

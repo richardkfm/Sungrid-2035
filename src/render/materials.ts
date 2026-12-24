@@ -84,8 +84,8 @@ vec3 veil(vec3 colour, vec2 at) {
   // The country around the map is never fogged as heavily as unseen ground inside it.
   seen = mix(seen, 0.55, clamp(max(outside.x, outside.y) / 24.0, 0.0, 1.0));
   float grey = dot(colour, vec3(0.3, 0.6, 0.1));
-  colour = mix(mix(vec3(grey), colour, 0.62) * vec3(0.84, 0.92, 1.0), colour, smoothstep(0.55, 1.0, seen));
-  colour *= mix(0.42, 1.0, smoothstep(0.0, 1.0, seen));
+  colour = mix(mix(vec3(grey), colour, 0.75) * vec3(0.88, 0.95, 1.0), colour, smoothstep(0.55, 1.0, seen));
+  colour *= mix(0.5, 1.0, smoothstep(0.0, 1.0, seen));
   return colour;
 }`;
 
@@ -160,7 +160,7 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
         uniform vec3 uTeams[3];
         varying vec4 vColour; varying vec3 vPart; flat varying vec4 vSurface; flat varying vec4 vInfo;`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', MODEL_COLOUR)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurface.x / 255.0, 0.2, 1.0);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurface.x / 255.0, vSurface.z > 1.5 && vSurface.z < 2.5 ? 0.42 : 0.24, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y / 255.0;')
       // Leaves keep the normals of the whole crown on both of their sides.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>

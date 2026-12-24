@@ -44,6 +44,7 @@ export class Grid {
   /** The player's choice of what to switch off first. */
   defenceFirst = true;
   islands: IslandReport[] = [];
+  private last: GridInput = { sunPermille: 0, fuelPermille: new Map() };
   private readonly rules: GridRules;
   private readonly types: Record<string, BuildingType>;
 
@@ -66,10 +67,21 @@ export class Grid {
     for (const other of joinedTo) this.cables.push([other, id]);
   }
 
-  /** The building fell. Its cables go with it. */
-  remove(id: number): void {
+  /** The building fell or was sold. Its cables go with it, and whatever hung on this hub alone goes dark for `darkTicks`. */
+  remove(id: number, darkTicks = 0): void {
     const i = this.nodes.findIndex((n) => n.id === id);
     if (i < 0) return;
+    const hub = (other: number) => this.types[this.node(other)!.type]!.hub === true;
+    if (darkTicks > 0 && hub(id)) {
+      for (const n of this.nodes) {
+        const joined = this.cables.filter((c) => c.includes(n.id)).map(([a, b]) => (a === n.id ? b : a));
+        // The Headquarters has its own generator and never goes dark.
+        if (!joined.includes(id) || joined.some((o) => o !== id && hub(o)) || this.types[n.type]!.steadyKw) continue;
+        n.dark = true;
+        n.milliHz = 0;
+        n.restartWait = this.rules.restartTicks - darkTicks;
+      }
+    }
     this.nodes.splice(i, 1);
     for (let k = this.cables.length - 1; k >= 0; k--) if (this.cables[k]!.includes(id)) this.cables.splice(k, 1);
   }
@@ -85,6 +97,7 @@ export class Grid {
   }
 
   step(input: GridInput): void {
+    this.last = input;
     const reports: IslandReport[] = [];
     const timers: Record<string, number> = {};
     for (const island of this.connected()) {
@@ -98,7 +111,8 @@ export class Grid {
     this.islands = reports;
   }
 
-  outputKw(n: GridNode, input: GridInput): number {
+  /** What a building produces, by default in the last tick. */
+  outputKw(n: GridNode, input: GridInput = this.last): number {
     const type = this.types[n.type]!;
     return (
       (type.steadyKw ?? 0) +
@@ -141,7 +155,7 @@ export class Grid {
     const essentialKw = sum(island, (n) => (this.loadOf(n)?.priority === 0 ? this.loadOf(n)!.kw : 0));
     const able = this.supplyKw(island, input) + this.storeReachKw(island) >= Math.max(essentialKw, 1);
     for (const n of island) {
-      n.restartWait = n.dark && able ? n.restartWait + 1 : 0;
+      n.restartWait = n.dark && (able || n.restartWait < 0) ? n.restartWait + 1 : 0;
       if (n.restartWait <= this.rules.restartTicks) continue;
       n.dark = false;
       n.restartWait = 0;
