@@ -42,7 +42,6 @@ async function run(): Promise<void> {
   hud.mapSlot.append(minimap.canvas);
   controls.useMinimap(minimap);
   const stats = el('div.stats');
-  stats.hidden = !query.has('stats');
   app.append(hud.root, menu.root, stats);
   hud.root.hidden = true;
 
@@ -52,6 +51,7 @@ async function run(): Promise<void> {
   const applySettings = () => {
     sound.setVolume(settings.volume);
     controls.edgeScroll = settings.edgeScroll;
+    stats.hidden = !settings.showStats && !query.has('stats');
   };
   applySettings();
 

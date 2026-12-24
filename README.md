@@ -20,7 +20,7 @@ npm run dev        # then open the page it prints
 
 Add these to the address when testing:
 
-- `?stats` shows frames per second, draw calls and triangles
+- `?stats` shows frames per second, draw calls and triangles, like "Show frame rate" in the settings
 - `?seed=7` repeats the same match conditions
 - `?speed=5` runs the match faster, up to 20
 

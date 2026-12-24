@@ -11,11 +11,12 @@ export interface Settings {
   quality: Quality;
   volume: number;
   edgeScroll: boolean;
+  showStats: boolean;
 }
 
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
-const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true };
+const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true, showStats: false };
 
 export function loadSettings(): Settings {
   try {
@@ -25,6 +26,7 @@ export function loadSettings(): Settings {
       quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
       volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
       edgeScroll: saved.edgeScroll !== false,
+      showStats: saved.showStats === true,
     };
   } catch {
     return { ...DEFAULTS };
@@ -162,8 +164,14 @@ export class Menu {
       settings.edgeScroll = edge.checked;
       this.save();
     };
+    const stats = el('input', { type: 'checkbox', id: 'stats' });
+    stats.checked = settings.showStats;
+    stats.onchange = () => {
+      settings.showStats = stats.checked;
+      this.save();
+    };
     return el('div.settings', {},
-      el('label', { for: 'quality' }, 'Picture', quality), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'));
+      el('label', { for: 'quality' }, 'Picture', quality), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
   }
 
   private save(): void {
