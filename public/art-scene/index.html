@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Sungrid 2035 art scene</title>
+<meta name="claude:search" content="Interactive 3D concept scene for a solarpunk real-time strategy game set around 2035, with realistic bases among the landmarks of the Netherlands, Italy and France. The viewer destroys base buildings and sees how the underground power grid between them splits, sheds load or goes dark.">
+<link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/"}}</script>
+<style>
+:root{color-scheme:dark;--bg:#14191ce8;--ink:#eef0ea;--soft:#a9b1ad;--sun:#f3b13c;--line:#39423f;--ok:#9ccb74;--bad:#ff8a70;--warn:#f3b13c}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;height:100dvh;overflow:hidden;background:#20282a;color:var(--ink);font:500 15px/1.4 Barlow,"Segoe UI",sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
+header{position:fixed;left:20px;top:18px;width:300px;background:var(--bg);padding:14px 16px 16px;border-radius:4px;pointer-events:none}
+h1{font-size:24px;line-height:1.1;margin:0 0 6px;font-weight:700}#say{margin:0;min-height:2.8em}
+aside{position:fixed;right:20px;top:18px;width:290px;max-height:calc(100dvh - 116px);overflow:auto;background:var(--bg);border-radius:4px;padding:4px 8px 10px}
+aside h2{font-size:15px;font-weight:700;margin:12px 8px 0;display:flex;justify-content:space-between;align-items:center}aside em{font-style:normal;color:var(--ok);font-variant-numeric:tabular-nums}aside p{margin:0 8px 6px;color:var(--soft);font-size:14px;font-variant-numeric:tabular-nums}
+#list button[data-id]{width:100%;display:flex;justify-content:space-between;gap:10px;padding:0 8px;min-height:32px;text-align:left;font-weight:500}#list b{font-weight:600}#list span{color:var(--soft);font-variant-numeric:tabular-nums}
+em.bad,#list .bad span{color:var(--bad)}em.warn,#list .warn span{color:var(--warn)}#list .ok span{color:var(--ok)}#all{min-height:30px;padding:0 10px;font-size:14px;background:#2b3331}
+footer{position:fixed;left:20px;right:20px;bottom:18px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;pointer-events:none}
+fieldset{pointer-events:auto;border:0;margin:0;padding:5px;background:var(--bg);border-radius:4px;display:flex;align-items:center;gap:3px;min-width:0}
+legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 14px;border:0;border-radius:3px;background:none;color:var(--ink);cursor:pointer;white-space:nowrap}
+button:hover{background:#2f3836}button[aria-pressed=true]{background:var(--sun);color:#1c1608}button:focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
+#tip{position:fixed;left:0;top:0;background:var(--bg);padding:7px 11px;border-radius:4px;pointer-events:none;color:var(--soft);white-space:nowrap}#tip b{color:var(--ink);margin-right:6px}
+#load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--bg);padding:14px 20px;border-radius:4px;font-size:18px;max-width:80vw;text-align:center}
+@media(max-width:900px){header{left:8px;right:8px;top:8px;width:auto;padding:10px 12px}h1{font-size:20px}#say{min-height:0}aside{right:8px;left:8px;width:auto;top:auto;bottom:122px;max-height:32dvh}footer{left:8px;right:8px;bottom:8px;gap:5px}button{padding:0 9px;font-size:14px}.views{display:none}}
+</style></head><body>
+<canvas id="view" aria-label="3D view of a base. Drag to move, scroll to zoom, right-drag to turn, click a building to destroy it."></canvas>
+<header><h1>Sungrid 2035</h1><p id="say" aria-live="polite">Click a building to destroy it.</p></header>
+<aside aria-label="Power in your base. Choose a building to destroy or rebuild it."><div id="list"></div></aside>
+<footer>
+<fieldset><legend>Country</legend><button data-c="nl">Netherlands</button><button data-c="it">Italy</button><button data-c="fr">France</button></fieldset>
+<fieldset><legend>Time of day</legend><button data-hour="day">Day</button><button data-hour="dusk">Dusk</button><button data-hour="night">Night</button></fieldset>
+<fieldset><legend>Underground cables</legend><button id="power" aria-pressed="false" title="Shortcut: G">Power view</button></fieldset>
+<fieldset class="views"><legend>Look at</legend><button data-view="land">Landscape</button><button data-view="base">Base</button><button data-view="close">Close up</button><button data-view="site">Fuel outpost</button></fieldset>
+</footer>
+<div id="tip" hidden></div><div id="load" role="status">Loading the scene. It needs a browser with 3D graphics (WebGL 2).</div>
+<script type="module" src="./main.js"></script>
+</body></html>

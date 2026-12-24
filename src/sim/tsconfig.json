@@ -1,0 +1,7 @@
+{
+  // No DOM and no Node types here: browser or system calls in the simulation fail to compile.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2023"], "types": [] },
+  "include": ["."],
+  "exclude": []
+}

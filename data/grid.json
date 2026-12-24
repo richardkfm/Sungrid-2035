@@ -1,0 +1,19 @@
+{
+  "ticksPerSecond": 10,
+  "nominalMilliHz": 50000,
+  "restartMilliHz": 49200,
+  "restoreAboveMilliHz": 49700,
+  "shedBelowMilliHz": 49000,
+  "blackoutBelowMilliHz": 47500,
+  "shedEveryTicks": 5,
+  "restoreEveryTicks": 12,
+  "restartTicks": 30,
+  "noSupplyFallMilliHzPerTick": 300,
+  "shortageMilliHzPerTick": 95,
+  "shortageMinLoadKw": 10000,
+  "recoveryPermillePerTick": 140,
+  "batteryRejoinPermille": 100,
+  "batteryRestoreLoadsPermille": 250,
+  "pipelineLostFuelPermille": 500,
+  "sunPermille": { "day": 1000, "dusk": 450, "night": 150 }
+}
