@@ -109,7 +109,10 @@ export class Hud {
   events(events: GameEvent[]): void {
     for (const e of events) {
       if (e.kind !== 'alert' || e.alert === 'unitReady') continue;
-      const line = el(`button.alert.${ALERT_TONE[e.alert] ?? 'plain'}`, { type: 'button' }, alertText(e.alert, e.type));
+      const text = alertText(e.alert, e.type);
+      // The same news again replaces the older line instead of filling the list.
+      for (const old of [...this.feed.children]) if (old.textContent === text) old.remove();
+      const line = el(`button.alert.${ALERT_TONE[e.alert] ?? 'plain'}`, { type: 'button' }, text);
       if (e.x || e.y) line.onclick = () => this.onAlertClick?.(e.x, e.y);
       this.feed.prepend(line);
       while (this.feed.children.length > 5) this.feed.lastElementChild!.remove();

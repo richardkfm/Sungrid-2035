@@ -2,40 +2,54 @@
 
 A 3D base-building strategy game for desktop browsers. Your buildings run on a real power grid buried under your base. Destroy the right building and the enemy's base falls apart into pieces that must survive alone.
 
-Sungrid 2035 is a working title. There is nothing to play yet: this repository holds the structure, the grid rule, its tests and the art scene.
+Sungrid 2035 is a working title. One match is playable today: Italy, against the computer, on three levels.
 
 - [Game concept](https://claude.ai/artifact/3X2LYEukmR9Z7Yod5PgGGi) (private link)
 - [Rules for working in this repository](CLAUDE.md)
 
-## Start
+## Play
 
-Needs Node 22.18 or newer.
+Needs Node 22.18 or newer and a desktop browser with WebGL 2.
 
 ```sh
 npm install
-npm run dev        # then open the art scene from the page it prints
+npm run dev        # then open the page it prints
+```
+
+"How to play" on the start screen lists the rules and keys. Picture quality "Medium" is meant for integrated graphics. The picture gives up sharpness, then shadows, before it gives up smoothness.
+
+Add these to the address when testing:
+
+- `?stats` shows frames per second, draw calls and triangles
+- `?seed=7` repeats the same match conditions
+- `?speed=5` runs the match faster, up to 20
+
+## Work on it
+
+```sh
 npm run check      # types, tests and build
-npm run test:e2e   # opens the art scene in a real browser, needs `npx playwright install chromium` once
+npm run test:e2e   # plays in a real browser, needs `npx playwright install chromium` once
+node scripts/duel.ts 4 normal hard 1   # 4 matches between two computer players, from seed 1
 ```
 
 ## Where things are
 
 | Folder | What it holds |
 | --- | --- |
-| `data/` | Building values, grid limits and sample bases as JSON |
+| `data/` | All values: units, buildings, match rules, computer levels |
 | `src/sim/` | The simulation: whole numbers only, 10 steps per second |
+| `src/ai/` | The computer opponent. Sees only what a player sees |
 | `src/data/` | Loads and checks the JSON files |
-| `src/render/`, `src/ui/`, `src/net/` | Picture, interface and network, still empty |
-| `public/art-scene/` | The interactive 3D scene from the concept, with its models |
-| `tools/model-kit/` | Blender scripts that generate the models |
+| `src/app/` | Joins the parts. The simulation runs in a Web Worker |
+| `src/render/`, `src/ui/` | Picture and interface |
+| `public/game/` | The models and the Italy map |
+| `public/art-scene/` | The interactive 3D scene from the concept |
+| `tools/` | Scripts that generate the models and maps |
 | `tests/replays/` | Recorded matches that every change is compared with |
 
 ## Build order
 
-1. Five-minute duel: two ready-made bases, one squad each
-2. Base building
-3. Movement and scale: 300 units
-4. First release: Netherlands, against the computer
-5. Italy and France, Grid Lockdown
-6. Two factions and final art
-7. Online multiplayer for 2 to 4 players
+1. Done: duel, base building, movement and combat, Grid Lockdown, Italy against the computer
+2. Netherlands and France
+3. Two factions and final art
+4. Online multiplayer for 2 to 4 players

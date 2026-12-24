@@ -36,7 +36,7 @@ const build = (page: Page, type: string) => page.evaluate((wanted) => {
       const spot = game.preview(wanted, x, y);
       if (spot.problem || spot.cables.length === 0) continue;
       game.startPlacing(wanted);
-      return game.place(x, y, false);
+      return game.placing === wanted && game.place(x, y, false);
     }
   }
   return false;

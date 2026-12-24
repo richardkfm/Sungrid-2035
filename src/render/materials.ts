@@ -134,7 +134,7 @@ vec4 diffuseColor = vec4(1.0);
   float hurt = smoothstep(0.62 - vInfo.z * 0.5, 0.75 - vInfo.z * 0.5, fine.r * 0.6 + fine.b * 0.4) * step(0.02, vInfo.z);
   c = mix(c, c * 0.18 + 0.008, hurt * 0.9);
   // The edge that is being built.
-  c = mix(c, vec3(0.75, 0.42, 0.08), step(0.0, vPart.y - vInfo.w + 0.12));
+  c = mix(c, vec3(0.75, 0.42, 0.08), step(0.0, vPart.y - vInfo.w + 0.12) * step(vInfo.z, 0.01));
   diffuseColor.rgb = c;
 }
 `;
