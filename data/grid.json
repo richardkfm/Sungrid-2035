@@ -1,5 +1,4 @@
 {
-  "ticksPerSecond": 10,
   "nominalMilliHz": 50000,
   "restartMilliHz": 49200,
   "restoreAboveMilliHz": 49700,
@@ -12,8 +11,8 @@
   "shortageMilliHzPerTick": 95,
   "shortageMinLoadKw": 10000,
   "recoveryPermillePerTick": 140,
-  "batteryRejoinPermille": 100,
-  "batteryRestoreLoadsPermille": 250,
-  "pipelineLostFuelPermille": 500,
-  "sunPermille": { "day": 1000, "dusk": 450, "night": 150 }
+  "storeRejoinPermille": 100,
+  "storeRestoreLoadsPermille": 250,
+  "hubReachCm": 6000,
+  "neighbourReachCm": 4400
 }

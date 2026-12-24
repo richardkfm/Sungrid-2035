@@ -1,0 +1,55 @@
+import { expect, test } from 'vitest';
+import { Computer } from '../../src/ai/computer.ts';
+import { italy, levels, rules } from '../../src/data/index.ts';
+import { Match } from '../../src/sim/match.ts';
+import type { Order } from '../../src/sim/types.ts';
+
+/** Lets the second player think while everything it must not know about is gone from the world. */
+function thinkBlind(computer: Computer, { world }: Match): Order[] {
+  const units = [...world.units];
+  const buildings = [...world.buildings];
+  const credits = world.players[0].milliCredits;
+  for (const [id, u] of units) if (u.owner === 0 && !world.sees(1, u.x, u.y)) world.units.delete(id);
+  for (const [id, b] of buildings) if (b.owner === 0 && !world.players[1].known.has(id)) world.buildings.delete(id);
+  world.players[0].milliCredits = 0;
+  const orders = computer.think(world);
+  world.units.clear();
+  world.buildings.clear();
+  for (const [id, u] of units) world.units.set(id, u);
+  for (const [id, b] of buildings) world.buildings.set(id, b);
+  world.players[0].milliCredits = credits;
+  return orders;
+}
+
+test('the computer decides the same whatever happens out of its sight', () => {
+  const orders = [false, true].map((blind) => {
+    const match = new Match(rules, italy, 5);
+    const computer = new Computer(1, levels.hard, 99);
+    const out: string[] = [];
+    for (let i = 0; i < 4000; i++) {
+      for (const order of blind ? thinkBlind(computer, match) : computer.think(match.world)) {
+        out.push(JSON.stringify(order));
+        match.order(1, order);
+      }
+      match.step();
+    }
+    return out;
+  });
+  expect(orders[0]!.length).toBeGreaterThan(10);
+  expect(orders[1]).toEqual(orders[0]);
+});
+
+test('every level builds a working base and an army', () => {
+  for (const level of Object.values(levels)) {
+    const match = new Match(rules, italy, 2);
+    const { world } = match;
+    const computer = new Computer(1, level, 3);
+    for (let i = 0; i < 4200; i++) {
+      for (const order of computer.think(world)) match.order(1, order);
+      match.step();
+    }
+    expect(world.owns(1, 'vehicleWorks')).toBe(true);
+    expect([...world.units.values()].filter((u) => u.owner === 1 && rules.units[u.type]!.weapon).length).toBeGreaterThan(5);
+    expect(world.players[1].grid.islands.filter((i) => i.dark)).toEqual([]);
+  }
+});

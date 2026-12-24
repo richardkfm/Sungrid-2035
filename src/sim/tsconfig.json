@@ -1,7 +1,8 @@
 {
   // No DOM and no Node types here: browser or system calls in the simulation fail to compile.
+  // The computer opponent runs beside the simulation on every computer, so the same limits hold for it.
   "extends": "../../tsconfig.json",
   "compilerOptions": { "lib": ["ES2023"], "types": [] },
-  "include": ["."],
+  "include": [".", "../ai"],
   "exclude": []
 }

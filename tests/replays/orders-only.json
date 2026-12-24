@@ -1,0 +1,74 @@
+{
+  "hashes": [
+    "dad61ee2",
+    "7487562f",
+    "7487562f"
+  ],
+  "result": null,
+  "timeline": [
+    {
+      "tick": 0,
+      "player": 0,
+      "order": {
+        "kind": "build",
+        "type": "barracks",
+        "x": 12,
+        "y": 88
+      }
+    },
+    {
+      "tick": 5,
+      "player": 0,
+      "order": {
+        "kind": "move",
+        "units": [
+          16
+        ],
+        "x": 39000,
+        "y": 12000,
+        "attack": false
+      }
+    },
+    {
+      "tick": 10,
+      "player": 0,
+      "order": {
+        "kind": "move",
+        "units": [
+          14,
+          15
+        ],
+        "x": 25600,
+        "y": 25600,
+        "attack": true
+      }
+    },
+    {
+      "tick": 300,
+      "player": 0,
+      "order": {
+        "kind": "priority",
+        "defenceFirst": false
+      }
+    },
+    {
+      "tick": 600,
+      "player": 0,
+      "order": {
+        "kind": "attack",
+        "units": [
+          14,
+          15
+        ],
+        "target": 18
+      }
+    }
+  ],
+  "about": "Orders like those of a person, against nobody.",
+  "seed": 3,
+  "sides": [
+    null,
+    null
+  ],
+  "ticks": 1200
+}

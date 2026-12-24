@@ -1,0 +1,31 @@
+{
+  "ticksPerSecond": 10,
+  "startCredits": 3000,
+  "incomePerMinute": 150,
+  "unitLimit": 70,
+  "buildReachCm": 6400,
+  "queueLimit": 6,
+  "hubLossTicks": 100,
+  "wreckRustPerSecond": 2,
+  "sellPermille": 500,
+  "wreckPermille": 200,
+  "repairHpPerTick": 4,
+  "repairHpPerCredit": 7,
+  "fuelCreditsPerMinute": 240,
+  "pipelineFuelPermille": 2000,
+  "tankerFuelPermille": 600,
+  "tankerReplaceTicks": 400,
+  "wellBurnTicks": 1200,
+  "engineerDousesTicks": 30,
+  "highGroundDm": 40,
+  "highGroundRangePermille": 1150,
+  "lockdown": { "storedKwTicks": 360000000, "holdPermille": 900, "ticks": 1500 },
+  "weather": { "clearSunPermille": 1000, "cloudSunPermille": 300, "clearTicks": [1700, 2700], "warningTicks": 450, "cloudTicks": [800, 1200], "fadeTicks": 80 },
+  "startBuildings": [
+    { "type": "headquarters", "x": 0, "y": 0 },
+    { "type": "switchyard", "x": 8, "y": 0 },
+    { "type": "solarField", "x": 0, "y": -8 },
+    { "type": "salvageYard", "x": 9, "y": 6 }
+  ],
+  "startUnits": ["rifle", "rifle", "buggy", "hauler"]
+}

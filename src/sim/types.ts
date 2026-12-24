@@ -1,10 +1,86 @@
 // Shapes the simulation works with. Every number is a whole number:
-// power in kW, stored energy in kW x ticks, frequency in mHz, shares in permille.
+// positions in cm, time in ticks, power in kW, stored energy in kW x ticks, frequency in mHz, shares in permille.
 
-export type Country = 'nl' | 'it' | 'fr';
+export type PlayerId = 0 | 1;
+export type Armour = 'infantry' | 'light' | 'heavy' | 'building' | 'air';
+export type WeaponKind = 'rifle' | 'cannon' | 'shell' | 'missile' | 'laser';
+
+export interface Weapon {
+  kind: WeaponKind;
+  damage: number;
+  rangeCm: number;
+  cooldownTicks: number;
+  /** Share of the damage each kind of armour takes. 0 means it cannot be aimed at. */
+  vs: Record<Armour, number>;
+}
+
+export interface Store {
+  dischargeKw: number;
+  chargeKw: number;
+  capacityKwTicks: number;
+  startKwTicks: number;
+  /** Share of the energy that is still there after storing it. */
+  keptPermille: number;
+}
+
+export interface BuildingType {
+  name: string;
+  about: string;
+  credits: number;
+  buildTicks: number;
+  hp: number;
+  /** Width and depth in map cells. */
+  size: [number, number];
+  sightCm: number;
+  /** How many a player may build. Left out: no limit. */
+  limit?: number;
+  /** Must own a finished building of this type first. */
+  needs?: string;
+  /** Joins every building in reach, not only its neighbours. */
+  hub?: boolean;
+  steadyKw?: number;
+  /** Output in full sun. */
+  solarKw?: number;
+  /** Output at full fuel flow. */
+  fuelKw?: number;
+  /** Priority 0 is never switched off. The highest number is switched off first. */
+  load?: { kw: number; priority: number };
+  /** Speed at which it works without power. */
+  unpoweredPermille?: number;
+  store?: Store;
+  /** Charge in this building counts towards a Grid Lockdown. */
+  lockdown?: boolean;
+  /** Stands outside the base and feeds Gas Plants instead of joining the grid. */
+  offGrid?: 'well' | 'pipeline';
+  trains?: string[];
+  freeUnit?: string;
+  /** A player without any production building has lost. */
+  production?: boolean;
+  dropOff?: boolean;
+  rearms?: boolean;
+  weapon?: Weapon;
+}
+
+export interface UnitType {
+  name: string;
+  about: string;
+  credits: number;
+  buildTicks: number;
+  hp: number;
+  armour: Armour;
+  speedCm: number;
+  radiusCm: number;
+  sightCm: number;
+  move: 'foot' | 'wheels' | 'air';
+  weapon?: Weapon;
+  /** Shots before it must return to a pad. */
+  ammo?: number;
+  cargo?: number;
+  loadPerTick?: number;
+  repairPerTick?: number;
+}
 
 export interface GridRules {
-  ticksPerSecond: number;
   nominalMilliHz: number;
   restartMilliHz: number;
   restoreAboveMilliHz: number;
@@ -17,34 +93,86 @@ export interface GridRules {
   shortageMilliHzPerTick: number;
   shortageMinLoadKw: number;
   recoveryPermillePerTick: number;
-  batteryRejoinPermille: number;
-  batteryRestoreLoadsPermille: number;
-  pipelineLostFuelPermille: number;
-  sunPermille: { day: number; dusk: number; night: number };
+  storeRejoinPermille: number;
+  storeRestoreLoadsPermille: number;
+  hubReachCm: number;
+  neighbourReachCm: number;
 }
 
-export interface BuildingType {
+export interface MatchRules {
+  ticksPerSecond: number;
+  startCredits: number;
+  incomePerMinute: number;
+  unitLimit: number;
+  buildReachCm: number;
+  queueLimit: number;
+  /** How long buildings stay dark when they lose their last hub. */
+  hubLossTicks: number;
+  /** What a wreck loses every second, so that battlefields clear up. */
+  wreckRustPerSecond: number;
+  sellPermille: number;
+  wreckPermille: number;
+  repairHpPerTick: number;
+  repairHpPerCredit: number;
+  fuelCreditsPerMinute: number;
+  pipelineFuelPermille: number;
+  tankerFuelPermille: number;
+  tankerReplaceTicks: number;
+  wellBurnTicks: number;
+  engineerDousesTicks: number;
+  highGroundDm: number;
+  highGroundRangePermille: number;
+  lockdown: { storedKwTicks: number; holdPermille: number; ticks: number };
+  weather: {
+    clearSunPermille: number;
+    cloudSunPermille: number;
+    clearTicks: [number, number];
+    warningTicks: number;
+    cloudTicks: [number, number];
+    fadeTicks: number;
+  };
+  /** Cells relative to the start position. Mirrored for the second player. */
+  startBuildings: { type: string; x: number; y: number }[];
+  startUnits: string[];
+}
+
+export interface MapData {
   name: string;
-  /** Output that never changes. */
-  steadyKw?: number;
-  /** Output at full sun, per country. */
-  solarKw?: Record<Country, number>;
-  /** Output at full fuel flow from the outpost. */
-  fuelKw?: number;
-  /** Priority 0 is never switched off. The highest number is switched off first. */
-  load?: { kw: number; priority: number };
-  battery?: { dischargeKw: number; chargeKw: number; capacityKwTicks: number; startKwTicks: number };
-  /** Stands outside the base and feeds the Gas Plant instead of joining the grid. */
-  offGrid?: 'well' | 'pipeline';
-}
-
-export interface BaseLayout {
-  country: Country;
-  buildings: { id: string; type: string }[];
-  cables: [string, string][];
+  country: string;
+  /** Cells per side. A cell is 4 m. */
+  size: number;
+  /** One string per row: '.' open, 'g' grove (infantry only), '#' blocked. */
+  terrain: string[];
+  heightDm: number[][];
+  starts: [number, number][];
+  scrap: { x: number; y: number; amount: number }[];
+  oil: { x: number; y: number }[];
 }
 
 export interface Rules {
   grid: GridRules;
+  match: MatchRules;
   buildings: Record<string, BuildingType>;
+  units: Record<string, UnitType>;
 }
+
+export const CELL_CM = 400;
+
+/** What a player may ask for. The interface, the network and the computer opponent all use this and nothing else. */
+export type Order =
+  | { kind: 'move'; units: number[]; x: number; y: number; attack: boolean }
+  | { kind: 'attack'; units: number[]; target: number }
+  | { kind: 'stop'; units: number[] }
+  | { kind: 'harvest'; units: number[]; scrap: number }
+  | { kind: 'mend'; units: number[]; target: number }
+  /** x and y are the middle cell of the building. */
+  | { kind: 'build'; type: string; x: number; y: number }
+  | { kind: 'pipeline'; outpost: number }
+  | { kind: 'train'; building: number; unit: string }
+  | { kind: 'cancelTraining'; building: number }
+  | { kind: 'rally'; building: number; x: number; y: number }
+  | { kind: 'sell'; building: number }
+  | { kind: 'repair'; building: number; on: boolean }
+  | { kind: 'setRunning'; building: number; running: boolean }
+  | { kind: 'priority'; defenceFirst: boolean }
+  | { kind: 'surrender' };

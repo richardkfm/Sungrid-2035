@@ -1,96 +1,158 @@
 // Checks game data when it loads, so a typo in a JSON file fails with its path instead of breaking a match.
-import type { BaseLayout, BuildingType, Country, GridRules, Rules } from '../sim/types.ts';
+import type { ComputerLevel } from '../ai/computer.ts';
+import type { MapData, Rules } from '../sim/types.ts';
 
-type Json = Record<string, unknown>;
+export type LevelId = 'easy' | 'normal' | 'hard';
 
-const COUNTRIES: Country[] = ['nl', 'it', 'fr'];
-const GRID_NUMBERS = [
-  'ticksPerSecond', 'nominalMilliHz', 'restartMilliHz', 'restoreAboveMilliHz', 'shedBelowMilliHz',
-  'blackoutBelowMilliHz', 'shedEveryTicks', 'restoreEveryTicks', 'restartTicks', 'noSupplyFallMilliHzPerTick',
-  'shortageMilliHzPerTick', 'shortageMinLoadKw', 'recoveryPermillePerTick', 'batteryRejoinPermille',
-  'batteryRestoreLoadsPermille', 'pipelineLostFuelPermille',
-] as const;
+/** Checks one value and reports problems with the path that leads to it. */
+type Check = (value: unknown, path: string) => void;
 
 const fail = (path: string, problem: string): never => {
   throw new Error(`Game data: ${path} ${problem}`);
 };
 
-function object(value: unknown, path: string, required: readonly string[], optional: readonly string[] = []): Json {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return fail(path, 'must be an object');
-  for (const key of required) if (!(key in value)) fail(`${path}.${key}`, 'is missing');
-  for (const key of Object.keys(value)) {
-    if (!required.includes(key) && !optional.includes(key)) fail(`${path}.${key}`, 'is not a known field');
+const whole = (min = 0): Check => (v, path) => {
+  if (!Number.isSafeInteger(v) || (v as number) < min) fail(path, `must be a whole number, ${min} or more`);
+};
+const integer: Check = (v, path) => {
+  if (!Number.isSafeInteger(v)) fail(path, 'must be a whole number');
+};
+const text: Check = (v, path) => {
+  if (typeof v !== 'string' || v === '') fail(path, 'must be a text');
+};
+const flag: Check = (v, path) => {
+  if (v !== true) fail(path, 'must be true or left out');
+};
+const oneOf = (...allowed: string[]): Check => (v, path) => {
+  if (!allowed.includes(v as string)) fail(path, `must be one of ${allowed.join(', ')}`);
+};
+const list = (item: Check, length?: number): Check => (v, path) => {
+  if (!Array.isArray(v)) return fail(path, 'must be a list');
+  if (length !== undefined && v.length !== length) fail(path, `must have ${length} entries`);
+  v.forEach((x, i) => item(x, `${path}[${i}]`));
+};
+const range: Check = (v, path) => {
+  list(whole(1), 2)(v, path);
+  const [low, high] = v as [number, number];
+  if (low > high) fail(path, 'must go from low to high');
+};
+const record = (item: Check): Check => (v, path) => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return fail(path, 'must be an object');
+  for (const [key, x] of Object.entries(v)) item(x, `${path}.${key}`);
+};
+/** An object with exactly these fields. A key that ends in '?' may be left out. */
+const object = (fields: Record<string, Check>): Check => (v, path) => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return fail(path, 'must be an object');
+  const known = new Set<string>();
+  for (const [key, check] of Object.entries(fields)) {
+    const name = key.replace('?', '');
+    known.add(name);
+    if (name in v) check((v as Record<string, unknown>)[name], `${path}.${name}`);
+    else if (!key.endsWith('?')) fail(`${path}.${name}`, 'is missing');
   }
-  return value as Json;
-}
+  for (const key of Object.keys(v)) if (!known.has(key)) fail(`${path}.${key}`, 'is not a known field');
+};
 
-function whole(value: unknown, path: string, min = 0): void {
-  if (!Number.isSafeInteger(value) || (value as number) < min) fail(path, `must be a whole number, ${min} or more`);
-}
+const weapon = object({
+  kind: oneOf('rifle', 'cannon', 'shell', 'missile', 'laser'),
+  damage: whole(1),
+  rangeCm: whole(1),
+  cooldownTicks: whole(1),
+  vs: object({ infantry: whole(), light: whole(), heavy: whole(), building: whole(), air: whole() }),
+});
 
-function text(value: unknown, path: string): string {
-  return typeof value === 'string' && value !== '' ? value : fail(path, 'must be a text');
-}
+const building = object({
+  name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), size: list(whole(1), 2), sightCm: whole(1),
+  'limit?': whole(), 'needs?': text, 'hub?': flag, 'steadyKw?': whole(), 'solarKw?': whole(), 'fuelKw?': whole(),
+  'load?': object({ kw: whole(1), priority: whole() }),
+  'unpoweredPermille?': whole(),
+  'store?': object({ dischargeKw: whole(1), chargeKw: whole(1), capacityKwTicks: whole(1), startKwTicks: whole(), keptPermille: whole(1) }),
+  'lockdown?': flag, 'offGrid?': oneOf('well', 'pipeline'), 'trains?': list(text), 'freeUnit?': text, 'production?': flag, 'dropOff?': flag,
+  'rearms?': flag, 'weapon?': weapon,
+});
 
-export function validateRules(grid: unknown, buildings: unknown): Rules {
-  const g = object(grid, 'grid', [...GRID_NUMBERS, 'sunPermille']);
-  for (const key of GRID_NUMBERS) whole(g[key], `grid.${key}`, 1);
-  const sun = object(g.sunPermille, 'grid.sunPermille', ['day', 'dusk', 'night']);
-  for (const key in sun) whole(sun[key], `grid.sunPermille.${key}`);
-  const r = grid as GridRules;
-  if (!(r.blackoutBelowMilliHz < r.shedBelowMilliHz && r.shedBelowMilliHz < r.restartMilliHz && r.restartMilliHz < r.nominalMilliHz)) {
+const unit = object({
+  name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), armour: oneOf('infantry', 'light', 'heavy', 'air'),
+  speedCm: whole(1), radiusCm: whole(1), sightCm: whole(1), move: oneOf('foot', 'wheels', 'air'),
+  'weapon?': weapon, 'ammo?': whole(1), 'cargo?': whole(1), 'loadPerTick?': whole(1), 'repairPerTick?': whole(1),
+});
+
+const grid = object({
+  nominalMilliHz: whole(1), restartMilliHz: whole(1), restoreAboveMilliHz: whole(1), shedBelowMilliHz: whole(1), blackoutBelowMilliHz: whole(1),
+  shedEveryTicks: whole(1), restoreEveryTicks: whole(1), restartTicks: whole(1), noSupplyFallMilliHzPerTick: whole(1),
+  shortageMilliHzPerTick: whole(1), shortageMinLoadKw: whole(1), recoveryPermillePerTick: whole(1), storeRejoinPermille: whole(),
+  storeRestoreLoadsPermille: whole(), hubReachCm: whole(1), neighbourReachCm: whole(1),
+});
+
+const match = object({
+  ticksPerSecond: whole(1), startCredits: whole(), incomePerMinute: whole(), unitLimit: whole(1), buildReachCm: whole(1), queueLimit: whole(1),
+ hubLossTicks: whole(), wreckRustPerSecond: whole(), sellPermille: whole(), wreckPermille: whole(), repairHpPerTick: whole(1), repairHpPerCredit: whole(1),
+  fuelCreditsPerMinute: whole(), pipelineFuelPermille: whole(), tankerFuelPermille: whole(), tankerReplaceTicks: whole(1), wellBurnTicks: whole(),
+  engineerDousesTicks: whole(1), highGroundDm: whole(1), highGroundRangePermille: whole(1000),
+  lockdown: object({ storedKwTicks: whole(1), holdPermille: whole(1), ticks: whole(1) }),
+  weather: object({ clearSunPermille: whole(1), cloudSunPermille: whole(), clearTicks: range, warningTicks: whole(1), cloudTicks: range, fadeTicks: whole(1) }),
+  startBuildings: list(object({ type: text, x: integer, y: integer })),
+  startUnits: list(text),
+});
+
+export function validateRules(input: { grid: unknown; match: unknown; buildings: unknown; units: unknown }): Rules {
+  grid(input.grid, 'grid');
+  match(input.match, 'match');
+  record(building)(input.buildings, 'buildings');
+  record(unit)(input.units, 'units');
+  const rules = input as Rules;
+  const g = rules.grid;
+  if (!(g.blackoutBelowMilliHz < g.shedBelowMilliHz && g.shedBelowMilliHz < g.restartMilliHz && g.restartMilliHz < g.nominalMilliHz)) {
     fail('grid', 'needs blackout < shed < restart < nominal frequency');
   }
-
-  if (typeof buildings !== 'object' || buildings === null) fail('buildings', 'must be an object');
-  for (const [id, value] of Object.entries(buildings as Json)) {
-    const at = `buildings.${id}`;
-    const b = object(value, at, ['name'], ['steadyKw', 'solarKw', 'fuelKw', 'load', 'battery', 'offGrid']);
-    text(b.name, `${at}.name`);
-    if ('steadyKw' in b) whole(b.steadyKw, `${at}.steadyKw`);
-    if ('fuelKw' in b) whole(b.fuelKw, `${at}.fuelKw`);
-    if ('solarKw' in b) {
-      const solar = object(b.solarKw, `${at}.solarKw`, COUNTRIES);
-      for (const key in solar) whole(solar[key], `${at}.solarKw.${key}`);
-    }
-    if ('load' in b) {
-      const load = object(b.load, `${at}.load`, ['kw', 'priority']);
-      whole(load.kw, `${at}.load.kw`, 1);
-      whole(load.priority, `${at}.load.priority`);
-    }
-    if ('battery' in b) {
-      const battery = object(b.battery, `${at}.battery`, ['dischargeKw', 'chargeKw', 'capacityKwTicks', 'startKwTicks']);
-      for (const key in battery) whole(battery[key], `${at}.battery.${key}`);
-      if ((battery.startKwTicks as number) > (battery.capacityKwTicks as number)) {
-        fail(`${at}.battery.startKwTicks`, 'is more than the battery can hold');
-      }
-    }
-    if ('offGrid' in b && b.offGrid !== 'well' && b.offGrid !== 'pipeline') fail(`${at}.offGrid`, 'must be "well" or "pipeline"');
+  const known = (kind: 'buildings' | 'units', name: string, path: string) => {
+    if (!Object.hasOwn(rules[kind], name)) fail(path, `names "${name}", which is not in ${kind}.json`);
+  };
+  for (const [id, b] of Object.entries(rules.buildings)) {
+    if (b.needs) known('buildings', b.needs, `buildings.${id}.needs`);
+    if (b.freeUnit) known('units', b.freeUnit, `buildings.${id}.freeUnit`);
+    b.trains?.forEach((u, i) => known('units', u, `buildings.${id}.trains[${i}]`));
+    if (b.store && b.store.startKwTicks > b.store.capacityKwTicks) fail(`buildings.${id}.store.startKwTicks`, 'is more than it can hold');
   }
-  return { grid: r, buildings: buildings as Record<string, BuildingType> };
+  for (const [id, u] of Object.entries(rules.units)) if (u.cargo && !u.loadPerTick) fail(`units.${id}.loadPerTick`, 'is missing');
+  rules.match.startBuildings.forEach((b, i) => known('buildings', b.type, `match.startBuildings[${i}].type`));
+  rules.match.startUnits.forEach((u, i) => known('units', u, `match.startUnits[${i}]`));
+  for (const type of ['headquarters', 'pipeline']) known('buildings', type, 'the simulation');
+  known('units', 'tanker', 'the simulation');
+  return rules;
 }
 
-export function validateBase(value: unknown, rules: Rules, path = 'base'): BaseLayout {
-  const base = object(value, path, ['country', 'buildings', 'cables']);
-  if (!COUNTRIES.includes(base.country as Country)) fail(`${path}.country`, `must be one of ${COUNTRIES.join(', ')}`);
-  if (!Array.isArray(base.buildings) || !Array.isArray(base.cables)) fail(path, 'needs lists of buildings and cables');
-  const ids = new Map<string, BuildingType>();
-  (base.buildings as unknown[]).forEach((item, i) => {
-    const at = `${path}.buildings[${i}]`;
-    const b = object(item, at, ['id', 'type']);
-    const id = text(b.id, `${at}.id`);
-    if (ids.has(id)) fail(`${at}.id`, `repeats "${id}"`);
-    const type = text(b.type, `${at}.type`);
-    if (!Object.hasOwn(rules.buildings, type)) fail(`${at}.type`, `names "${type}", which is not in buildings.json`);
-    ids.set(id, rules.buildings[type]!);
-  });
-  (base.cables as unknown[]).forEach((cable, i) => {
-    const at = `${path}.cables[${i}]`;
-    if (!Array.isArray(cable) || cable.length !== 2 || cable[0] === cable[1]) return fail(at, 'must join two different buildings');
-    for (const end of cable) {
-      const type = ids.get(end) ?? fail(at, `names "${end}", which is not in this base`);
-      if (type.offGrid) fail(at, `joins "${end}", which stands outside the grid`);
+const yesNo: Check = (v, path) => {
+  if (typeof v !== 'boolean') fail(path, 'must be true or false');
+};
+const level = object({
+  name: text, about: text, thinkEveryTicks: whole(1), haulers: whole(1), trainAhead: whole(1), firstAttackTicks: whole(), attackEveryTicks: whole(1),
+  attackCredits: whole(), attackGrowth: whole(), spareCredits: whole(), armyCreditsPerMinute: whole(), scoutFromTicks: whole(), picksTargets: yesNo, usesDrones: yesNo, buildAtOnce: whole(1),
+});
+
+export function validateLevels(value: unknown): Record<LevelId, ComputerLevel> {
+  object({ easy: level, normal: level, hard: level })(value, 'computer');
+  return value as Record<LevelId, ComputerLevel>;
+}
+
+const mapShape = object({
+  name: text, country: text, size: whole(16), terrain: list(text), heightDm: list(list(whole())), starts: list(list(whole(), 2), 2),
+  scrap: list(object({ x: whole(), y: whole(), amount: whole(1) })), oil: list(object({ x: whole(), y: whole() })),
+});
+
+export function validateMap(value: unknown, path: string): MapData {
+  mapShape(value, path);
+  const map = value as MapData;
+  const { size } = map;
+  if (map.terrain.length !== size || map.terrain.some((row) => row.length !== size || /[^.g#]/.test(row))) fail(`${path}.terrain`, `must be ${size} rows of ${size} marks`);
+  if (map.heightDm.length !== size || map.heightDm.some((row) => row.length !== size)) fail(`${path}.heightDm`, `must be ${size} rows of ${size} numbers`);
+  const spots = [...map.starts.map(([x, y]) => ({ x, y })), ...map.scrap, ...map.oil];
+  for (const { x, y } of spots) if (map.terrain[y]?.[x] !== '.') fail(path, `has a start, scrap or oil on blocked ground at ${x}, ${y}`);
+  // Both sides must get the same ground: the map looks the same after half a turn.
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (map.terrain[y]![x] !== map.terrain[size - 1 - y]![size - 1 - x]) fail(`${path}.terrain`, `is unfair: ${x}, ${y} differs from its mirror image`);
     }
-  });
-  return base as unknown as BaseLayout;
+  }
+  return map;
 }

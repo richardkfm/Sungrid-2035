@@ -1,0 +1,28 @@
+{
+  "hashes": [
+    "bac8afc7 9b149142 8617dc73",
+    "e4cbfa96 8558ba89 426d6d39",
+    "d0dff3cc f7fb55d0 9396d82",
+    "6b659375 da2e2ad5 5c165ed0",
+    "e0b9dd10 eccd88c1 da62f092",
+    "46dbe95b cce79df6 88fa4311",
+    "08daf8d2 e1400ef6 b0fa2414",
+    "db4d65b0 ee5fee7e 150e211d",
+    "40535465 6d5d5d64 af7a1bee",
+    "d52b6536 5a21c0a2 b1c37de0",
+    "b8b7fb88 e3e9d174 eeec0f16",
+    "4d9847f7 bc19898e 244c8879"
+  ],
+  "result": {
+    "winner": 1,
+    "how": "destruction"
+  },
+  "timeline": [],
+  "about": "An easy computer against a hard one.",
+  "seed": 4,
+  "sides": [
+    "easy",
+    "hard"
+  ],
+  "ticks": 12000
+}

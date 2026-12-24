@@ -1,0 +1,193 @@
+// Start screen, pause menu, help and the end of a match.
+import { levels, rules } from '../data/index.ts';
+import type { LevelId } from '../data/validate.ts';
+import type { Quality } from '../render/scene.ts';
+import type { PlayerView } from '../sim/view.ts';
+import { el, storage } from './dom.ts';
+import { clock } from './words.ts';
+
+export interface Settings {
+  level: LevelId;
+  quality: Quality;
+  volume: number;
+  edgeScroll: boolean;
+  showStats: boolean;
+}
+
+const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
+const KEY = 'sungrid.settings';
+const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true, showStats: false };
+
+export function loadSettings(): Settings {
+  try {
+    const saved = { ...DEFAULTS, ...(JSON.parse(storage.read(KEY) ?? '{}') as Partial<Settings>) };
+    return {
+      level: saved.level in levels ? saved.level : DEFAULTS.level,
+      quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
+      volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
+      edgeScroll: saved.edgeScroll !== false,
+      showStats: saved.showStats === true,
+    };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+export class Menu {
+  readonly root = el('div.menu');
+  private readonly settings: Settings;
+  onStart: ((level: LevelId) => void) | undefined;
+  onResume: (() => void) | undefined;
+  onGiveUp: (() => void) | undefined;
+  onQuit: (() => void) | undefined;
+  /** Volume or scrolling changed. A new picture quality reloads the page by itself. */
+  onSettings: (() => void) | undefined;
+
+  constructor(settings: Settings) {
+    this.settings = settings;
+  }
+
+  /** The game has stopped for good; only a reload helps. */
+  failed = false;
+
+  get open(): boolean {
+    return !this.root.hidden;
+  }
+
+  hide(): void {
+    if (this.failed) return;
+    this.root.hidden = true;
+  }
+
+  showStart(): void {
+    const list = el('div.levels', { role: 'radiogroup', 'aria-label': 'Opponent' });
+    for (const id of Object.keys(levels) as LevelId[]) {
+      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(this.settings.level === id) }, el('b', {}, levels[id].name), el('span', {}, levels[id].about));
+      b.onclick = () => {
+        this.settings.level = id;
+        this.save();
+        for (const other of list.children) other.setAttribute('aria-checked', String(other === b));
+      };
+      list.append(b);
+    }
+    this.show('start',
+      el('h1', {}, 'Sungrid 2035'),
+      el('p.lead', {}, 'Italy. Two companies, one valley. Build a base, keep its grid alive and take the other one apart.'),
+      list,
+      el('div.row', {}, this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'), this.button('How to play', () => this.showHelp(() => this.showStart()))),
+      this.settingsRow(false),
+      el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
+  }
+
+  showPause(): void {
+    this.show('pause',
+      el('h1', {}, 'Paused'),
+      el('div.column', {},
+        this.button('Continue', () => this.onResume?.(), 'primary'),
+        this.button('How to play', () => this.showHelp(() => this.showPause())),
+        this.button('Give up', () => this.onGiveUp?.()),
+        this.button('Leave to start screen', () => this.onQuit?.())),
+      this.settingsRow(true));
+  }
+
+  showEnd(view: PlayerView, level: LevelId): void {
+    const result = view.result!;
+    const won = result.winner === view.player;
+    const how = {
+      destruction: won ? 'Every enemy building that made units is gone.' : 'You lost every building that made units.',
+      lockdown: won ? 'Your Battery Halls held the whole grid. The enemy was locked out.' : 'The enemy held the grid long enough to lock you out.',
+      surrender: won ? 'The enemy gave up.' : 'You gave up.',
+    }[result.how];
+    const { own, enemy } = view.stats;
+    const line = (label: string, a: number, b: number) => el('tr', {}, el('th', { scope: 'row' }, label), el('td', {}, a.toLocaleString('en')), el('td', {}, b.toLocaleString('en')));
+    this.show(won ? 'won' : 'lost',
+      el('h1', {}, won ? 'Victory' : 'Defeat'),
+      el('p.lead', {}, `${how} ${clock(view.tick)} minutes, ${levels[level].name}.`),
+      el('table', {}, el('tr', {}, el('td'), el('th', {}, 'You'), el('th', {}, 'Enemy')),
+        line('Credits from scrap', own.earned, enemy.earned), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),
+      el('div.row', {}, this.button('Play again', () => this.onStart?.(level), 'primary'), this.button('Start screen', () => this.onQuit?.())));
+  }
+
+  showFailure(message: string): void {
+    this.failed = true;
+    this.show('lost', el('h1', {}, 'The game stopped'), el('p.lead', {}, `Something went wrong: ${message}`), this.button('Reload', () => location.reload(), 'primary'));
+  }
+
+  private showHelp(back: () => void): void {
+    const keys: [string, string][] = [
+      ['Left click, drag', 'Select. Double click takes all of that type on screen, Shift adds'],
+      ['Right click', 'Move, attack, collect scrap, repair, or set a gathering point'],
+      ['A, then click', 'Attack-move: fight everything on the way'],
+      ['S', 'Stop'],
+      ['B, V', 'Build panel, train panel. Letters on the cards order them'],
+      ['G', 'Power view: cables, supply and use'],
+      ['Shift + 1 to 9', 'Save a group. The number selects it, twice jumps to it'],
+      ['Space, H', 'Jump to the last alert, jump home'],
+      ['Arrows, screen edge', 'Move the camera. Mouse wheel zooms, comma, full stop or the middle button turn it'],
+      ['Esc', 'Cancel, or pause'],
+    ];
+    this.show('help',
+      el('h1', {}, 'How to play'),
+      el('div.help', {},
+        el('div', {},
+          el('h2', {}, 'Winning'),
+          el('p', {}, `Destroy every enemy building that makes units: Headquarters, Barracks, Vehicle Works and Drone Pads. Or charge six Battery Halls and hold them for ${LOCKDOWN_SECONDS} seconds, which is a Grid Lockdown. The enemy sees it coming from half charge on.`),
+          el('h2', {}, 'The grid'),
+          el('p', {}, 'Every building joins the grid through underground cables, best through a Switchyard. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only Switchyard and everything it joined goes dark, then falls apart into islands. Factories stand still without power.'),
+          el('h2', {}, 'Sources'),
+          el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`),
+          el('h2', {}, 'Credits'),
+          el('p', {}, 'Haulers collect scrap by themselves. Wrecks can be collected too. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.')),
+        el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
+      this.button('Back', back, 'primary'));
+  }
+
+  private settingsRow(inMatch: boolean): HTMLElement {
+    const { settings } = this;
+    const quality = el('select', { id: 'quality' }, ...[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([v, t]) => el('option', { value: v! }, t!)));
+    quality.value = settings.quality;
+    quality.disabled = inMatch;
+    quality.title = inMatch ? 'Can be changed on the start screen' : 'Medium suits integrated graphics. High needs a graphics card';
+    quality.onchange = () => {
+      settings.quality = quality.value as Quality;
+      this.save();
+      location.reload();
+    };
+    const volume = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings.volume), id: 'volume' });
+    volume.oninput = () => {
+      settings.volume = Number(volume.value);
+      this.save();
+    };
+    const edge = el('input', { type: 'checkbox', id: 'edge' });
+    edge.checked = settings.edgeScroll;
+    edge.onchange = () => {
+      settings.edgeScroll = edge.checked;
+      this.save();
+    };
+    const stats = el('input', { type: 'checkbox', id: 'stats' });
+    stats.checked = settings.showStats;
+    stats.onchange = () => {
+      settings.showStats = stats.checked;
+      this.save();
+    };
+    return el('div.settings', {},
+      el('label', { for: 'quality' }, 'Picture', quality), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
+  }
+
+  private save(): void {
+    storage.write(KEY, JSON.stringify(this.settings));
+    this.onSettings?.();
+  }
+
+  private button(text: string, run: () => void, look = ''): HTMLButtonElement {
+    const b = el('button', { type: 'button', class: look }, text);
+    b.onclick = run;
+    return b;
+  }
+
+  private show(look: string, ...children: Node[]): void {
+    this.root.hidden = false;
+    this.root.className = `menu ${look}`;
+    this.root.replaceChildren(el('div.sheet', { role: 'dialog' }, ...children));
+  }
+}
