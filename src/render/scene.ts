@@ -10,6 +10,7 @@ import { Crowd, PLAIN, type Info } from './crowd.ts';
 import { Effects, spread } from './effects.ts';
 import { Markers, Ribbons, circle, type Ribbon } from './markers.ts';
 import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, sharedUniforms, type Shared } from './materials.ts';
+import { Wear } from './wear.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
 const QUALITY = {
@@ -64,6 +65,7 @@ export class GameScene {
   private readonly scene = new THREE.Scene();
   private readonly assets: Assets;
   private readonly shared: Shared;
+  private readonly wear = new Wear();
   private readonly crowd: Crowd;
   private readonly effects: Effects;
   private readonly markers = new Markers();
@@ -106,7 +108,8 @@ export class GameScene {
     texture.unpackAlignment = 1;
     texture.needsUpdate = true;
     this.fog = { texture, goal: new Uint8Array(cells).fill(255) };
-    this.shared = sharedUniforms(HALF * 2, texture);
+    if (!this.quality.physical) assets.surfaces.anisotropy = 1;
+    this.shared = sharedUniforms(HALF * 2, texture, assets.surfaces, this.wear.texture);
     this.crowd = new Crowd(assets, modelMaterial(this.shared, this.quality.physical), modelDepthMaterial(this.shared));
     this.effects = new Effects(this.shared.uNoise.value);
     this.effects.amount = this.quality.smoke;
@@ -179,6 +182,7 @@ export class GameScene {
   reset(): void {
     this.actors.clear();
     this.effects.clear();
+    this.wear.clear();
     this.earlier.clear();
     this.before = this.view = undefined;
   }
@@ -192,6 +196,11 @@ export class GameScene {
     for (const id of this.actors.keys()) if (!alive.has(id)) this.actors.delete(id);
     this.updateFog(view.sight);
     this.updatePipes(view);
+    this.wear.update(view.buildings.map((b) => {
+      const [w, d] = rules.buildings[b.type]!.size;
+      const { x, z } = this.placeOf(b);
+      return { id: b.id, x: x + HALF, z: z + HALF, halfWidth: w * 2, halfDepth: d * 2, done: b.done };
+    }));
     for (const e of view.events) this.happen(e);
   }
 
@@ -484,7 +493,9 @@ export class GameScene {
       const high = rules.units[e.type]?.move === 'air' ? FLIGHT : 0;
       this.effects.boom(x, y + high, z, size);
       if (e.what === 'building') {
-        for (let i = 0; i < 5; i++) this.effects.boom(x + spread(size), y + Math.random() * 3, z + spread(size), size * 0.5);
+        for (let i = 0; i < 5; i++) this.effects.boom(x + spread(size), y + Math.random() * 3, z + spread(size), size * 0.5, i * 0.16 + Math.random() * 0.1);
+        this.effects.debris(x, y + 1, z, size);
+        this.wear.burn(x + HALF, z + HALF, size * 1.5);
         this.rig.shake(near);
       }
       return;
@@ -566,7 +577,7 @@ export class GameScene {
   }
 
   private groundMesh(): THREE.Mesh {
-    const { samples, extent, origin, heights, near, far, nearRange } = this.assets.ground;
+    const { samples, extent, origin, heights, near, far, cover, nearRange } = this.assets.ground;
     const step = extent / (samples - 1);
     const position = new Float32Array(samples * samples * 3);
     const index = new Uint32Array((samples - 1) * (samples - 1) * 6);
@@ -583,7 +594,7 @@ export class GameScene {
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
     geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, groundMaterial(this.shared, near, far, origin, extent, nearRange));
+    const mesh = new THREE.Mesh(geometry, groundMaterial(this.shared, near, far, cover, origin, extent, nearRange));
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     return mesh;

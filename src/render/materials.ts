@@ -13,9 +13,16 @@ export interface Shared {
   /** 0 normal picture, 1 power view. */
   uPower: { value: number };
   uTeams: { value: THREE.Color[] };
+  /** Close-up surfaces, one per layer. */
+  uSurface: { value: THREE.Texture };
+  /** What the match did to the ground: earth, shade, burnt. */
+  uWear: { value: THREE.Texture };
 }
 
-export function sharedUniforms(mapMetres: number, fog: THREE.Texture): Shared {
+/** Layers of public/game/surfaces.webp, painted by tools/textures/surfaces.py. */
+const SURFACE = { dryGrass: 0, greenGrass: 1, earth: 2, rock: 3, concrete: 4, metal: 5 };
+
+export function sharedUniforms(mapMetres: number, fog: THREE.Texture, surfaces: THREE.Texture, wear: THREE.Texture): Shared {
   return {
     uTime: { value: 0 },
     uNoise: { value: noiseTexture() },
@@ -23,7 +30,9 @@ export function sharedUniforms(mapMetres: number, fog: THREE.Texture): Shared {
     uMapSize: { value: mapMetres },
     uCloud: { value: 0 },
     uPower: { value: 0 },
-    uTeams: { value: [new THREE.Color(0x9a9a92), new THREE.Color(0x1f6fc4), new THREE.Color(0xb8321c)] },
+    uTeams: { value: [new THREE.Color(0x9a9a92), new THREE.Color(0x1c4672), new THREE.Color(0x84261a)] },
+    uSurface: { value: surfaces },
+    uWear: { value: wear },
   };
 }
 
@@ -72,6 +81,7 @@ const COMMON = /* glsl */ `
 uniform float uTime, uMapSize, uCloud, uPower;
 uniform sampler2D uNoise, uFog;
 varying vec3 vWorld;
+
 /** Drifting cloud shadows: a few in clear weather, a closed cover when it is overcast. */
 float sunShare(vec2 at) {
   float n = texture2D(uNoise, at * 0.0011 + uTime * vec2(0.0016, 0.0007)).r;
@@ -89,6 +99,14 @@ vec3 veil(vec3 colour, vec2 at) {
   return colour;
 }`;
 
+/** Only for fragment shaders. Gives a colour that tints what is below it, 1 on average, and the height of the surface. */
+const SURFACES = /* glsl */ `
+uniform highp sampler2DArray uSurface;
+vec4 surface(vec2 at, int layer) {
+  vec4 s = texture(uSurface, vec3(at, float(layer)));
+  return vec4(s.rgb * s.rgb * 4.0, s.a);
+}`;
+
 const powerView = (keep: string) => /* glsl */ `
   { float g = dot(outgoingLight, vec3(0.3, 0.6, 0.1)); outgoingLight = mix(outgoingLight, mix((g * 0.45 + 0.09) * vec3(0.50, 0.60, 0.68), outgoingLight, ${keep}), uPower); }`;
 
@@ -100,6 +118,7 @@ attribute float aSway;
 attribute vec4 iInfo;
 varying vec4 vColour;
 varying vec3 vPart;
+varying vec3 vFacing;
 flat varying vec4 vSurface;
 flat varying vec4 vInfo;
 `;
@@ -121,15 +140,23 @@ vec4 diffuseColor = vec4(1.0);
   vec3 c = vColour.rgb * vColour.rgb;
   float kind = vSurface.z;
   vec4 fine = texture2D(uNoise, vec2(vPart.x + vPart.y * 0.7, vPart.z - vPart.y * 0.6) * 0.09 + vInfo.x * 0.37);
-  if (kind > 9.5) c = mix(c, uTeams[int(vInfo.x + 0.5)], step(0.5, vInfo.x));
-  else if (kind > 6.5 && kind < 7.5) c *= 0.72 + 0.62 * fine.g;
-  else if (kind > 5.5 && kind < 6.5) c *= 0.66 + 0.7 * smoothstep(0.42, 0.55, texture2D(uNoise, vPart.xz * 0.06 + vPart.y * 0.05).b);
-  else if (kind > 3.5 && kind < 4.5) c *= (0.78 + 0.4 * fine.r) * (0.8 + 0.2 * smoothstep(0.0, 0.35, abs(fract(vPart.y * 2.6) - 0.5)));
-  else if (kind > 2.5 && kind < 3.5) c *= 0.75 + 0.5 * fine.b;
-  else if (kind > 1.5 && kind < 2.5) {
+  // The close-up surface lies flat on whichever side the face looks to.
+  vec3 side = abs(vFacing);
+  vec2 flatAt = side.y > max(side.x, side.z) ? vPart.xz : side.x > side.z ? vec2(vPart.z, -vPart.y) : vec2(vPart.x, -vPart.y);
+  int layer = ${SURFACE.concrete};
+  float much = 0.0;
+  if (kind > 9.5) { c = mix(c, uTeams[int(vInfo.x + 0.5)], step(0.5, vInfo.x)); layer = ${SURFACE.metal}; much = 0.7; }
+  else if (kind > 7.5) { bool grown = c.g > c.r * 1.15; layer = grown ? ${SURFACE.greenGrass} : ${SURFACE.earth}; much = grown ? 0.9 : 0.55; }
+  else if (kind > 6.5) c *= 0.72 + 0.62 * fine.g;
+  else if (kind > 5.5) c *= 0.66 + 0.7 * smoothstep(0.42, 0.55, texture2D(uNoise, vPart.xz * 0.06 + vPart.y * 0.05).b);
+  else if (kind > 4.5) c *= (0.72 + 0.5 * fine.b) * (0.7 + 0.3 * smoothstep(0.0, 0.06, abs(fract(flatAt.x * 3.0) - 0.5)));
+  else if (kind > 3.5) c *= (0.78 + 0.4 * fine.r) * (0.8 + 0.2 * smoothstep(0.0, 0.35, abs(fract(vPart.y * 2.6) - 0.5)));
+  else if (kind > 2.5) { much = 0.6; c *= 0.8 + 0.4 * fine.b; }
+  else if (kind > 1.5) {
     vec2 cell = abs(fract(vPart.xz * vec2(0.8, 0.8)) - 0.5);
     c = mix(c, vec3(0.16, 0.2, 0.26), smoothstep(0.46, 0.485, max(cell.x, cell.y)) * 0.6);
-  } else c *= 0.84 + 0.32 * fine.a;
+  } else if (vSurface.w < 0.5) { bool sheet = kind > 0.5 || vSurface.y > 60.0; layer = sheet ? ${SURFACE.metal} : ${SURFACE.concrete}; much = sheet ? 0.8 : 1.0; }
+  c *= mix(vec3(1.0), surface(flatAt / 8.0, layer).rgb, much);
   // Soot and bare metal on damaged parts.
   float hurt = smoothstep(0.62 - vInfo.z * 0.5, 0.75 - vInfo.z * 0.5, fine.r * 0.6 + fine.b * 0.4) * step(0.02, vInfo.z);
   c = mix(c, c * 0.18 + 0.008, hurt * 0.9);
@@ -148,7 +175,7 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${COMMON}\n${MODEL_VERTEX}`)
       .replace('#include <begin_vertex>', `${PLACE}
-        vPart = transformed; vColour = aColour; vSurface = aSurface; vInfo = iInfo;`)
+        vPart = transformed; vFacing = normal; vColour = aColour; vSurface = aSurface; vInfo = iInfo;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         #ifdef USE_INSTANCING
           vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
@@ -156,9 +183,9 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
           vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}
         uniform vec3 uTeams[3];
-        varying vec4 vColour; varying vec3 vPart; flat varying vec4 vSurface; flat varying vec4 vInfo;`)
+        varying vec4 vColour; varying vec3 vPart; varying vec3 vFacing; flat varying vec4 vSurface; flat varying vec4 vInfo;`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', MODEL_COLOUR)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurface.x / 255.0, vSurface.z > 1.5 && vSurface.z < 2.5 ? 0.42 : 0.24, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y / 255.0;')
@@ -197,16 +224,16 @@ export function ghostMaterial(): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.42, depthWrite: false });
 }
 
-export function groundMaterial(shared: Shared, near: THREE.Texture, far: THREE.Texture, origin: number, extent: number, nearRange: [number, number]): THREE.Material {
+export function groundMaterial(shared: Shared, near: THREE.Texture, far: THREE.Texture, cover: THREE.Texture, origin: number, extent: number, nearRange: [number, number]): THREE.Material {
   const material = new THREE.MeshLambertMaterial();
   const half = shared.uMapSize.value / 2;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared, { uNear: { value: near }, uFar: { value: far } });
+    Object.assign(shader.uniforms, shared, { uNear: { value: near }, uFar: { value: far }, uCover: { value: cover } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${COMMON}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = transformed;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\nuniform sampler2D uNear, uFar;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}\nuniform sampler2D uNear, uFar, uCover, uWear;`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', /* glsl */ `
         vec4 diffuseColor = vec4(1.0);
         {
@@ -218,15 +245,31 @@ export function groundMaterial(shared: Shared, near: THREE.Texture, far: THREE.T
           vec3 near = texture2D(uNear, vec2(a.x, 1.0 - a.y)).rgb;
           vec2 rim = min(a, 1.0 - a);
           vec3 c = mix(far, near, smoothstep(0.0, 0.02, min(rim.x, rim.y)));
-          // Turned against each other, so the squares of the noise never line up.
-          vec4 blades = texture2D(uNoise, mat2(0.8, 0.6, -0.6, 0.8) * vWorld.xz * 0.31);
-          vec4 tufts = texture2D(uNoise, mat2(0.45, -0.89, 0.89, 0.45) * vWorld.xz * 0.067);
           vec4 broad = texture2D(uNoise, mat2(0.95, 0.31, -0.31, 0.95) * vWorld.xz * 0.013);
-          float grain = (blades.r + blades.g + blades.b) / 3.0;
-          float tuft = smoothstep(0.45, 0.72, tufts.r) * smoothstep(0.3, 0.6, tufts.a);
-          c *= vec3(0.80, 0.84, 0.80) * (0.42 + 0.85 * grain + 0.3 * broad.b);
-          c = mix(c, c * vec3(0.62, 0.86, 0.46), tuft * 0.75);
-          c = mix(c, c * vec3(0.8, 0.98, 0.66), smoothstep(0.4, 0.8, broad.g) * 0.6);
+          vec4 wear = texture2D(uWear, at / uMapSize);
+          vec3 cover = texture2D(uCover, vec2(a.x, 1.0 - a.y)).rgb * step(0.0, min(rim.x, rim.y));
+          float earth = max(cover.g, wear.r * (0.75 + 0.5 * broad.g));
+          float rock = cover.b;
+          float green = cover.r * (1.0 - earth);
+          vec4 share = vec4(max(0.0, 1.0 - max(green, max(earth, rock))), green, earth, rock);
+          c = mix(c, vec3(0.30, 0.225, 0.145), smoothstep(0.1, 0.9, wear.r) * 0.6 * (1.0 - rock));
+          vec4 s0 = surface(vWorld.xz / 9.0, ${SURFACE.dryGrass});
+          vec4 s1 = surface(vWorld.xz / 8.0, ${SURFACE.greenGrass});
+          vec4 s2 = surface(vWorld.xz / 10.0, ${SURFACE.earth});
+          vec4 s3 = surface(vWorld.xz / 17.0, ${SURFACE.rock});
+          // Where two surfaces meet, the higher one shows: stones and tufts stick out instead of fading.
+          vec4 up = share + vec4(s0.a, s1.a, s2.a, s3.a) * 0.45 * step(0.02, share);
+          vec4 top = max(up - max(max(up.x, up.y), max(up.z, up.w)) + 0.22, 0.0);
+          top /= top.x + top.y + top.z + top.w;
+          c *= s0.rgb * top.x + s1.rgb * top.y + s2.rgb * top.z + s3.rgb * top.w;
+          c *= 0.62 + 0.36 * broad.b;
+          c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.92) * vec3(1.0, 1.0, 0.98);
+          // Patches of a few metres, turned so that they never line up with the squares above.
+          vec4 patches = texture2D(uNoise, mat2(0.8, 0.6, -0.6, 0.8) * vWorld.xz * 0.047);
+          c *= 0.78 + 0.44 * mix(patches.r, patches.g, 0.5) * (1.0 + 0.3 * (patches.b - 0.5));
+          c = mix(c, c * vec3(0.80, 0.97, 0.66), top.y * 0.6);
+          c *= 1.0 - 0.5 * wear.g * wear.g;
+          c = mix(c, vec3(0.022, 0.02, 0.018), clamp(wear.b * (0.7 + 0.6 * s2.a), 0.0, 0.88));
           diffuseColor.rgb = c;
         }`)
       .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= sunShare(vWorld.xz);')
