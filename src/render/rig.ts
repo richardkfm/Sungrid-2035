@@ -1,11 +1,12 @@
 // Moving parts of the models. Each vertex may belong to one part, and the shader turns that part around its pivot,
-// so a tank with sixteen wheels is still drawn in one call. The parts are named in tools/model-kit/units.py.
+// so a tank with sixteen wheels is still drawn in one call. The parts are named in tools/model-kit/units.py and pieces.py.
 
 /**
  * How the parts of one unit stand right now. The meaning depends on the model:
  * vehicles: metres driven on the left track or wheels, metres on the right track or the steering angle, recoil, not used
  * hauler bed: not used, not used, load, not used
  * drone: angle of the rotors, not used, missiles left, not used
+ * buildings: clock that runs while there is power, not used, store or load or recoil, door or tilt of the panels
  * infantry: phase of the walk, how much of a walk it is, not used, weapon raised or arms at work
  */
 export type Pose = [x: number, y: number, z: number, w: number];
@@ -53,6 +54,17 @@ void pose(inout vec3 at, inout vec3 facing) {
   // Kind 8, tracks, only moves the links in the picture: see vLink in materials.ts.
   else if (kind == 9) at = aPivot + arm * vec3(min(1.0, iPose.z * 4.0), min(1.0, iPose.z * 1.1), min(1.0, iPose.z * 4.0)); // load
   else if (kind == 10 && iPose.z < aMotion.y - 0.5) at = aPivot; // a round that has been fired
+  else if (kind >= 11) { // buildings: the phase byte is a speed in hundredths, or degrees for a nodding beam
+    float a = iPose.x * aMotion.y / 100.0;
+    if (kind == 11) { at = aPivot + turnY(arm, a); facing = turnY(facing, a); } // turns all the way round
+    else if (kind == 12) at.x += reach * sin(a); // slides to and fro
+    else if (kind == 13) { at = aPivot + turnY(arm, reach * sin(a)); facing = turnY(facing, reach * sin(a)); } // swings
+    else if (kind == 14) at.y = aPivot.y + arm.y * (1.0 - 0.9 * iPose.w); // door that rolls up
+    else if (kind == 15) { at = aPivot + turnX(arm, iPose.w); facing = turnX(facing, iPose.w); } // solar rows
+    else if (kind == 16) { float n = radians(aMotion.y) * sin(iPose.x * 0.2); at = aPivot + turnX(arm, n); facing = turnX(facing, n); } // nods
+    else if (kind == 17) at.y -= reach * sin(iPose.x * 0.2); // goes up and down with it
+    else if (kind == 18) at.y = aPivot.y + arm.y * iPose.z; // how full the store is
+  }
 }`;
 
 /** Rocking of a body on its springs, in radians: x is the pitch, z the roll. */
@@ -79,6 +91,9 @@ export function recoil(sinceMs: number, homeMs: number): number {
   if (sinceMs < 0 || sinceMs > homeMs) return 0;
   return sinceMs < 45 ? sinceMs / 45 : (1 - (sinceMs - 45) / (homeMs - 45)) ** 2;
 }
+
+/** The clock of a building starts over here. All speeds in its model come out even. */
+export const CLOCK = Math.PI * 200;
 
 /** The same tilt of the hull, seen from a turret that is turned by `by`. */
 export function tiltFor(pitch: number, roll: number, by: number): { pitch: number; roll: number } {

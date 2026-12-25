@@ -66,8 +66,13 @@ test('two players meet through an invite, play, give up and play again', async (
   const [anna, ben] = people;
   const errors = [watch(anna), watch(ben)];
   await meet(people);
+  // The countdown lasts three seconds, less than a slow machine may need for the first picture. So note it when it appears.
+  await anna.evaluate(() => {
+    const banner = document.querySelector<HTMLElement>('.banner')!;
+    new MutationObserver(() => banner.textContent && (banner.dataset.seen ??= banner.textContent)).observe(banner, { childList: true, characterData: true, subtree: true });
+  });
   await begin(people);
-  await expect(anna.locator('.banner')).toContainText('Against Ben');
+  await expect(anna.locator('.banner')).toHaveAttribute('data-seen', /^Against Ben/, { timeout: 30_000 });
   for (const page of people) await reach(page, 10);
   const [a, b] = [await state(anna), await state(ben)];
   expect(a.player + b.player).toBe(1);

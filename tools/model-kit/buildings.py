@@ -1,0 +1,285 @@
+"""The buildings of the game in metres, x to the right, front towards -y, z up. One map cell is 4 m.
+
+What an energy company could build in 2035: straight metal walls, glass, thin roofs with solar panels, and one
+machine in plain view that says what the place does. Moving parts work as in units.py: a part added inside
+`with moving(p, ...)` is turned or slid by the shader.
+"""
+import math, random
+from mathutils import Matrix
+from kit import Part, pi
+from units import RECOIL, limb, loft, moving, plate as slab, tube, turned
+from pieces import *
+
+
+# ---------------------------------------------------------------- command and grid
+def headquarters():
+    p = Part(); yard(p, 23.8, 19.2, 'asphalt'); vol(p, -1.6, .6, .2, 20, 14, .12, 'conc', .8)
+    # glass ground floor, and an upper floor that reaches out over it
+    glazed(p, -2.2, 1.4, .3, 15.4, 9.4, 3.1, .5, 1.3); vol(p, -2.2, 1.0, 3.4, 18.2, 11.4, 3.3, 'clad', .7); vol(p, -2.2, 1.0, 3.32, 17.4, 10.6, .1, 'gun', .6); ribbon(p, -2.2, 1.0, 4.35, 18.2, 11.4, 1.35, .7)
+    for i in range(15): p.box(-10.3 + i * 1.16, -4.76, 4.3, .06, .16, 1.45, 'alloy')
+    top = roof(p, -2.2, 1.0, 6.7, 18.9, 12.1, .9, .34); sun(p, -6.3, 1, top, 8.6, 10); chiller(p, .2, 4.8, top, 3); chiller(p, .2, -2.6, top, 2); vol(p, .3, 1.1, top, 3, 2.6, .9, 'cladD', .2)
+    for x in (-10.4, 6): [tube(p, (x, y, .3), (x, y, 3.4), .13, 'alloy', n=8) for y in (-4.1, 6)]
+    # entrance
+    door(p, -2.2, -3.4, .32, 3, 2.5); vol(p, -2.2, -5.7, 2.95, 5, 3, .16, 'clad', .2, 2); p.box(-2.2, -7.2, 2.98, 4.6, .05, .1, 'seam'); [tube(p, (-2.2 + s * 2.2, -6.9, .3), (-2.2 + s * 2.2, -6.9, 2.95), .07, 'alloy', n=6) for s in (-1, 1)]
+    # control tower
+    X, Y = 8, 3; loft(p, [rr(3.4, 3.4, .9, .2, X, Y), rr(3.0, 3.0, .9, 10.6, X, Y)], 'conc'); p.box(X, Y - 1.62, 1, .5, .14, 9.4, 'pane'); p.box(X - 1.62, Y, 1, .14, .5, 9.4, 'pane'); loft(p, [rr(3.1, 3.1, .9, 10.4, X, Y), rr(5.2, 5.2, 1.3, 11.5, X, Y)], 'cladD'); loft(p, [rr(5.1, 5.1, 1.3, 11.5, X, Y), rr(5.8, 5.8, 1.5, 13.3, X, Y)], 'pane')
+    loft(p, [rr(5.22, 5.22, 1.3, 11.4, X, Y), rr(5.24, 5.24, 1.3, 11.62, X, Y)], 'blue', caps=(False, False)); top = roof(p, X, Y, 13.3, 6.3, 6.3, 1.6, .3)
+    vol(p, X, Y, top, 2.4, 2.4, .5, 'cladD', .3)
+    with moving(p, TURN, (X, Y, top + .5), 9): vol(p, X, Y, top + .5, .5, .5, .4, 'gun', .1, 2); p._add([(X + a * 1.7, Y + b, top + z) for a, b, z in ((-1, -.3, .8), (1, -.3, .8), (1, .12, 2.7), (-1, .12, 2.7), (-1, .1, .8), (1, .1, .8), (1, .4, 2.6), (-1, .4, 2.6))], [(0, 1, 2, 3), (5, 4, 7, 6), (1, 5, 6, 2), (4, 0, 3, 7), (3, 2, 6, 7), (4, 5, 1, 0)], 'clad'); p.box(X, Y - .14, top + 1.2, 3.0, .03, 1.0, 'gun', rx=-.22)
+    tube(p, (X + 1.7, Y + 1.7, top), (X + 1.7, Y + 1.7, top + 4), .07, 'alloy', .03, 6); p.box(X + 1.7, Y + 1.7, top + 4, .14, .14, .14, 'tail')
+    # yard: parking with charging posts, planters of plain concrete, lights
+    for i in range(5): p.box(5 + i * 1.5, -7.4, .21, .07, 2.6, .01, 'clad'); (cabinet(p, 5.75 + i * 1.5, -5.7, .2, .3, .25, 1.1) if i < 4 else 0)
+    vol(p, 6.5, -7.2, .55, 1.1, 2.3, .55, 'ceram', .3); vol(p, 6.5, -7.1, 1.05, .95, 1.3, .4, 'pane', .3); vol(p, 9.5, -7.2, .55, 1.1, 2.3, .55, 'gun', .3); vol(p, 9.5, -7.1, 1.05, .95, 1.3, .4, 'pane', .3)
+    [turned(p, (x + sx * .5, -7.2 + sy * .75, .5), (sx, 0, 0), [(.28, 0), (.28, .1)], 'rubber', 10, False) for x in (6.5, 9.5) for sx in (-1, 1) for sy in (-1, 1)]
+    [vol(p, x, -8.3, .2, 2.2, .7, .55, 'conc', .15, 2) for x in (-10, -7, 1.2)]; [light(p, x, -8.7, 4, 0, 1) for x in (-8.5, 3.4)]; chiller(p, 10.4, 7.6, .2, 2, True, .45); return p
+
+
+def switchyard():
+    p = Part(); yard(p, 15.6, 11.8, 'conc')
+    # closed switchgear hall
+    vol(p, 0, 3.7, .2, 14, 3.2, 3.3, 'cladD', .35); p.box(0, 2.06, 1.9, 12.6, .06, .8, 'pane'); top = roof(p, 0, 3.7, 3.5, 14.3, 3.5, .45, .24); sun(p, -2.2, 3.7, top, 8.8, 2.8); chiller(p, 4.9, 3.7, top, 2, True, .45); door(p, 5.9, 2.08, .22, 1, 1.35)
+    for x in (-4.6, 0, 4.6):
+        # low-noise transformer between two walls
+        [p.box(x + s * 1.98, -1.7, .2, .16, 4.2, 2.9, 'conc') for s in (-1, 1)]; vol(p, x, -1.6, .2, 3.4, 3.6, .3, 'kerb', .1, 2); vol(p, x, -1.5, .5, 2.0, 2.2, 1.9, 'clad', .16, 2); vol(p, x, -1.5, 2.4, 2.1, 2.3, .13, 'blue', .16, 2)
+        for s in (-1, 1): [p.box(x + s * 1.28, -2.4 + k * .23, .7, .44, .06, 1.5, 'gun') for k in range(9)]
+        fan(p, x - .5, -3.0, .5, .4, 0); fan(p, x + .5, -3.0, .5, .4, 1); p.box(x, -2.64, 1.3, .8, .04, .35, 'gun'); p.box(x, -2.66, 1.95, .8, .03, .07, 'level')
+        for k in (-.62, 0, .62):
+            turned(p, (x + k, -1.3, 2.5), UP, [(.13, 0), (.09, .06)] + [q for j in range(5) for q in ((.17, .14 + j * .17), (.09, .2 + j * .17))] + [(.05, 1.1)], 'ceram', 8, False); tube(p, (x + k, -1.3, 3.55), (x + k, .55, 5.6), .025, 'copper', n=3, smooth=False, caps=(False, False)); tube(p, (x + k, .55, 5.65), (x + k, .55, 6.1), .07, 'ceram', n=6); tube(p, (x + k, .55, 5.6), (x + k, 2.6, 3.9), .025, 'copper', n=3, smooth=False, caps=(False, False)); turned(p, (x + k, 2.6, 3.5), UP, [(.12, 0), (.16, .1), (.09, .2), (.05, .5)], 'ceram', 6, False)
+        # slim pole with one arm instead of a lattice
+        tube(p, (x - 1.98, .55, .2), (x - 1.98, .55, 6.5), .17, 'alloy', .11, 10); p.box(x - .45, .55, 6.1, 3.3, .16, .2, 'alloy')
+    vol(p, 0, -4.9, .2, 13.4, .5, .5, 'kerb', .1, 2); [cabinet(p, x, -4.4, .2, .9, .5, 1.3) for x in (-2.3, 2.3)]
+    screen(p, -7.5, -5.5, -7.5, 1.7); screen(p, 7.5, -5.5, 7.5, 1.7); return p
+
+
+def solar_field():
+    p = Part(); vol(p, 0, 0, 0, 19.8, 19.2, .14, 'gravelR', .6)
+    for r in range(5):
+        y = -7.4 + r * 3.75; h = 1.75
+        for x in (-7.4, -2.6, 2.6, 7.4): tube(p, (x, y, .1), (x, y, h), .11, 'alloy', n=8); p.box(x, y, h - .12, .3, .3, .24, 'gun')
+        vol(p, 0, y, h - .32, .7, .5, .5, 'clad', .1, 2)
+        with moving(p, TILT, (0, y, h)):
+            p.box(0, y, h - .02, 18.8, .15, .15, 'alloy')
+            for s in (-1, 1):
+                for i in range(6): # large glass modules without a frame
+                    x0 = s * (.35 + i * 1.5) - (1.44 if s < 0 else 0); p.box(x0 + .72, y, h + .16, 1.44, 3.2, .05, 'alloy'); p._add([(x0 + .03, y - 1.57, h + .222), (x0 + 1.41, y - 1.57, h + .222), (x0 + 1.41, y - .02, h + .222), (x0 + .03, y - .02, h + .222)], [(0, 1, 2, 3)], 'pvb'); p._add([(x0 + .03, y + .02, h + .222), (x0 + 1.41, y + .02, h + .222), (x0 + 1.41, y + 1.57, h + .222), (x0 + .03, y + 1.57, h + .222)], [(0, 1, 2, 3)], 'pvb')
+            if r % 3 == 1: vol(p, -6.4 + r * 3.1, y, h + .25, .7, 3.4, .2, 'ceram', .1, 2); p.box(-6.4 + r * 3.1, y, h + .45, .4, .9, .02, 'blue') # cleaning robot
+    for r in range(4): y = -5.5 + r * 3.75; p.box(0, y, .14, 18.6, .3, .06, 'kerb'); cabinet(p, 0, y, .14, .9, .5, 1.1)
+    return p
+
+
+def battery_hall():
+    p = Part(); yard(p, 15.4, 11.8, 'conc')
+    for x in (-3.9, 3.4):
+        for y, side in ((-3.1, -1), (3.1, 1)):
+            vol(p, x, y, .2, 6.7, 2.9, .2, 'kerb', .2, 2)
+            for k, z in enumerate((.4, 2.4)): # two layers of cabinets
+                vol(p, x, y, z, 6.4, 2.5, 1.85, 'ceram', .14, 3); vol(p, x, y, z + 1.85, 6.2, 2.3, .15, 'gun', .1, 2)
+                for f in (-1, 1): [p.box(x - 3.2 + 1.28 * j, y + f * 1.255, z + .08, .035, .03, 1.7, 'gun') for j in range(1, 5)]; [p.box(x - 2.56 + 1.28 * j, y + f * 1.26, z + .16, .85, .03, .34, 'gun') for j in range(5)]
+            vol(p, x, y, 4.4, 6.5, 2.6, .12, 'blue', .16, 3); vol(p, x, y, 4.52, 6.2, 2.3, .2, 'cladD', .14, 3); [fan(p, x - 2.3 + i * 1.15, y, 4.72, .46, i % 2) for i in range(5)]
+            for f in (-1, 1): [gauge(p, x + s * 1.92, y + f * 1.27, .9, .22, 2.9, f) for s in (-1, 1)]
+    # one transformer serves all four blocks
+    vol(p, -.2, 0, .2, 4.6, 1.9, .2, 'kerb', .2, 2); vol(p, -1.1, 0, .4, 1.8, 1.4, 1.6, 'clad', .14, 2); [p.box(-1.1, s * .84, .55, 1.5, .26, 1.2, 'gun') for s in (-1, 1)]; cabinet(p, 1, 0, .4, 1.6, 1.2, 1.9); [tube(p, (-1.5 + k * .4, 0, 2), (-1.5 + k * .4, 0, 2.6), .07, 'ceram', n=6) for k in range(3)]
+    [p.box(x, 0, .2, 3.4, .5, .14, 'gun') for x in (-4.9, 4.4)]; cabinet(p, 7.1, 0, .2, .5, 1.6, 1.6); screen(p, 7.4, -5.5, 7.4, 5.5, 1.6); screen(p, -7.4, 5.5, 7.4, 5.5, 1.6); screen(p, -7.4, -5.5, -7.4, 5.5, 1.6); return p
+
+
+def sphere(p, x, y, r, legs=8):
+    orb(p, (x, y, 4.1), r, 'ceram', n=26, k=14); turned(p, (x, y, 3.98), UP, [(r * 1.01, 0), (r * 1.01, .24)], 'blue', 26, True, (False, False))
+    for i in range(legs): a = TAU * i / legs + .2; q = (x + r * .97 * math.cos(a), y + r * .97 * math.sin(a)); tube(p, (*q, .2), (*q, 4.2), .12, 'alloy', n=8)
+    turned(p, (x, y, 4.1 + r * .97), UP, [(.7, 0), (.7, .14)], 'alloy', 14, False); turned(p, (x, y, 4.1 + r * .97 + .14), UP, [(.22, 0), (.22, .4), (.1, .5)], 'gun', 8); hoop(p, (x, y, 4.1 + r * .97 + .75), UP, .72, .05, .05, 'alloy', 14); [p.box(x + .72 * math.cos(k * pi / 3), y + .72 * math.sin(k * pi / 3), 4.1 + r * .97 + .1, .04, .04, .65, 'alloy') for k in range(6)]
+
+
+def hydrogen_plant():
+    p = Part(); yard(p, 19.8, 14.8, 'conc')
+    for x in (-6.3, .3): sphere(p, x, 3.4, 2.75); pipe(p, [(x, 3.4, 1.4), (x, 3.4, .7), (x, -.6, .7), (x, -.6, 1.6)], .15, 'copper', 8)
+    # hall with a glass front: the stacks that split the water stand behind it
+    vol(p, -4.2, -4.1, .2, 10.6, 4.9, .3, 'kerb', .3); vol(p, -4.2, -3.6, .5, 10.2, 3.6, 3.1, 'clad', .3); top = roof(p, -4.2, -4.2, 3.6, 11.4, 5.9, .5, .26); sun(p, -6.2, -4.2, top, 6.6, 5); chiller(p, -.6, -4.2, top, 2, False, .55)
+    for i in range(7): # stacks: cell packs between end plates
+        x = -8.4 + i * 1.4; vol(p, x, -5.75, .5, .96, .7, .16, 'gun', .06, 2); [p.box(x, -5.75, .7 + k * .2, .8, .6, .15, 'copper' if k % 3 == 1 else 'alloy') for k in range(8)]; vol(p, x, -5.75, 2.3, .96, .7, .16, 'gun', .06, 2); tube(p, (x, -5.75, 2.4), (x, -5.75, 3.5), .06, 'pipeB', n=6)
+    [p.box(-9.2 + i * 1.4, -6.62, .5, .08, .12, 3.1, 'alloy') for i in range(8)]; p.box(-4.2, -6.62, .5, 9.9, .06, .3, 'gun'); p.box(-4.2, -5.42, 3.3, 9.4, .1, .06, 'lit')
+    # upright rack of storage tubes
+    for x in (4.1, 6.4, 8.9): [p.box(x, y, .2, .16, .16, 3.4, 'alloy') for y in (-6.3, -2.6)]; [p.box(x, -4.45, z, .16, 3.8, .12, 'alloy') for z in (.6, 1.7, 2.8)]
+    for j in range(4):
+        for k in range(3): y, z = -5.85 + j * .94, 1.18 + k * 1.1; turned(p, (3.7, y, z), (1, 0, 0), [(.12, 0), (.36, .2), (.4, .45), (.4, 5.1), (.36, 5.35), (.12, 5.55)], 'ceram', 12); turned(p, (4.7, y, z), (1, 0, 0), [(.408, 0), (.408, .3)], 'blue', 12, True, (False, False))
+    [tube(p, (-9, y, 1.7), (3.4, y, 1.7), .1, m, n=8) for y, m in ((-.75, 'alloy'), (-.45, 'pipeB'))]; [p.box(x, -.6, .2, .12, .7, 1.4, 'gun') for x in (-8.4, -3.2, 2.9)]
+    gauge(p, 3.3, -1.45, .6, .4, 2.4); vol(p, 3.3, -1.15, .2, .7, .45, 3.1, 'clad', .08, 2); chiller(p, 6.9, 1.4, .2, 3, True, .65); vol(p, 7, 4.9, .2, 4, 2, 2.2, 'cladD', .2); roof(p, 7, 4.9, 2.4, 4.3, 2.3, .3, .16, team=False); door(p, 6.2, 3.88, .22, .9, 1.5)
+    tube(p, (9.2, 6.4, .2), (9.2, 6.4, 7), .13, 'alloy', .1, 8); p.box(9.2, 6.4, 7, .14, .14, .14, 'tail'); return p
+
+
+def gas_plant():
+    p = Part(); yard(p, 19.7, 13.4, 'conc')
+    # turbine hall, glazed where the machine stands
+    vol(p, -3.6, .9, .2, 9.6, 6.6, .4, 'kerb', .4); vol(p, -3.6, 1.5, .6, 9.4, 5.2, 4.7, 'cladD', .4); p.box(-3.6, -1.16, .6, 9.3, .1, .3, 'gun')
+    [p.box(-8.1 + i * 1.5, -2.1, .6, .1, .14, 4.7, 'alloy') for i in range(7)]; [p.box(-3.6, -2.1, z, 9.1, .08, .08, 'alloy') for z in (.6, 2.9, 5.2)]
+    ax = (1, 0, 0); turned(p, (-7.8, -1.55, 1.9), ax, [(.5, 0), (.95, .3), (.95, 1.6), (.7, 2.2), (.62, 3.0)], 'clad', 16); turned(p, (-4.8, -1.55, 1.9), ax, [(.62, 0), (.8, .1), (.8, 1.1), (.66, 1.2)], 'ember', 16, False, (False, False)); turned(p, (-3.6, -1.55, 1.9), ax, [(.66, 0), (1.05, .8), (1.05, 2.0), (.8, 2.4)], 'alloy', 16); [turned(p, (x, -1.55, 1.9), ax, [(1.06, 0), (1.06, .1)], 'gun', 16, False) for x in (-7.2, -6.3, -2.4, -1.7)]; [p.box(x, -1.55, .6, .5, 1.3, .6, 'gun') for x in (-6.8, -2.2)]
+    top = roof(p, -3.6, .7, 5.3, 9.9, 7.0, .6, .28); [p.box(-6.6 + i * 3, 1, top, 1.6, 4.4, .3, 'clad') for i in range(3)]; [p.box(-6.6 + i * 3, 1, top + .3, 1.3, 4.1, .04, 'gun') for i in range(3)]
+    # air intake
+    vol(p, -9.0, 1.6, 2.8, 1.5, 4.4, 3.2, 'ceram', .14, 2); [p.box(-9.78, 1.6, 3.1 + i * .44, .08, 4.0, .24, 'gun', ry=.4) for i in range(6)]; [p.box(-9.2, y, .2, .18, .18, 2.7, 'alloy') for y in (0, 3.2)]
+    # heat recovery and twin chimneys
+    loft(p, [[(1.1, -.4, 1.4), (2.6, -1.6, .8), (2.6, 3.6, .8), (1.1, 2.4, 1.4)], [(1.1, -.4, 3.6), (2.6, -1.6, 6.9), (2.6, 3.6, 6.9), (1.1, 2.4, 3.6)]], 'alloy'); vol(p, 4.5, 1, .2, 4.2, 5.4, 7.2, 'clad', .3); ribbon(p, 4.5, 1, 6.5, 4.2, 5.4, .3, .3, 'blue'); [p.box(4.5, -1.76, 1.2 + k * 1.2, 3.4, .1, .5, 'gun') for k in range(4)]; vol(p, 4.5, 1, 7.4, 3.4, 4.4, .4, 'cladD', .2); [tube(p, (3.4 + i * .75, 1, 7.8), (3.4 + i * .75, 1, 8.5), .14, 'alloy', n=8) for i in range(4)]
+    for y in (-.6, 2.4):
+        turned(p, (8.1, y, .2), UP, [(1.0, 0), (.95, .5), (.86, 13.2), (.86, 13.5)], 'clad', 20); turned(p, (8.1, y, 12.5), UP, [(.875, 0), (.875, .5)], 'blue', 20, True, (False, False)); turned(p, (8.1, y, 13.68), UP, [(.8, 0), (.8, .03)], 'dark', 16, False); p.box(6.9, y, 5.2, 1.2, 1.1, 1.3, 'alloy')
+    p.box(8.1, .9, 8.4, 1.0, 1.4, .1, 'alloy'); p.box(8.1, .9, 11.6, 1.0, 1.4, .1, 'alloy'); p.box(8.1, -.6, 13.7, .14, .14, .16, 'tail')
+    # gas line, coolers
+    pipe(p, [(-9.7, -4.7, .8), (6.6, -4.7, .8), (6.6, -3, .8), (4.6, -3, .8), (4.6, -1.8, .8)], .2, 'pipeY', 10); pipe(p, [(-4.3, -4.7, .8), (-4.3, -2.5, .8), (-4.3, -1.55, 1.2)], .13, 'pipeY', 8)
+    for x in (-7, 2.4): turned(p, (x - .3, -4.7, .8), ax, [(.32, 0), (.32, .1), (.24, .1), (.24, .5), (.32, .5), (.32, .6)], 'gun', 12, False); vol(p, x, -4.7, 1.0, .4, .4, .5, 'blue', .08, 2)
+    vol(p, -2.6, 5.35, .2, 13.4, 1.9, .2, 'kerb', .2, 2); chiller(p, -2.6, 5.4, .4, 6, True, .78); cabinet(p, 8.4, -4.4, .2, 1.4, .9, 1.7); light(p, -9.2, -6, 4, 0, 1); return p
+
+
+# ---------------------------------------------------------------- fuel
+def fuel_outpost():
+    p = Part(); yard(p, 23.8, 17.8, 'gravelR'); X, Y = 1, 2
+    vol(p, X, Y, .2, 7.6, 7, .3, 'conc', .3); vol(p, X, Y, .5, 6.6, 6, 2.7, 'cladD', .25); vol(p, X, Y, 3.2, 7.4, 6.8, .24, 'pipeY', .2, 2); [p.box(X, Y - 3.03, .9 + k * .5, 4.8, .06, .3, 'gun') for k in range(4)]
+    # closed drilling mast: two solid legs, short cross pieces, wind walls at the foot
+    at = lambda s, f, t: (X + s * (1.9 - 1.15 * t), Y + f * (1.5 - .95 * t), 3.4 + 16.6 * t)
+    for s in (-1, 1):
+        for f in (-1, 1): sweep(p, [at(s, f, 0), at(s, f, 1)], lambda t: .42 - .14 * t, lambda t: .42 - .14 * t, 'ceram', lambda q: V((0, 1, 0)))
+        for i in range(9): a, b = i / 9, (i + 1) / 9; tube(p, at(s, -1, a), at(s, 1, b), .07, 'ceram', n=5); tube(p, at(s, 1, b), at(s, -1, b), .07, 'ceram', n=5)
+    for i in range(1, 10): t = i / 9; tube(p, at(-1, 1, t), at(1, 1, t), .08, 'ceram', n=5); (tube(p, at(-1, -1, t), at(1, -1, t), .08, 'blue' if i in (6, 7) else 'ceram', n=5) if i > 3 else 0)
+    for s in (-1, 1): p._add([at(s * 1.08, -1.1, 0), at(s * 1.08, 1.1, 0), at(s * 1.08, 1.1, .24), at(s * 1.08, -1.1, .24)], [(0, 1, 2, 3) if s > 0 else (3, 2, 1, 0)], 'clad')
+    vol(p, X, Y, 20, 2.1, 1.7, .8, 'cladD', .15, 2); p.box(X, Y, 20.8, .2, .2, .2, 'tail'); tube(p, (X, Y, 3.4), (X, Y, 20), .05, 'alloy', n=4)
+    with moving(p, LIFT, (X, Y, 9), 0, 2.4): vol(p, X, Y, 9, .95, .9, 1.7, 'pipeY', .12, 2); tube(p, (X, Y, 4.4), (X, Y, 9), .1, 'gun', n=8)
+    # driller's cabin
+    vol(p, X - 2.7, Y - 1.8, 3.44, 2, 2.6, 2.1, 'clad', .25); ribbon(p, X - 2.7, Y - 1.8, 4.2, 2, 2.6, .9, .25); vol(p, X - 2.7, Y - 1.8, 5.54, 2.3, 2.9, .14, 'blue', .25); limb(p, (6.4, 0, .3), (4.6, 0, 3.3), .5, .9, .5, .9, 'alloy')
+    for x in (5.4, 8.2): # sealed pumps with an upright drive
+        vol(p, x, -4.6, .2, 1.8, 2.6, .25, 'conc', .1, 2); turned(p, (x, -4.9, .4), UP, [(.42, 0), (.42, .4), (.24, .5), (.24, 3.2), (.3, 3.25), (.3, 3.5)], 'clad', 12); vol(p, x, -3.8, .45, 1.0, .8, 1.5, 'cladD', .1, 2); turned(p, (x, -4.9, 2.6), UP, [(.25, 0), (.25, .3)], 'blue', 12, True, (False, False)); pipe(p, [(x, -5.3, .7), (x, -6.6, .7)], .1, 'copper', 6)
+        with moving(p, LIFT, (x, -4.9, 0), 0, .7): tube(p, (x, -4.9, 3.6), (x, -4.9, 4.6), .07, 'alloy', n=6); turned(p, (x, -4.9, 4.6), UP, [(.2, 0), (.2, .25)], 'pipeY', 8, False)
+    for i in range(3): silo(p, -9.2, -1.8 + i * 3.7, 1.55, 3.4)
+    [p.box(-9.2 + s * 1.95, 1.9, .2, .16, 11.6, .7, 'kerb') for s in (-1, 1)]; pipe(p, [(-7.4, 6, .6), (-6, 6, .6), (-6, -6.6, .6), (8.2, -6.6, .6)], .13, 'copper', 8); [pipe(p, [(-7.6, -1.8 + i * 3.7, .6), (-6, -1.8 + i * 3.7, .6)], .1, 'copper', 6) for i in range(2)]; pipe(p, [(-6, 2, .6), (-2.6, 2, .6)], .13, 'copper', 8)
+    for i in range(3): y = 1 + i * 2.5; vol(p, 8.6, y, .2, 5, 1.9, 1.9, 'clad' if i != 1 else 'cladD', .12, 2); p.box(8, y - .96, .8, 2.6, .04, .8, 'gun'); [fan(p, 7.2 + k * 1.3, y, 2.1, .5, k % 2) for k in range(3)]
+    for i in range(2): vol(p, -8.6 + i * 4.6, -6.4, .2, 4.2, 1.7, 1.8, ('ceram', 'cladD')[i], .1, 2); p.box(-8.6 + i * 4.6, -7.26, 1.1, 2.6, .04, .5, 'pane')
+    tube(p, (10.6, 7.8, .2), (10.6, 7.8, 8.6), .11, 'alloy', n=8); turned(p, (10.6, 7.8, 8.6), UP, [(.12, 0), (.24, .5)], 'gun', 10); light(p, -4, 8, 4.4, 0, -1); return p
+
+
+def pipeline():
+    p = Part(); yard(p, 7.8, 7.8, 'conc'); vol(p, -.9, 1.6, .2, 5, 3.4, 2.2, 'clad', .35); ribbon(p, -.9, 1.6, 1.1, 5, 3.4, .75, .35); top = roof(p, -.9, 1.6, 2.4, 5.4, 3.8, .5, .2); fan(p, -2.3, 1.6, top, .6); fan(p, -.8, 1.6, top, .6, 1); sun(p, 1, 1.6, top, 1.3, 2.8, 1.3, .95); door(p, .9, -.1, .22, .8, 1.5)
+    tube(p, (-3.9, -2, .95), (3.9, -2, .95), .38, 'pipeY', n=16)
+    for x in (-3.3, -1.2, 1.2, 3.3): turned(p, (x - .08, -2, .95), (1, 0, 0), [(.52, 0), (.52, .16)], 'gun', 16, False)
+    for x in (-2.2, 2.2): vol(p, x, -2, .2, .8, 1.1, .4, 'kerb', .08, 2); orb(p, (x, -2, .95), .56, 'alloy', n=14, k=8); tube(p, (x, -2, 1.4), (x, -2, 1.8), .14, 'gun', n=8); vol(p, x, -2, 1.75, .62, .5, .55, 'blue', .12, 3); p.box(x, -2.26, 1.95, .3, .03, .12, 'level')
+    pipe(p, [(0, -2, 1), (0, -2, 1.7), (0, -.2, 1.7)], .2, 'copper', 10); silo(p, 2.75, 2.2, .72, 2.1); cabinet(p, 2.8, -.1, .2, .9, .5, 1.3); return p
+
+
+# ---------------------------------------------------------------- production
+def vehicle_works():
+    p = Part(); vol(p, 0, -1.5, 0, 23.7, 21, .16, 'kerb', .6); vol(p, 0, -1.5, .16, 23.1, 20.4, .05, 'asphalt', .4); w, d, h, y0 = 19.6, 10.2, 5.2, 2.9; f = y0 - d / 2
+    vol(p, 0, y0 + .6, .2, w, d - 1.2, h, 'clad', .4); vol(p, 0, y0 + .6, .2, w + .06, d - 1.14, .6, 'cladD', .4); [p.box(s * (w / 2 + .02), y0 + .6, 3.4, .06, 7.2, .9, 'pane') for s in (-1, 1)]
+    top = roof(p, 0, y0 - .5, h + .2, w + .8, d + 1.6, .7, .36)
+    for i in range(4): sun(p, -7.35 + i * 4.9, y0 - .1, top, 3.7, 9.2, 1.23, 1.15)
+    for i in range(3): p.box(-4.9 + i * 4.9, y0 - .1, top, .8, 9, .22, 'alloy'); p.box(-4.9 + i * 4.9, y0 - .1, top + .22, .6, 8.8, .04, 'pane')
+    for x in (-9.5, -3.2, 3.2, 9.5): p.box(x, f + .55, .2, .5, 1.3, h, 'cladD')
+    p.box(0, f + .5, 4.5, w - .6, .5, .9, 'cladD'); p.box(0, f + .22, 4.62, w - 1, .06, .1, 'seam')
+    for k, x in enumerate((-6.35, 0, 6.35)): # tall glass doors, the middle one opens
+        def gate():
+            p.box(x, f + .5, .24, 5.7, .1, 4.2, 'pane'); [p.box(x - 2.85 + j * .95, f + .42, .24, .06, .08, 4.2, 'alloy') for j in range(7)]; [p.box(x, f + .42, .24 + j * 1.4, 5.7, .08, .06, 'alloy') for j in range(4)]
+        p.box(x, f + 1.12, .24, 5.7, .06, 4.2, 'cladD'); p.box(x, f + 1.0, 3.6, 4.6, .06, .1, 'lit')
+        if k == 1:
+            with moving(p, DOOR, (x, f, 4.4)): gate()
+        else: gate()
+    vol(p, 0, f + .4, .24, 2.2, .8, .9, 'mil', .12, 2)
+    # yard: a hull on a driverless carrier between two robots, under a slim portal crane
+    p.box(0, -6.6, .21, 6.4, 8.6, .02, 'conc'); [p.box(s * 3.1, -6.6, .23, .1, 8.4, .012, 'pipeY') for s in (-1, 1)]
+    vol(p, 0, -6.8, .35, 2.7, 5.2, .4, 'gun', .3); vol(p, 0, -6.8, .75, 2.72, 5.0, .08, 'pipeY', .3); loft(p, [[(-1.0, -9.2, .85), (1.0, -9.2, .85), (1.1, -4.4, .85), (-1.1, -4.4, .85)], [(-1.35, -8.9, 1.35), (1.35, -8.9, 1.35), (1.35, -4.3, 1.35), (-1.35, -4.3, 1.35)], [(-1.15, -7.6, 1.8), (1.15, -7.6, 1.8), (1.15, -4.5, 1.8), (-1.15, -4.5, 1.8)]], 'mil'); disc(p, 0, -6.1, 1.8, .85, .85, .08, 'dark', 16)
+    arm(p, -4, -8, .2, -.1, 6, 1.1, 'lit'); arm(p, 4, -5.6, .2, pi + .1, 9, 1.1, 'lit')
+    for s in (-1, 1): [sweep(p, [(s * 10.6, y, .2), (s * 10.6, y, 6.2)], .5, .4, 'ceram', lambda q: V((0, 1, 0))) for y in (-10.6, -4.6)]; p.box(s * 10.6, -7.6, 6.1, .55, 7, .5, 'ceram'); p.box(s * 10.6, -7.6, .2, .7, 7.2, .3, 'gun')
+    p.box(0, -7.6, 6.5, 21.8, .9, .7, 'ceram'); p.box(0, -8.07, 6.75, 21, .03, .16, 'blue')
+    with moving(p, SLIDE, (0, -7.6, 0), 6, 5.5): vol(p, 0, -7.6, 7.2, 1.7, 1.5, .5, 'cladD', .12, 2); [tube(p, (s * .3, -8.2, 4.9), (s * .3, -8.2, 7.2), .03, 'dark', n=3, smooth=False) for s in (-1, 1)]; vol(p, 0, -8.2, 4.5, 1, .4, .45, 'pipeY', .08, 2)
+    [vol(p, -8.4 + i * 1.5, -10.8, .2, 1.3, 1.1, .8 + .3 * (i % 2), ('clad', 'cladD', 'ceram')[i], .08, 2) for i in range(3)]; chiller(p, -5, 8.4, .2, 3, True, .5); chiller(p, 4, 8.4, .2, 3, True, .5); return p
+
+
+def barracks():
+    p = Part(); yard(p, 15.6, 11.4, 'conc'); y0 = 2.2
+    # two floors of finished modules, moved a little against each other
+    vol(p, 0, y0, .2, 13.4, 5.8, .25, 'kerb', .2)
+    for i in range(5):
+        x = -5.36 + i * 2.68; back = .35 * (i % 2)
+        for k, z in enumerate((.45, 3.25)):
+            y = y0 - .2 + (back if k else .35 - back); vol(p, x, y, z, 2.6, 5.4, 2.72, 'clad' if (i + k) % 2 else 'cladD', .1, 2); front = y - 2.7
+            if i == 2 and not k: door(p, x, front, z, 1.5, 2.1); continue
+            p.box(x, front - .02, z + .3, 2.0, .08, 2.05, 'gun'); p.box(x, front - .05, z + .38, 1.84, .06, 1.9, 'pane'); p.box(x + .35, front - .09, z + .38, .06, .06, 1.9, 'alloy')
+            if k: p.box(x, front - .32, z + .05, 2.3, .6, .07, 'gun'); [p.box(x - 1.1 + j * .22, front - .6, z + .1, .03, .03, .85, 'alloy') for j in range(11)]; p.box(x, front - .6, z + .93, 2.3, .06, .05, 'alloy')
+    top = roof(p, 0, y0, 6.0, 14.2, 6.6, .4, .26); sun(p, -2.2, y0, top, 8.6, 5.4); chiller(p, 4.6, y0 + 1.2, top, 3, True, .42); vol(p, 4.6, y0 - 1.6, top, 2.6, 1.4, .8, 'cladD', .1, 2)
+    p.box(0, -2.0, 3.0, 3.4, 2.4, .14, 'blue'); [tube(p, (s * 1.5, -3.0, .2), (s * 1.5, -3.0, 3), .06, 'alloy', n=6) for s in (-1, 1)]
+    limb(p, (7.15, -1.2, .3), (7.15, 3.2, 3.2), .9, .3, .9, .3, 'alloy'); p.box(7.1, 4.1, 3.2, 1.0, 1.9, .1, 'alloy')
+    # training court
+    vol(p, -4.3, -3.9, .2, 5.6, 2.8, .04, 'courtR', .2); [p.box(-4.3 + a, -3.9 + b, .24, w, d, .012, 'clad') for a, b, w, d in ((0, 1.2, 5.2, .06), (0, -1.2, 5.2, .06), (2.6, 0, .06, 2.46), (-2.6, 0, .06, 2.46), (0, 0, .06, 2.46))]
+    for x in (3.2, 4.6, 6): p.box(x, -4.2, .2, .1, .1, 2.2, 'gun')
+    p.box(4.6, -4.2, 2.35, 2.9, .08, .08, 'gun'); p.box(3.9, -4.2, 1.5, 1.4, .06, .06, 'gun'); vol(p, 4.6, -4.2, .2, 3.6, 1.8, .04, 'gravelR', .1, 2)
+    tube(p, (.6, -4.9, .2), (.6, -4.9, 6.4), .06, 'alloy', n=6)
+    with moving(p, SWING, (.6, -4.9, 5), 25, .3): p._add([(.66, -4.9, 5), (1.6, -4.82, 4.96), (2.5, -4.94, 5), (2.5, -4.94, 6.1), (1.6, -4.82, 6.06), (.66, -4.9, 6.1)], [(0, 1, 4, 5), (1, 2, 3, 4), (5, 4, 1, 0), (4, 3, 2, 1)], 'blue')
+    light(p, -7.3, -5.2, 3.4, 0, 1); return p
+
+
+def salvage_yard():
+    p = Part(); yard(p, 19.7, 15, 'asphalt'); r = random.Random(11)
+    # open sorting hall: thin roof on columns, the belts run through it
+    X, Y, w, d = -4.6, 3, 9.6, 7.4
+    for x in (-4.4, 0, 4.4): [p.box(X + x, Y + y, .2, .24, .3, 5.0, 'alloy') for y in (-3.3, 3.3)]
+    p.box(X, Y + 3.5, .2, w, .16, 5, 'clad'); p.box(X - 4.7, Y + 1.4, .2, .16, 4.2, 5, 'clad'); top = roof(p, X, Y, 5.2, 10.4, 8.2, .5, .28); sun(p, X, Y, top, 9.2, 7)
+    for y in (1.4, 4.4):
+        p.box(X + .6, y, .9, 10.4, 1.1, .14, 'dark'); [p.box(X - 4 + k * 2.3, y, .2, .14, 1.0, .75, 'gun') for k in range(5)]; [p.box(X + .6, y + s * .6, .95, 10.4, .08, .24, 'pipeY') for s in (-1, 1)]
+        [p.box(X - 4 + k * .85 + r.uniform(-.2, .2), y + r.uniform(-.25, .25), 1.04, r.uniform(.3, .6), r.uniform(.3, .6), r.uniform(.15, .4), r.choice(('rust', 'steel', 'copper', 'dark')), r.random() * 3) for k in range(11)]
+    vol(p, X - 1.2, 2.9, .2, 2.4, 4.8, 2.9, 'cladD', .2); p.box(X - 1.2, .48, 1.9, 1.6, .05, .6, 'pane'); p.box(X - 1.2, .48, 2.7, 1.6, .05, .08, 'lit'); arm(p, X + 2.6, 2.9, .2, .8, 9, .95)
+    # shredder
+    vol(p, 4.2, 4.2, .2, 3.6, 3.2, 2.3, 'clad', .2, 3); loft(p, [rr(2.4, 2.0, .1, 2.5, 4.2, 4.2, 1), rr(4.2, 3.8, .1, 4.1, 4.2, 4.2, 1)], 'cladD', caps=(True, False)); loft(p, [rr(4.22, 3.82, .1, 3.8, 4.2, 4.2, 1), rr(4.24, 3.84, .1, 4.12, 4.2, 4.2, 1)], 'blue', caps=(False, False)); p.box(4.2, 4.2, 3.5, 3.4, 3.1, .1, 'rust')
+    for k, x in enumerate((3.5, 4.9)):
+        with moving(p, NOD, (x, 4.2, 3.7), 40): [p.box(x + r.uniform(-.4, .4), 4.2 + r.uniform(-1, 1), 3.55, .7, .7, .35, r.choice(('steel', 'rust')), r.random() * 3) for _ in range(3)]
+    chiller(p, 7.9, 5.2, .2, 2, False, .5)
+    # electric crane with a grab
+    turned(p, (6.6, -2, .2), UP, [(1.2, 0), (1.2, .3), (.6, .4), (.55, 2.2)], 'gun', 14, False)
+    with moving(p, SWING, (6.6, -2, 2.4), 5, .75):
+        vol(p, 6.6, -1.8, 2.4, 1.9, 2.3, .9, 'ceram', .2, 3); vol(p, 7.2, -2.7, 2.5, .95, 1.1, 1.5, 'pane', .2, 3); vol(p, 7.2, -2.7, 4.0, 1.0, 1.15, .1, 'blue', .2, 3); a, b, c = V((6.1, -2.4, 3.2)), V((4.8, -3.6, 6.3)), V((2.5, -5.0, 5.1)); sweep(p, [a, b], .34, .5, 'ceram'); sweep(p, [b, c], .26, .38, 'ceram'); tube(p, (5.9, -2.7, 3.0), (5.1, -3.4, 5.0), .08, 'alloy', n=6); orb(p, b, .3, 'gun', n=8, k=5); tube(p, c, c - V((0, 0, 1.3)), .05, 'dark', n=4); turned(p, c - V((0, 0, 1.75)), UP, [(.2, 0), (.32, .2), (.16, .5)], 'gun', 8)
+        for k in range(5): u, s = math.cos(k * TAU / 5), math.sin(k * TAU / 5); q = c - V((0, 0, 1.6)); tube(p, q + V((.2 * u, .2 * s, 0)), q + V((.7 * u, .7 * s, -.5)), .07, 'gun', n=5); tube(p, q + V((.7 * u, .7 * s, -.5)), q + V((.3 * u, .3 * s, -1.1)), .06, 'gun', .02, 5)
+    # concrete bays with sorted material
+    for i, m in enumerate(('rust', 'steel', 'copper', 'dark')):
+        x = -8 + i * 2.7; p.box(x - 1.3, -5.2, .2, .18, 2.8, 1.5, 'conc'); p.box(x, -3.88, .2, 2.6, .18, 1.5, 'conc')
+        for k in range(9): a, b = r.gauss(0, .5), r.gauss(0, .5); p.box(x + a, -5 + b, .2 + max(0, .7 - .7 * math.hypot(a, b)) * r.random(), r.uniform(.4, .9), r.uniform(.4, .9), r.uniform(.2, .5), m, r.random() * 3, r.gauss(0, .2), r.gauss(0, .2))
+    p.box(1.4, -5.2, .2, .18, 2.8, 1.5, 'conc')
+    for k in range(18): a, b = r.gauss(0, .9), r.gauss(0, .6); p.box(3.4 + a, -5.4 + b, .2 + max(0, 1.4 - .8 * math.hypot(a, b)) * r.random(), r.uniform(.4, 1.1), r.uniform(.4, 1), r.uniform(.25, .6), r.choice(('rust', 'steel', 'dark', 'ceram')), r.random() * 3, r.gauss(0, .3), r.gauss(0, .3))
+    light(p, 9.2, -6.6, 4.4, -1, 0); return p
+
+
+def drone_pad():
+    p = Part(); yard(p, 15.4, 15.4, 'conc')
+    for x in (-3.9, 3.9):
+        for y in (-4.7, 1.2):
+            vol(p, x, y, .2, 5.4, 5.2, .3, 'cladD', .7); vol(p, x, y, .5, 5.0, 4.8, .03, 'asphalt', .6); hoop(p, (x, y, .54), UP, 1.9, .012, .14, 'clad', 32); p.box(x, y, .535, .9, .16, .012, 'clad'); [p.box(x + s * .5, y, .535, .16, 1.3, .012, 'clad') for s in (-1, 1)]
+            loft(p, [rr(5.42, 5.22, .7, .36, x, y), rr(5.42, 5.22, .7, .42, x, y)], 'seam', caps=(False, False)); [p.box(x + a * 2.3, y + b * 2.2, .53, .14, .14, .05, 'lampB') for a in (-1, 1) for b in (-1, 1)]
+            s = 1 if x < 0 else -1; q = (x + s * 3.1, y + 1.2); vol(p, *q, .2, .5, .7, 1.4, 'clad', .1, 3); p.box(q[0], q[1] - .37, 1.0, .3, .03, .3, 'level'); tube(p, (*q, 1.5), (x + s * 2.2, y + .6, 1.7), .06, 'gun', n=6)
+    # hangar with a glass front
+    glazed(p, -1.6, 5.9, .2, 10.4, 2.5, 2.7, .3, 1.3, sides='f'); p.box(-1.6, 7.1, .2, 10.5, .2, 2.7, 'clad'); [p.box(-1.6 + s * 5.2, 5.9, .2, .2, 2.5, 2.7, 'clad') for s in (-1, 1)]; top = roof(p, -1.6, 5.7, 2.9, 11.2, 3.3, .4, .24); sun(p, -3, 5.8, top, 7.4, 2.5); chiller(p, 2.4, 5.9, top, 2, True, .42)
+    X, Y = 6, 5.9; loft(p, [rr(1.9, 1.9, .5, .2, X, Y), rr(1.7, 1.7, .5, 6.2, X, Y)], 'conc'); p.box(X, Y - .95, 1, .34, .1, 5, 'pane'); loft(p, [rr(1.75, 1.75, .5, 6.1, X, Y), rr(2.7, 2.7, .7, 6.7, X, Y)], 'cladD'); loft(p, [rr(2.65, 2.65, .7, 6.7, X, Y), rr(3.0, 3.0, .8, 7.9, X, Y)], 'pane'); top = roof(p, X, Y, 7.9, 3.4, 3.4, .9, .22); tube(p, (X, Y, top), (X, Y, top + .5), .1, 'gun', n=6)
+    with moving(p, TURN, (X, Y, top + .5), 14): vol(p, X, Y, top + .5, 2.2, .24, .4, 'ceram', .1, 2)
+    tube(p, (X + 1.1, Y + 1.1, top), (X + 1.1, Y + 1.1, top + 2.2), .03, 'alloy', n=4); p.box(X + 1.1, Y + 1.1, top + 2.2, .12, .12, .12, 'tail'); return p
+
+
+# ---------------------------------------------------------------- defence
+def turret_base():
+    p = Part(); octo = lambda r, z, c=.42: [(x * r, y * r, z) for x, y in ((c, -1), (1, -c), (1, c), (c, 1), (-c, 1), (-1, c), (-1, -c), (-c, -1))]
+    loft(p, [octo(3.25, 0), octo(3.25, .3), octo(3.05, .5)], 'conc'); loft(p, [octo(2.75, .5), octo(2.45, 1.05), octo(2.0, 1.08)], 'mil'); turned(p, (0, 0, 1.05), UP, [(1.7, 0), (1.7, .2), (1.55, .36)], 'gun', 24, False)
+    for k in range(4): a = k * pi / 2; M = Matrix.Rotation(a, 4, 'Z'); p._add([(-.8, -2.68, .66), (.8, -2.68, .66), (.72, -2.52, .95), (-.72, -2.52, .95)], [(0, 1, 2, 3)], 'blue', M); p._add([(-1.1, -3.27, .1), (1.1, -3.27, .1), (1.1, -3.27, .16), (-1.1, -3.27, .16)], [(0, 1, 2, 3)], 'seam', M)
+    cabinet(p, 1.9, 2.3, .5, .7, .5, .9); return p
+
+
+def turret_gun():
+    p = Part(); half = [(.55, -1.75), (1.05, -1.2), (1.3, .9), (.95, 1.6)]
+    turned(p, (0, 0, -.05), UP, [(1.4, 0), (1.4, .1)], 'gun', 20, False); loft(p, [sym(half, .05, .9), sym(half, .4), sym(half, .95, .96), sym(half, 1.35, .7, .15)], 'mil')
+    for s in (-1, 1):
+        M = Matrix.Translation((s * 1.42, .35, .28)); loft(p, [[(x * .22, y * .85, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for z in (0, .72)], 'milD', M=M); [p.box(s * 1.42, -.51, .36 + j * .33, .34, .04, .24, 'gun') for j in (0, 1)]; p.box(s * 1.65, .35, .5, .02, 1.2, .16, 'blue')
+        with moving(p, RECOIL, (0, 0, 0), 0, .45): p.box(s * .36, -2.2, .56, .26, 1.4, .3, 'milD'); tube(p, (s * .36, -2.8, .71), (s * .36, -4.6, .78), .085, 'gun', n=10); turned(p, (s * .36, -4.4, .77), (0, -1, .04), [(.1, 0), (.15, .03), (.15, .45), (.1, .48)], 'dark', 10, False)
+        p._add([(s * .74, -1.52, .5), (s * 1.12, -1.02, .5), (s * 1.08, -.92, .9), (s * .72, -1.4, .9)][::s], [(0, 1, 2, 3)], 'gun') # flat radar faces
+    vol(p, 0, -1.55, .4, 1.1, .6, .6, 'milD', .08, 2); p.box(0, .75, 1.33, 1.1, .7, .06, 'blue'); optic(p, .42, -.35, 1.33, 1.2)
+    with moving(p, TURN, (-.35, .1, 1.5), 22): vol(p, -.35, .1, 1.55, .7, .14, .42, 'ceram', .05, 2)
+    tube(p, (-.35, .1, 1.3), (-.35, .1, 1.56), .06, 'gun', n=6); return p
+
+
+def laser_base():
+    p = turret_base(); vol(p, 0, 2.95, .2, 2.6, 1.1, 1.5, 'ceram', .12, 3); fan(p, -.65, 2.95, 1.7, .42); fan(p, .65, 2.95, 1.7, .42, 1); gauge(p, 0, 3.52, .5, 1.6, .8, 1); return p
+
+
+def laser_gun():
+    p = Part(); turned(p, (0, 0, -.45), UP, [(1.4, 0), (1.4, .45), (1.25, .55)], 'mil', 24, False)
+    for s in (-1, 1): slab(p, [(-.7, .1), (.8, .1), (.55, 1.75), (-.4, 1.75)], *sorted((s * 1.05, s * 1.4)), 'mil', .06); turned(p, (s * 1.38, .05, 1.3), (s, 0, 0), [(.36, 0), (.36, .1), (.3, .12)], 'gun', 16, False); p.box(s * 1.42, .05, .35, .03, 1.0, .18, 'blue')
+    # one box with a big window and a small camera
+    slab(p, [(-1.35, .62), (1.2, .62), (1.5, .9), (1.5, 1.8), (1.2, 2.1), (-1.35, 2.1)], -1.0, 1.0, 'ceram', .1); slab(p, [(-1.42, .66), (-1.3, .66), (-1.3, 2.06), (-1.42, 2.06)], -.96, .96, 'gun', .02)
+    turned(p, (-.22, -1.38, 1.36), (0, -1, 0), [(.62, 0), (.62, .22), (.54, .22), (.52, .1)], 'gun', 24, False, (False, False)); turned(p, (-.22, -1.4, 1.36), (0, -1, 0), [(.53, 0), (.3, .08), (.02, .1)], 'beam', 20, True, (False, False)); turned(p, (.62, -1.38, 1.7), (0, -1, 0), [(.19, 0), (.19, .14)], 'gun', 14, False); turned(p, (.62, -1.5, 1.7), (0, -1, 0), [(.14, 0), (.14, .03)], 'lens', 12, False); p.box(.62, -1.44, 1.05, .4, .05, .3, 'lens')
+    for i in range(8): p.box(0, .1 + i * .16, 2.08, 1.5, .05, .2, 'gun')
+    p.box(0, -.65, 2.1, 1.2, .8, .02, 'blue'); [pipe(p, [(s * .5, 1.45, 1.2), (s * .5, 1.75, .9), (s * .5, 1.0, .1)], .07, 'dark', 6) for s in (-1, 1)]; return p

@@ -140,6 +140,7 @@ transformed.xz += aSway * vec2(sin(uTime * 1.3 + foot.x * 0.21 + foot.z * 0.13),
 
 const MODEL_COLOUR = /* glsl */ `
 vec4 diffuseColor = vec4(1.0);
+float lamp = 0.0; bool cut = false;
 {
   vec3 c = vColour.rgb * vColour.rgb;
   float kind = vSurface.z;
@@ -149,7 +150,21 @@ vec4 diffuseColor = vec4(1.0);
   vec2 flatAt = side.y > max(side.x, side.z) ? vPart.xz : side.x > side.z ? vec2(vPart.z, -vPart.y) : vec2(vPart.x, -vPart.y);
   int layer = ${SURFACE.concrete};
   float much = 0.0;
-  if (kind > 11.5) { c = mix(c, uTeams[int(vInfo.x + 0.5)], step(12.5, kind) * step(0.5, vInfo.x)); much = 0.7; }
+  if (kind > 15.5) { // window glass: rooms of one floor, a few of them lit from the ceiling
+    float along = dot(vPart.xz, vec2(1.0, 0.83)) / 2.6; float own = fract(sin(dot(vec2(floor(along), floor(vPart.y / 2.8)), vec2(12.99, 78.23))) * 43758.5);
+    float inside = smoothstep(0.02, 0.16, fract(along)) * smoothstep(0.98, 0.84, fract(along));
+    float storey = fract(vPart.y / 2.8);
+    c = mix(vec3(0.02, 0.045, 0.065), vec3(0.075, 0.125, 0.155), 0.5 + 0.5 * sin(vPart.y * 0.9 + own * 1.5));
+    c = mix(vec3(0.16, 0.17, 0.18), c, smoothstep(0.012, 0.03, min(fract(along * 2.0), 1.0 - fract(along * 2.0))));
+    lamp = step(0.6, own) * inside * (0.35 + 0.65 * smoothstep(0.1, 0.9, storey)) * 0.5 * step(side.y, 0.75);
+  } else if (kind > 14.5) { // cladding: tall flat sheets on walls, long sheets on roofs
+    float at = abs(fract(side.y > max(side.x, side.z) ? vPart.x / 2.4 : dot(vPart.xz, vec2(1.0, 1.0)) / 1.2) - 0.5);
+    c *= mix(0.72, 1.0, smoothstep(0.5, 0.475, at)) * (0.94 + 0.12 * fine.b);
+    much = 0.35; layer = ${SURFACE.metal};
+  } else if (kind > 13.5) { // line of light in the colour of its player, with a slow pulse running along it
+    vec3 own = vInfo.x > 1.5 ? vec3(1.0, 0.06, 0.02) : vInfo.x > 0.5 ? vec3(0.02, 0.26, 1.0) : c;
+    c = own * (0.75 + 0.45 * sin(vPart.y * 0.9 + vPart.x * 0.35 + vPart.z * 0.35 - uTime * 2.2));
+  } else if (kind > 11.5) { c = mix(c, uTeams[int(vInfo.x + 0.5)], step(12.5, kind) * step(0.5, vInfo.x)); much = 0.7; }
   else if (kind > 10.5) {
     // Track links: a gap between two links, and a bright worn bar in the middle of each.
     float link = abs(fract(vLink / 0.276) - 0.5);
@@ -165,12 +180,13 @@ vec4 diffuseColor = vec4(1.0);
     vec2 cell = abs(fract(vPart.xz * vec2(0.8, 0.8)) - 0.5);
     c = mix(c, vec3(0.16, 0.2, 0.26), smoothstep(0.46, 0.485, max(cell.x, cell.y)) * 0.6);
   } else if (vSurface.w < 0.5) { bool sheet = kind > 0.5 || vSurface.y > 60.0; layer = sheet ? ${SURFACE.metal} : ${SURFACE.concrete}; much = sheet ? 0.8 : 1.0; }
+  if (vSurface.w > 0.5) c *= mix(0.05, 1.0, clamp(vInfo.y, 0.0, 1.0)); // a lamp that is off is dark glass
   c *= mix(vec3(1.0), surface(flatAt / 8.0, layer).rgb, much);
   // Soot and bare metal on damaged parts.
   float hurt = smoothstep(0.62 - vInfo.z * 0.5, 0.75 - vInfo.z * 0.5, fine.r * 0.6 + fine.b * 0.4) * step(0.02, vInfo.z);
   c = mix(c, c * 0.18 + 0.008, hurt * 0.9);
   // The edge that is being built.
-  c = mix(c, vec3(0.75, 0.42, 0.08), step(0.0, vPart.y - vInfo.w + 0.12) * step(vInfo.z, 0.01));
+  if (vPart.y > vInfo.w - 0.12 && vInfo.z < 0.01) { c = vec3(0.75, 0.42, 0.08); lamp = 0.0; cut = vPart.y > vInfo.w - 0.01; }
   diffuseColor.rgb = c;
 }
 `;
@@ -184,7 +200,8 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${COMMON}\n${MODEL_VERTEX}\n${RIG}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        vec3 placed = position; pose(placed, objectNormal);`)
+        vec3 placed = position; pose(placed, objectNormal);
+        if (placed.y > iInfo.w) objectNormal.y = abs(objectNormal.y); // pressed flat, so that it does not shadow itself`)
       .replace('#include <begin_vertex>', `${PLACE}
         vPart = aMotion.x > 0.5 ? position : transformed; vLink = aPivot.x - (aMotion.y > 0.5 ? iPose.y : iPose.x); vFacing = normal; vColour = aColour; vSurface = aSurface; vInfo = iInfo;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -202,10 +219,12 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y / 255.0;')
       // Leaves keep the normals of the whole crown on both of their sides.
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-        if (vSurface.z > 6.5 && vSurface.z < 7.5) normal = normalize(vNormal);`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * (vSurface.w / 12.0) * vInfo.y;')
+        if (vSurface.z > 6.5 && vSurface.z < 7.5) normal = normalize(vNormal);
+        // Everything above the edge being built is pressed flat into it, so light it as one flat surface.
+        if (cut) normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (vec3(1.0, 0.62, 0.27) * lamp * 0.75 + diffuseColor.rgb * (vSurface.w / 12.0)) * vInfo.y;')
       .replace('#include <aomap_fragment>', `
-        { float shade = vColour.a; float sun = sunShare(vWorld.xz);
+        { float shade = cut ? 1.0 : vColour.a; float sun = sunShare(vWorld.xz);
           reflectedLight.directDiffuse *= mix(1.0, shade, 0.45) * sun; reflectedLight.indirectDiffuse *= shade;
           #ifdef STANDARD
             reflectedLight.directSpecular *= sun; reflectedLight.indirectSpecular *= shade;

@@ -3,7 +3,7 @@
     python game.py ../../public/game
 
 Every vertex carries its colour, surface and baked contact shading, so one shader draws everything.
-Models with moving parts have 12 more bytes per vertex, see `motion`. Layout per vertex, 20 bytes: position int16 x3 (2 mm steps), sway uint8, spare, normal int8 x3, spare,
+A model with moving parts has a list of motions (see `motion`) behind its vertices, and the byte after the sway says which one a vertex follows, 0 for none. Layout per vertex, 20 bytes: position int16 x3 (2 mm steps), sway uint8, spare, normal int8 x3, spare,
 colour uint8 x3 (square root of linear), shade uint8, roughness, metalness, kind, glow uint8.
 """
 import json, os, struct, sys
@@ -11,15 +11,20 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 from kit import *
 from mathutils.bvhtree import BVHTree
-import land, units
+import buildings, land, units
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
-KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13}
-GRAIN = {'gravel', 'sedum', 'soil', 'sand', 'asphalt', 'canvas'}
+KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13, 'seam': 14, 'clad': 15, 'pane': 16}
+GRAIN = {'gravel', 'gravelR', 'sedum', 'soil', 'sand', 'asphalt', 'canvas'}
 UNIT = 500  # position steps per metre
 
 bpy.ops.wm.read_factory_settings(use_empty=True); palette(); greenery(); land.landmats('it'); mat('track', (.05, .05, .05), .7, .5, kind='track'); mat('skin', (.42, .26, .18), .7)
-mat('burnt', (.05, .043, .038), .9); mat('char', (.02, .019, .018), .95); mat('lens', (.03, .07, .12), .08, .7); mat('tail', emit=(.8, .03, .02), power=2.2); mat('go', emit=(.05, .7, .1), power=2.2)
+mat('burnt', (.05, .043, .038), .9); mat('char', (.02, .019, .018), .95); mat('lens', (.03, .07, .12), .08, .7); mat('tail', emit=(.8, .03, .02), power=2.2); mat('valve', (.42, .035, .025), .5); mat('glow', emit=(.85, .38, .1), power=1); mat('level', emit=(.03, .5, .16), power=1.2); mat('lampB', emit=(.35, .7, 1), power=2); mat('beam', emit=(.8, .05, .03), power=1.6); mat('go', emit=(.05, .7, .1), power=2.2)
+
+# What the buildings are made of: cladding light and dark, window glass, bare metal, plain paint, and the lines of light.
+mat('clad', (.50, .53, .55), .4, .25, kind='clad'); mat('cladD', (.06, .07, .08), .42, .35, kind='clad'); mat('pane', (.02, .035, .045), .08, .45, kind='pane'); mat('pvb', (.007, .010, .020), .12, .35, kind='pv'); mat('ceram', (.60, .62, .64), .34); mat('alloy', (.34, .39, .45), .32, .7); mat('gun', (.13, .14, .155), .36, .7)
+mat('conc', (.33, .335, .33), .85); mat('kerb', (.2, .205, .205), .85); mat('gravelR', (.23, .22, .195), .95); mat('courtR', (.10, .16, .18), .85); mat('mil', (.115, .135, .10), .62, .1); mat('milD', (.055, .064, .055), .6, .15); mat('pipeB', (.02, .16, .45), .35, .2); mat('pipeY', (.62, .42, .03), .4, .1)
+mat('seam', emit=(.35, .8, 1), power=2.4); MATS['seam']['kind'] = 'seam'; mat('ember', emit=(.8, .16, .02), power=.3); mat('lit', emit=(.5, .66, .78), power=.4)
 
 # Round things get fewer sides: on screen they are a few pixels wide.
 _cyl, _ball = Part.cyl, Part.ball
@@ -36,50 +41,6 @@ def rail(s, pts, z, m='steel', h=1.1):
 Part.cyl, Part.ball, Part.rail = cyl, ball, rail
 
 # ---------------------------------------------------------------- buildings that only the game has
-def barracks():
-    p = Part(); p.box(0, 0, 0, 26, 19, .3, 'concrete')
-    for k, x in enumerate((-6.5, 6.5)):
-        p.box(x, 2, .3, 10.5, 13, 4.2, 'ochre'); p.box(x, 2, 4.5, 11.2, 13.7, .4, 'concreteD'); p.box(x, 2, 4.9, 10.2, 12.7, .2, 'sedum')
-        p.box(x, -4.6, 3.7, 10.6, .2, .7, 'blue'); p.box(x, -4.55, .3, 2, .15, 2.6, 'dark')
-        for i in (-3.4, 3.4): p.box(x + i, -4.55, 1.5, 1.7, .1, 1.3, 'lampW')
-        for i in range(3): p.box(x + 5.28 * (1 if k else -1), -2 + i * 4, 1.5, .1, 1.8, 1.3, 'lampW')
-        pv_row(p, x, 3.5, 5.5, 8, 3.4, .3)
-    p.box(0, 3, .3, 3, 9, 3.4, 'glass'); p.box(0, 3, 3.7, 3.4, 9.6, .3, 'blue'); hesco(p, -8, -8.6, 5); hesco(p, 8, -8.6, 5); p.rod((0, -7.5, 0), (0, -7.5, 8), .1, 'steel'); p.box(1.3, -7.5, 6.3, 2.5, .08, 1.5, 'blue')
-    return p
-def yard():
-    p = Part(); p.box(0, 0, 0, 34, 26, .3, 'asphalt'); p.box(-8, 5, .3, 16, 13, 6.5, 'grey'); p.box(-8, 5, 6.8, 16.6, 13.6, .4, 'concreteD'); p.box(-8, -1.7, 5.4, 16.2, .2, .9, 'blue')
-    p.box(-8, -1.6, .3, 9, .2, 4.8, 'dark'); [pv_row(p, -8, 1.5 + i * 3.6, 7.8, 13, 2.8, .3) for i in range(3)]
-    p.box(8, 7, .3, 9, 7, 3, 'rust', tx=.4, ty=.4); p.box(8, 7, 3.3, 5, 4, 3, 'hazard', tx=-1.2, ty=-1.2); p.rod((8, 7, 4.5), (-1, 6, 7.5), .5, 'steel')
-    p.cyl(12, -5, .3, 1.2, 5, 'hazard', .9); p.rod((12, -5, 5), (6, -8, 9), .35, 'hazard'); p.rod((6, -8, 9), (3, -9.3, 4), .25, 'hazard'); p.ball(3, -9.3, 3.5, 1, 'dark')
-    for i in range(26): p.box(R.gauss(4, 2.6), R.gauss(-8, 1.9), .2, R.uniform(.8, 2.2), R.uniform(.8, 2), R.uniform(.5, 1.7), R.choice(('rust', 'steel', 'dark', 'rust')), R.random() * 3)
-    [p.box(-15 + i * 3.4, -11.6, .3, 2.9, 1.2, 1.5, ('blue', 'rust', 'canvas')[i % 3]) for i in range(4)]; return p
-def pad():
-    p = Part(); p.box(0, 0, 0, 28, 28, .3, 'concrete')
-    for x in (-7, 7):
-        for y in (-7, 5):
-            p.box(x, y, .3, 9, 9, .5, 'asphalt'); [p.box(x + a * 4.2, y + b * 4.2, .8, .7, .7, .12, 'lampC') for a in (-1, 1) for b in (-1, 1)]
-            p.box(x, y, .8, 3.4, .5, .05, 'white'); [p.box(x + a * 1.6, y, .8, .5, 3.4, .05, 'white') for a in (-1, 1)]
-    p.box(0, 12, .3, 22, 4, 3.6, 'timber'); p.box(0, 12, 3.9, 22.6, 4.6, .35, 'concreteD'); p.box(0, 9.8, 3, 22.2, .2, .7, 'blue'); [p.box(-8 + i * 4, 9.92, 1.2, 2.4, .1, 1.4, 'lampW') for i in range(5)]
-    p.box(0, 0, .3, 2.6, 12, 1.3, 'white'); [p.box(0, -4.5 + i * 3, 1.6, 2.2, 2, .12, 'pv') for i in range(4)]; mast(p, 8, 12, 4.2, 7); return p
-def pump():
-    p = Part(); p.box(0, 0, 0, 12, 12, .3, 'concrete'); p.box(-2, 2, .3, 5, 5, 3.2, 'grey'); p.box(-2, 2, 3.5, 5.4, 5.4, .3, 'blue')
-    p.pipe([(-6, -3, 1.2), (6, -3, 1.2)], .55, 'hazard'); [p.cyl(x, -3, .3, .8, 1.8, 'steel') for x in (-3, 3)]; p.pipe([(3.5, -3, 1.2), (3.5, 2, 1.2), (.5, 2, 1.2)], .35, 'rust'); p.cyl(3.8, 3.8, .3, 1.2, 3.8, 'white'); p.ball(3.8, 3.8, 4.1, 1.2, 'white'); return p
-def turret_base():
-    p = Part(); p.cyl(0, 0, 0, 4, 1.1, 'concrete', 3.4, 8); p.cyl(0, 0, 1.1, 2, .7, 'grey', 1.8, 12); sandbags(p, 0, 0, 4.4, .2, pi - .2, 3); return p
-def turret_gun():
-    p = Part(); p.box(0, .3, 0, 3, 3.4, 1.7, 'camoB', tx=.35, ty=.4); p.box(0, .6, 1.7, 1.7, 1.6, .15, 'blue'); M = Matrix.Rotation(pi / 2 - .05, 4, 'X')
-    for s in (-.55, .55): p.cyl(s, -1.2, .95, .19, 4.2, 'dark', .15, 6, M); p.cyl(s, -4.9, 1.13, .27, .7, 'dark', .27, 6, M)
-    [p.box(s * 1.6, .3, .3, .3, 2, 1.1, 'blue') for s in (-1, 1)]; p.box(.8, .1, 1.7, .5, .5, .5, 'lampC'); return p
-def laser_base():
-    p = Part(); p.cyl(0, 0, 0, 3.6, .9, 'concrete', 3.1, 8); p.cyl(0, 0, .9, 1.9, 1.3, 'grey', 1.6, 12); sandbags(p, 0, 0, 5, -.3, pi + .3, 4); p.box(0, 3.6, 0, 2.6, 1.4, 1.7, 'white'); p.box(0, 3.6, 1.7, 2.2, 1, .12, 'live'); return p
-def laser_gun():
-    p = Part(); p.box(0, 0, 0, 3.4, 3.2, 1.9, 'camoB', tx=.3, ty=.3); [p.box(s * 2, 0, .1, .6, 2.4, 2.2, 'blue', tx=.05, ty=.2) for s in (-1, 1)]; M = Matrix.Rotation(pi / 2 - .18, 4, 'X')
-    p.cyl(0, -.9, 1.1, .8, 3, 'dark', .7, 12, M); p.cyl(0, -3.85, 1.65, .6, .15, 'lampC', None, 12, M); p.box(.9, -.6, 1.9, .5, .8, .5, 'dark'); p.rod((-1.1, .8, 1.7), (-1.1, .8, 4), .05, 'steel'); return p
-def small_solar():
-    p = Part(); p.box(0, 0, 0, 33, 32, .12, 'gravel')
-    for r in range(5):
-        y = (r - 2) * 6.2; p.box(0, y, 2.1, 30, 4.4, .12, 'pv', rx=.5); p.box(0, y, 1.95, 30.3, 4.6, .14, 'steel', rx=.5); [p.rod((x, y, 0), (x, y, 2.1), .16, 'steel') for x in (-12, -4, 4, 12)]; p.box(15.7, y, 0, .9, .9, 1.4, 'blue')
-    return p
 def well(): # the oil seep before anyone builds on it
     p = Part(); p.cyl(0, 0, 0, 7, .15, 'dark', 6.4, 14); p.cyl(0, 0, .1, .7, 1.7, 'rust'); p.box(0, 0, 1.6, 2, .4, .4, 'hazard'); [p.box(math.cos(a) * 7, math.sin(a) * 7, 0, .5, .5, 1.2, 'hazard') for a in (0, 1.57, 3.14, 4.71)]; return p
 def scrap(k):
@@ -121,11 +82,10 @@ def split_large(verts, face, limit):
 blob = bytearray(); index = {}
 def motion(mv, v, scale):
     """12 bytes: pivot int16 x3, spare, kind, phase, reach in cm, spare. Tracks have their way along the loop as pivot."""
-    if mv is None: return bytes(12)
     kind, pivot, phase, reach = mv; at = pivot(v) if callable(pivot) else pivot
     return struct.pack('<hhhhBBBB', *[round(x * scale * UNIT) for x in at], 0, kind, phase, min(255, round(reach * scale * 100)), 0)
 def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
-    """smooth_paint: painted plates of a vehicle, without the folds of the sheet metal on buildings."""
+    """smooth_paint: painted plates, without the folds of the sheet metal on the houses."""
     names = list(p.mi); polys = []
     for f, m, sm, mv in zip(p.f, p.m, p.smooth, p.mv):
         n = names[m]; slab = n in ('asphalt', 'concrete', 'gravel', 'sedum', 'concreteD', 'grey', 'ochre', 'cream', 'lime', 'marble', 'stone')
@@ -137,7 +97,7 @@ def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
         if n.startswith('leaf') or n == 'vine': continue
         o = len(allv); allv += q; allf.append(tuple(range(o, o + len(q))))
     tree = BVHTree.FromPolygons(allv, allf) if allf else None
-    smooth = {}
+    smooth, parts = {}, {} # the different motions, numbered from 1
     for q, n, sm, mv in polys:
         if sm:
             nn = (q[1] - q[0]).cross(q[-1] - q[0])
@@ -173,8 +133,9 @@ def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
                         hit = tree.ray_cast(org, w, 9 / max(scale, .5)); tot += d.z; open_ += d.z * (1 if hit[0] is None else min(1, hit[3] * max(scale, .5) / 9) * .8)
                     shade = seen[key] = .25 + .75 * open_ / max(tot, 1e-6)
             c = [int(255 * math.sqrt(max(0, min(1, x))) + .5) for x in m.diffuse_color[:3]]; s = [v.x * scale, v.y * scale, v.z * scale]
-            rec = struct.pack('<hhhBB', *[max(-32767, min(32767, round(x * UNIT))) for x in s], min(255, int(max(0, s[2] - .8) * 18)) if leafy else 0, 0) + struct.pack('<bbbB', *[round(max(-1, min(1, x)) * 127) for x in vn_], 0) + bytes((*c, int(shade * 255), int(m.get('rough', .6) * 255), int(m.get('metal', 0) * 255), kind, glow))
-            ids.append(rec + motion(mv, v, scale)); lo = [min(a, b) for a, b in zip(lo, s)]; hi = [max(a, b) for a, b in zip(hi, s)]
+            part = 0 if mv is None else parts.setdefault(motion(mv, v, scale), len(parts) + 1)
+            rec = struct.pack('<hhhBB', *[max(-32767, min(32767, round(x * UNIT))) for x in s], min(255, int(max(0, s[2] - .8) * 18)) if leafy else 0, part) + struct.pack('<bbbB', *[round(max(-1, min(1, x)) * 127) for x in vn_], 0) + bytes((*c, int(shade * 255), int(m.get('rough', .6) * 255), int(m.get('metal', 0) * 255), kind, glow))
+            ids.append(rec); lo = [min(a, b) for a, b in zip(lo, s)]; hi = [max(a, b) for a, b in zip(hi, s)]
         idx.append(ids)
     # shared vertices once, then triangles
     table, order, tris = {}, [], []
@@ -184,17 +145,15 @@ def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
             if len({k[0], k[i], k[i + 1]}) == 3: tris += [k[0], k[i], k[i + 1]]
     assert len(table) < 65536, name
     while len(blob) % 4: blob.append(0)
-    vo = len(blob); blob.extend(b''.join(r[:20] for r in table)); mo = len(blob); rigged = any(mv for *_, mv in polys)
-    if rigged: blob.extend(b''.join(r[20:] for r in table))
+    vo = len(blob); blob.extend(b''.join(table)); mo = len(blob); blob.extend(b''.join(parts)); assert len(parts) < 256, name
     io = len(blob); blob.extend(struct.pack(f'<{len(tris)}H', *tris))
-    index[name] = {'v': vo, 'n': len(table), 'i': io, 'k': len(tris), 'lo': [round(x, 2) for x in lo], 'hi': [round(x, 2) for x in hi], **({'a': mo} if rigged else {})}
+    index[name] = {'v': vo, 'n': len(table), 'i': io, 'k': len(tris), 'lo': [round(x, 2) for x in lo], 'hi': [round(x, 2) for x in hi], **({'a': mo} if parts else {})}
     print(f'{name:12} {len(tris) // 3:6} triangles {len(table):6} vertices  {[round(b - a, 1) for a, b in zip(lo, hi)]}')
 
 if __name__ == '__main__':
     R.seed(5)
-    export('headquarters', hq(), .6); export('switchyard', switchyard(), .6); export('solarField', small_solar(), .6); export('batteryHall', battery(n=2, m=2), .8); export('hydrogenPlant', hydrogen(), .5)
-    export('gasPlant', gasplant('blue'), .52); export('fuelOutpost', rig('blue'), .5); export('pipeline', pump(), .65); export('vehicleWorks', works(), .54); export('barracks', barracks(), .6); export('salvageYard', yard(), .58); export('dronePad', pad(), .55)
-    export('gunTurret', turret_base(), .8); export('gunTurretTop', turret_gun(), .9, ground=False); export('laser', laser_base(), .8); export('laserTop', laser_gun(), .8, ground=False)
+    for n, f in (('headquarters', 'headquarters'), ('switchyard', 'switchyard'), ('solarField', 'solar_field'), ('batteryHall', 'battery_hall'), ('hydrogenPlant', 'hydrogen_plant'), ('gasPlant', 'gas_plant'), ('fuelOutpost', 'fuel_outpost'), ('pipeline', 'pipeline'), ('vehicleWorks', 'vehicle_works'), ('barracks', 'barracks'), ('salvageYard', 'salvage_yard'), ('dronePad', 'drone_pad'), ('gunTurret', 'turret_base'), ('laser', 'laser_base')): export(n, getattr(buildings, f)(), limit=3., smooth_paint=True)
+    export('gunTurretTop', buildings.turret_gun(), ground=False, smooth_paint=True); export('laserTop', buildings.laser_gun(), ground=False, smooth_paint=True)
     for n, h, g, k in (('tank', units.tank_hull, units.tank_gun, 1.15), ('carrier', units.carrier_hull, units.carrier_gun, 1.1), ('buggy', units.buggy_hull, units.buggy_gun, 1.15), ('hauler', units.hauler, units.hauler_bed, 1.05)): export(n, h(), k, ground=False, smooth_paint=True); export(n + 'Top', g(), k, ground=False, smooth_paint=True)
     export('tanker', units.tanker(), 1.05, ground=False, smooth_paint=True); export('drone', units.drone_missiles(units.drone(), json.load(open(os.path.join(HERE, '..', '..', 'data', 'units.json')))['drone']['ammo']), 1.35, ground=False, smooth_paint=True); [export(k, units.trooper(k), 1.65, ground=False, smooth_paint=True) for k in ('rifle', 'missile', 'engineer')]
     export('well', well()); [export(f'scrap{k}', scrap(k), 1.2) for k in range(3)]; export('wreck', units.wreck(), 1.12, smooth_paint=True)
