@@ -1,4 +1,4 @@
-// Mouse and keyboard: turns clicks and keys into selections, camera moves and orders.
+// Mouse, keyboard and touch: turns clicks, keys and fingers into selections, camera moves and orders.
 import type { Game } from '../app/game.ts';
 import { rules } from '../data/index.ts';
 import type { GameScene, Highlights } from '../render/scene.ts';
@@ -6,10 +6,13 @@ import { toMap, toScene } from '../render/scene.ts';
 import type { UnitView } from '../sim/view.ts';
 import type { Minimap } from './minimap.ts';
 import type { Sound } from './sound.ts';
+import { Touch } from './touch.ts';
 import { BUILD_ORDER, PANEL_KEYS, TRAIN_ORDER } from './words.ts';
 
 const DRAG_PIXELS = 6;
 const EDGE_PIXELS = 4;
+/** A fingertip covers more than the tip of an arrow. */
+const FINGER_PIXELS = 30;
 
 export class Controls {
   readonly pings: Highlights['pings'] = [];
@@ -17,6 +20,8 @@ export class Controls {
   /** Where the pointer meets the ground, in scene metres. */
   pointer = { x: 0, z: 0 };
   edgeScroll = true;
+  /** The last press came from a finger. */
+  touch = false;
   /** Set while menus cover the game. */
   blocked = true;
   onMenu: (() => void) | undefined;
@@ -29,6 +34,8 @@ export class Controls {
   private mouse = { x: 0, y: 0, inside: false };
   private drag: { x: number; y: number; button: number; moved: boolean } | undefined;
   private lastClick = { at: 0, id: 0 };
+  /** The building a place was last looked for, so that a finger gets one offered once. */
+  private offered: string | undefined;
   private lastDigit = { at: 0, key: '' };
 
   constructor(game: Game, scene: GameScene, canvas: HTMLCanvasElement, box: HTMLElement, sound: Sound) {
@@ -40,6 +47,26 @@ export class Controls {
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     window.addEventListener('pointermove', (e) => this.move(e));
     window.addEventListener('pointerup', (e) => this.up(e));
+    window.addEventListener('pointerdown', (e) => {
+      this.touch = e.pointerType !== 'mouse';
+      if (this.touch) this.mouse.inside = false;
+      document.body.classList.toggle('touch', this.touch);
+    }, { capture: true });
+    new Touch(canvas, {
+      ready: () => !this.blocked,
+      hold: (x, y) => this.onGhost(x, y),
+      tap: (x, y) => this.tap(x, y),
+      drag: (ax, ay, bx, by, held) => {
+        const [a, b] = [scene.groundAt(ax, ay), scene.groundAt(bx, by)];
+        if (held) this.pointer = { x: this.pointer.x + b.x - a.x, z: this.pointer.z + b.z - a.z };
+        else scene.rig.slide(a.x - b.x, a.z - b.z);
+      },
+      pinch: (factor) => scene.rig.zoom(factor),
+      frame: (corners, done) => {
+        this.showBox(done || game.placing || game.aiming ? undefined : corners);
+        if (done && corners && !game.placing && !game.aiming) game.select(this.inBox(...corners));
+      },
+    });
     window.addEventListener('contextmenu', (e) => {
       // Text fields keep their menu for copying and pasting.
       if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
@@ -94,7 +121,8 @@ export class Controls {
     );
     if (this.held.has('Comma')) rig.goal.yaw -= seconds * 1.6;
     if (this.held.has('Period')) rig.goal.yaw += seconds * 1.6;
-    this.pointer = this.scene.groundAt(at.x, at.y);
+    if (this.touch) this.offerPlace();
+    else this.pointer = this.scene.groundAt(at.x, at.y);
     this.hovered = at.inside && !this.drag?.moved && !this.game.placing && document.elementFromPoint(at.x, at.y) === this.canvas ? this.scene.pick(at.x, at.y) : 0;
     this.canvas.dataset.cursor = this.cursor();
   }
@@ -108,8 +136,78 @@ export class Controls {
     return owner === game.view?.player ? 'own' : game.squad.some((u) => rules.units[u.type]!.weapon) ? 'attack' : 'own';
   }
 
+  /** With a finger there is no pointer to follow, so a new building starts on a good place in the middle of the picture. */
+  private offerPlace(): void {
+    const { placing } = this.game;
+    if (placing === this.offered) return;
+    this.offered = placing;
+    if (!placing) return;
+    const middle = this.scene.groundAt(window.innerWidth / 2, window.innerHeight / 2);
+    const free = this.game.freePlace(placing, toMap(middle.x), toMap(middle.z));
+    this.pointer = free ? { x: toScene(free.x), z: toScene(free.y) } : middle;
+    if (free?.far) this.scene.rig.lookAt(this.pointer.x, this.pointer.z);
+  }
+
+  /** Whether a finger is on the building in hand. */
+  private onGhost(x: number, y: number): boolean {
+    const { placing } = this.game;
+    if (!placing) return false;
+    const at = this.scene.groundAt(x, y);
+    const [w, d] = rules.buildings[placing]!.size;
+    return Math.hypot(at.x - this.pointer.x, at.z - this.pointer.z) < Math.max(w, d) * 2 + 4;
+  }
+
+  /** Orders the building where it stands. For the button under the thumb. */
+  placeHere(): void {
+    if (this.game.placing && this.game.place(toMap(this.pointer.x), toMap(this.pointer.z), false)) this.sound.order();
+  }
+
+  /** One finger does what two mouse buttons do: own things are selected, everything else is a target for the units in hand. */
+  private tap(x: number, y: number): void {
+    const { game, scene } = this;
+    if (this.blocked || !game.view) return;
+    const at = scene.groundAt(x, y);
+    const id = scene.pick(x, y, FINGER_PIXELS);
+    if (game.placing) this.pointer = at;
+    else if (game.aiming) this.send(at.x, at.z, id, true);
+    else if (game.squad.length === 0 || this.selects(id)) this.click(id, false);
+    else this.send(at.x, at.z, id, false);
+  }
+
+  private selects(id: number): boolean {
+    const { game } = this;
+    const own = game.ownUnits.find((u) => u.id === id) ?? game.ownBuildings.find((b) => b.id === id);
+    if (!own) return false;
+    const kind = rules.buildings[own.type] ?? rules.units[own.type]!;
+    const hurt = own.hp < kind.hp;
+    const mends = hurt && game.squad.every((u) => rules.units[u.type]!.repairPerTick);
+    const delivers = rules.buildings[own.type]?.dropOff && game.squad.every((u) => rules.units[u.type]!.cargo);
+    return !mends && !delivers;
+  }
+
+  /** Fighters on the screen. Asked again, or when there are none, all of them. */
+  selectArmy(): void {
+    const { game } = this;
+    const all = game.ownUnits.filter((u) => rules.units[u.type]!.weapon);
+    const near = all.filter((u) => this.onScreen(u));
+    const again = near.length === game.squad.length && near.every((u) => game.selected.has(u.id));
+    const taken = near.length > 0 && !again ? near : all;
+    if (taken.length === 0) return game.onRefused?.('No fighters yet');
+    game.select(taken.map((u) => u.id));
+    this.sound.click();
+  }
+
+  private showBox(corners: [number, number, number, number] | undefined): void {
+    this.box.hidden = !corners;
+    if (!corners) return;
+    const [ax, ay, bx, by] = corners;
+    this.box.style.transform = `translate(${Math.min(ax, bx)}px, ${Math.min(ay, by)}px)`;
+    this.box.style.width = `${Math.abs(bx - ax)}px`;
+    this.box.style.height = `${Math.abs(by - ay)}px`;
+  }
+
   private down(e: PointerEvent): void {
-    if (this.blocked) return;
+    if (this.blocked || e.pointerType !== 'mouse') return;
     this.canvas.setPointerCapture(e.pointerId);
     this.drag = { x: e.clientX, y: e.clientY, button: e.button, moved: false };
     this.track(e);
@@ -121,22 +219,19 @@ export class Controls {
   }
 
   private move(e: PointerEvent): void {
+    if (e.pointerType !== 'mouse') return;
     const { drag } = this;
     if (drag) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > DRAG_PIXELS) drag.moved = true;
       if (drag.button === 1 && drag.moved) this.scene.rig.goal.yaw -= (e.clientX - this.mouse.x) * 0.006;
       const frame = drag.button === 0 && drag.moved && !this.game.placing && !this.game.aiming;
-      this.box.hidden = !frame;
-      if (frame) {
-        this.box.style.transform = `translate(${Math.min(drag.x, e.clientX)}px, ${Math.min(drag.y, e.clientY)}px)`;
-        this.box.style.width = `${Math.abs(e.clientX - drag.x)}px`;
-        this.box.style.height = `${Math.abs(e.clientY - drag.y)}px`;
-      }
+      this.showBox(frame ? [drag.x, drag.y, e.clientX, e.clientY] : undefined);
     }
     this.track(e);
   }
 
   private up(e: PointerEvent): void {
+    if (e.pointerType !== 'mouse') return;
     const { drag, game } = this;
     this.drag = undefined;
     this.box.hidden = true;

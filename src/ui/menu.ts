@@ -57,6 +57,8 @@ export class Menu {
   /** The game has stopped for good; only a reload helps. */
   failed = false;
 
+  private settingsOpen = false;
+
   /** What the open menu of an online match says about the connection. */
   private saysWaiting: boolean | undefined;
 
@@ -71,22 +73,32 @@ export class Menu {
 
   showStart(): void {
     const list = el('div.levels', { role: 'radiogroup', 'aria-label': 'Opponent' });
+    const about = el('p.about', { role: 'status' }, levels[this.settings.level].about);
+    const settings = el('div.more', {}, this.settingsRow(false), el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
+    settings.hidden = !this.settingsOpen;
+    const toggle = this.button('Settings', () => {
+      this.settingsOpen = !this.settingsOpen;
+      settings.hidden = !this.settingsOpen;
+      toggle.setAttribute('aria-expanded', String(this.settingsOpen));
+    });
+    toggle.setAttribute('aria-expanded', String(this.settingsOpen));
     for (const id of Object.keys(levels) as LevelId[]) {
-      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(this.settings.level === id) }, el('b', {}, levels[id].name), el('span', {}, levels[id].about));
+      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(this.settings.level === id) }, levels[id].name);
       b.onclick = () => {
         this.settings.level = id;
         this.save();
         for (const other of list.children) other.setAttribute('aria-checked', String(other === b));
+        about.textContent = levels[id].about;
       };
       list.append(b);
     }
     this.show('start',
-      el('h1', {}, 'Sungrid 2035'),
-      el('p.lead', {}, 'Italy. Two companies, one valley. Build a base, keep its grid alive and take the other one apart.'),
-      list,
-      el('div.row', {}, this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'), this.button('Play online', () => this.onOnline?.()), this.button('How to play', () => this.showHelp(() => this.showStart()))),
-      this.settingsRow(false),
-      el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
+      el('div.title', {}, el('h1', {}, 'Sungrid 2035'), el('p.lead', {}, 'Two companies, one valley. Keep your grid alive and take the other one apart.')),
+      el('div.begin', {},
+        list, about,
+        this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'),
+        el('div.row', {}, this.button('Play online', () => this.onOnline?.()), this.button('How to play', () => this.showHelp(() => this.showStart())), toggle),
+        settings));
   }
 
   /** `waiting`: the other player cannot be reached right now, so nobody can give up. */
@@ -144,7 +156,17 @@ export class Menu {
   }
 
   private showHelp(back: () => void): void {
-    const keys: [string, string][] = [
+    const fingers: [string, string][] = [
+      ['Tap', 'Select. With units selected: move, attack, collect scrap or repair'],
+      ['Tap twice', 'Select all of that type on screen'],
+      ['Drag', 'Move the map'],
+      ['Pinch', 'Zoom'],
+      ['Hold, then drag', 'Draw a frame around units'],
+      ['Army', 'Select the fighters on screen. Again: all of them'],
+      ['Build', 'Tap a card, then Build. Move the building with your finger, then Build here'],
+      ['Power', 'Cables, supply and use'],
+    ];
+    const keys: [string, string][] = window.matchMedia('(pointer: coarse)').matches ? fingers : [
       ['Left click, drag', 'Select. Double click takes all of that type on screen, Shift adds'],
       ['Right click', 'Move, attack, collect scrap, repair, or set a gathering point'],
       ['A, then click', 'Attack-move: fight everything on the way'],

@@ -169,6 +169,29 @@ export class Game {
     return { cx, cy, problem: placementProblem(plan, type, cx, cy), cables: cablesFor(rules, buildings, view.player, type, left, top) };
   }
 
+  /** The nearest place (cm) where this building can stand and joins the grid. `far`: it is outside of what one looks at. */
+  freePlace(type: string, xCm: number, yCm: number): { x: number; y: number; far: boolean } | undefined {
+    const [cx, cy] = [Math.floor(xCm / CELL_CM), Math.floor(yCm / CELL_CM)];
+    const good = (x: number, y: number) => {
+      const spot = this.preview(type, (x + 0.5) * CELL_CM, (y + 0.5) * CELL_CM);
+      return !spot.problem && this.joins(type, spot.cables);
+    };
+    const at = (x: number, y: number, far: boolean) => ({ x: (x + 0.5) * CELL_CM, y: (y + 0.5) * CELL_CM, far });
+    if (rules.buildings[type]!.offGrid === 'well') {
+      const seeps = [...(this.view?.oil ?? [])].sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+      const seep = seeps.find((o) => good(o.x, o.y));
+      return seep && at(seep.x, seep.y, true);
+    }
+    for (let r = 0; r <= 24; r++) {
+      for (let a = 0; a < Math.max(1, r * 4); a++) {
+        const angle = (a / (r * 4 || 1)) * 2 * Math.PI;
+        const [x, y] = [cx + Math.round(Math.cos(angle) * r), cy + Math.round(Math.sin(angle) * r)];
+        if (good(x, y)) return at(x, y, r > 5);
+      }
+    }
+    return undefined;
+  }
+
   /** Whether a building at this place gets into the grid, if it needs one at all. */
   joins(type: string, cables: number[]): boolean {
     return cables.length > 0 || !usesGrid(rules.buildings[type]!);
@@ -202,14 +225,20 @@ export class Game {
   }
 
   train(unit: string): void {
+    const problem = this.untrainableBecause(unit);
+    if (problem) return this.onRefused?.(problem);
+    this.order({ kind: 'train', building: this.trainerFor(unit)!.id, unit });
+  }
+
+  /** Why a unit cannot be ordered right now. */
+  untrainableBecause(unit: string): string | undefined {
     const trainer = this.trainerFor(unit);
     const { view } = this;
-    if (!view) return;
-    if (!trainer) return this.onRefused?.(`Needs a ${rules.buildings[TRAINERS[unit]!]!.name}`);
-    if (trainer.queue.length >= rules.match.queueLimit) return this.onRefused?.('The queue is full');
-    if (view.credits < rules.units[unit]!.credits) return this.onRefused?.('Not enough Credits');
-    if (view.unitCount >= rules.match.unitLimit) return this.onRefused?.(`Unit limit of ${rules.match.unitLimit} reached`);
-    this.order({ kind: 'train', building: trainer.id, unit });
+    if (!view) return 'Not ready';
+    if (!trainer) return `Needs a ${rules.buildings[TRAINERS[unit]!]!.name}`;
+    if (trainer.queue.length >= rules.match.queueLimit) return 'The queue is full';
+    if (view.credits < rules.units[unit]!.credits) return 'Not enough Credits';
+    return view.unitCount >= rules.match.unitLimit ? `Unit limit of ${rules.match.unitLimit} reached` : undefined;
   }
 
   /** Takes the last unit of this type out of a queue. The simulation always removes from the end. */

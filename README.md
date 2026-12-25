@@ -1,6 +1,6 @@
 # Sungrid 2035
 
-A real-time strategy game that runs in your desktop browser. You build a base in an Italian valley, and every building in it hangs on one working power grid under the ground. So does the enemy's. Destroy the right building and the rest of their base goes dark.
+A real-time strategy game that runs in your browser. You build a base in an Italian valley, and every building in it hangs on one working power grid under the ground. So does the enemy's. Destroy the right building and the rest of their base goes dark.
 
 **[Play it now](https://richardkfm.github.io/Sungrid-2035/)**: nothing to install, no account. Against the computer or online against a friend.
 
@@ -25,7 +25,7 @@ A real-time strategy game that runs in your desktop browser. You build a base in
 
 ## How to play
 
-You need a computer with a mouse and keyboard, and a browser with WebGL 2, which current desktop browsers have. The game is not made for phones. If it runs slowly, set "Picture" on the start screen to "Low".
+You need a browser with WebGL 2, which current browsers have. The game is made for a computer with a mouse and keyboard, and can be played by touch on a phone. If it runs slowly, set "Picture" on the start screen to "Low".
 
 ### Your first match
 
@@ -48,7 +48,7 @@ Choose "Easy" and press "Start match". You begin with a Headquarters, a Switchya
 
 ### Keeping the power on
 
-- Watch "Power MW" and "Grid Hz" at the top. Red means that something is about to be switched off, or already is.
+- Watch the power scale at the top. The coloured bars are your supply, the white line is what your buildings want, and the dial shows the frequency. Red means that something is about to be switched off, or already is.
 - Press `G` for the power view. It shows what each building supplies or uses.
 - Build a second Switchyard early, so that one lost building does not black out the whole base.
 - The game announces clouds 45 seconds ahead. Batteries, hydrogen or gas carry you through them.
@@ -81,6 +81,16 @@ Choose "Easy" and press "Start match". You begin with a Headquarters, a Switchya
 | `Space`, `H` | Jump to the last alert, jump home |
 | Arrows, screen edge | Move the camera. The mouse wheel zooms; comma, full stop or the middle button turn it |
 | `Esc` | Cancel, or open the menu |
+
+On a phone:
+
+| Input | What it does |
+| --- | --- |
+| Tap | Select. With units selected: move, attack, collect scrap or repair |
+| Drag, pinch | Move the map, zoom |
+| Hold, then drag | Draw a frame around units |
+| Build | Tap a card, then "Build". Move the building with your finger, then "Build here" |
+| Army | Select the fighters on screen. Again: all of them |
 
 ### Playing against a friend
 

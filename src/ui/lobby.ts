@@ -37,7 +37,7 @@ export class Lobby {
     if (invited) {
       const join = () => this.onJoin?.(keepName(), invited);
       onEnter(name, join);
-      menu.show('online', el('h1', {}, 'You are invited'), el('p.lead', {}, 'One against one, in Italy.'), nameField, el('p.facts', {}, ADDRESS), el('div.row', {}, menu.button('Join game', join, 'primary'), back));
+      menu.show('online', el('h1', {}, 'You are invited'), el('p.lead', {}, 'One against one, in Italy.'), nameField, el('p.facts-note', {}, ADDRESS), el('div.row', {}, menu.button('Join game', join, 'primary'), back));
       return name.focus();
     }
     const code = el('input', { type: 'text', id: 'code', autocomplete: 'off', spellcheck: 'false' });
@@ -55,7 +55,7 @@ export class Lobby {
       menu.button('Open a game', () => this.onOpen?.(keepName()), 'primary'),
       el('div.field', {}, el('label', { for: 'code' }, 'Or join with a code or link'), el('div.beside', {}, code, menu.button('Join', join))),
       problem,
-      el('p.facts', {}, ADDRESS),
+      el('p.facts-note', {}, ADDRESS),
       back);
   }
 
@@ -76,7 +76,7 @@ export class Lobby {
     if (them && !connected) children.push(el('p.note', { role: 'status' }, `The connection to ${them.name} broke. Trying again.`));
     if (!them) children.push(...this.invite(code));
     children.push(el('ul.seats', {}, seat(me.name, me.ready, true), them ? seat(them.name, them.ready, false) : el('li.empty', {}, 'Waiting for the other player')));
-    if (them) children.push(el('p.facts', {}, me.ready ? `The match starts when ${them.name} is ready.` : 'The match starts when both are ready. Chance decides who starts where.', ' ', this.ping));
+    if (them) children.push(el('p.facts-note', {}, me.ready ? `The match starts when ${them.name} is ready.` : 'The match starts when both are ready. Chance decides who starts where.', ' ', this.ping));
     const ready = menu.button(me.ready ? 'Not ready' : 'Ready', () => this.onReady?.(!me.ready), me.ready ? '' : 'primary');
     menu.show('online', ...children, el('div.row', {}, ...(them ? [ready] : []), leave));
   }
@@ -91,7 +91,7 @@ export class Lobby {
       // Without permission for the clipboard the link stays selected, ready for the keyboard.
       navigator.clipboard?.writeText(link.value).then(done, () => setText(copy, 'Press Ctrl+C'));
     }, 'primary');
-    return [el('p.lead', {}, 'Send this link. Leave this page open until your friend is here.'), el('div.beside', {}, link, copy), el('p.facts', {}, `Or tell them the code: ${code}`)];
+    return [el('p.lead', {}, 'Send this link. Leave this page open until your friend is here.'), el('div.beside', {}, link, copy), el('p.facts-note', {}, `Or tell them the code: ${code}`)];
   }
 }
 

@@ -1,11 +1,13 @@
 // The player's eye: slides over the ground, zooms and turns, always with a little smoothing.
 import * as THREE from 'three';
 
+/** Angle of view from top to bottom, in degrees. */
+export const LENS = 33;
 const NEAREST = 48;
 const FARTHEST = 250;
 
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(33, 1, 5, 1400);
+  readonly camera = new THREE.PerspectiveCamera(LENS, 1, 5, 1400);
   /** Where it wants to be. */
   readonly goal = { x: 0, z: 0, distance: 125, yaw: 0 };
   private readonly now = { x: 0, z: 0, distance: 125, yaw: 0, y: 0 };
@@ -33,6 +35,16 @@ export class CameraRig {
     this.goal.z = z;
     this.keepInside();
     if (atOnce) Object.assign(this.now, this.goal, { y: this.heightAt(this.goal.x, this.goal.z) });
+  }
+
+  /** Moves the ground at once, so that it stays under the finger that drags it. */
+  slide(x: number, z: number): void {
+    const { x: oldX, z: oldZ } = this.goal;
+    this.goal.x += x;
+    this.goal.z += z;
+    this.keepInside();
+    this.now.x += this.goal.x - oldX;
+    this.now.z += this.goal.z - oldZ;
   }
 
   zoom(factor: number): void {

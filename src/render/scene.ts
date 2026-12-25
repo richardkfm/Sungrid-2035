@@ -5,7 +5,7 @@ import { CELL_CM } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
 import type { Assets } from './assets.ts';
-import { CameraRig } from './camera.ts';
+import { CameraRig, LENS } from './camera.ts';
 import { Crowd, PLAIN, type Info } from './crowd.ts';
 import { Effects, spread } from './effects.ts';
 import { Markers, Ribbons, circle, type Ribbon } from './markers.ts';
@@ -171,7 +171,7 @@ export class GameScene {
     const paper = document.createElement('canvas');
     [paper.width, paper.height] = [width, height];
     const pen = paper.getContext('2d')!;
-    const camera = new THREE.PerspectiveCamera(24, width / height, 1, 400);
+    const camera = new THREE.PerspectiveCamera(20, width / height, 1, 400);
     const stage = new THREE.Scene();
     stage.background = new THREE.Color(backdrop);
     stage.environment = this.scene.environment;
@@ -255,14 +255,14 @@ export class GameScene {
   }
 
   /** The unit or building under the pointer. Units win over the building behind them. */
-  pick(clientX: number, clientY: number): number {
+  pick(clientX: number, clientY: number, least = 16): number {
     let best = 0;
     let gap = Infinity;
     for (const u of this.view?.units ?? []) {
       const p = this.screenOf(u.id);
       if (!p) continue;
       const d = Math.hypot(p.x - clientX, p.y - clientY);
-      const reach = Math.max(16, (rules.units[u.type]!.radiusCm / METRE) * p.pixelsPerMetre * 1.3);
+      const reach = Math.max(least, (rules.units[u.type]!.radiusCm / METRE) * p.pixelsPerMetre * 1.3);
       if (d < reach && d < gap) [best, gap] = [u.id, d];
     }
     if (best) return best;
@@ -821,8 +821,11 @@ export class GameScene {
     if (this.canvas.width === width && this.canvas.height === height) return;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(clientWidth, clientHeight, false);
-    this.rig.camera.aspect = clientWidth / clientHeight;
-    this.rig.camera.updateProjectionMatrix();
+    const { camera } = this.rig;
+    camera.aspect = clientWidth / clientHeight;
+    // An upright phone would only see a narrow strip, so it looks through a wider lens.
+    camera.fov = LENS * Math.max(1, Math.min(1.5, 1 / camera.aspect ** 0.6));
+    camera.updateProjectionMatrix();
   }
 
   private ray(clientX: number, clientY: number): THREE.Ray {
