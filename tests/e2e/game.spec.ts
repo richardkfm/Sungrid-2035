@@ -123,7 +123,8 @@ test.describe('on a phone', () => {
     await press('.card[data-type=barracks]');
     await expect(page.locator('.tip')).toContainText('Uses 5 MW');
     await press('.tip .primary');
-    // The building starts on a place where it can stand.
+    // The buttons come with the next view. The building starts on a place where it can stand.
+    await expect(page.locator('.confirm .primary')).toBeVisible();
     await expect(page.locator('.confirm .primary')).toBeEnabled();
     await press('.confirm .primary');
     await page.waitForFunction(() => window.sungrid.game.ownBuildings.some((b) => b.type === 'barracks'));

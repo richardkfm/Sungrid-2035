@@ -27,6 +27,9 @@ const test = base.extend<{ people: [Page, Page] }>({
   },
 });
 
+// These tests are about the connection. Two pages at once are a lot for a machine without a graphics card, so the picture is small.
+test.use({ viewport: { width: 900, height: 500 } });
+
 const watch = (page: Page): string[] => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
