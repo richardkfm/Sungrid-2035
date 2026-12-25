@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from mathutils import Matrix, Vector
 from kit import Part, pi
 
-WHEEL, STEERED, ROTOR, THIGH, SHIN, ARMS, RECOIL, TRACK, HEAP, ROUND = range(1, 11)
+WHEEL, STEERED, ROTOR, THIGH, SHIN, ARMS, RECOIL, TRACK, HEAP, ROUND = range(1, 11) # 11 to 18 are in buildings.py
 
 
 @contextmanager

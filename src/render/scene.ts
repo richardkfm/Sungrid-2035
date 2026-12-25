@@ -10,7 +10,7 @@ import { Crowd, PLAIN, type Info } from './crowd.ts';
 import { Effects, spread } from './effects.ts';
 import { Markers, Ribbons, circle, type Ribbon } from './markers.ts';
 import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, sharedUniforms, type Shared } from './materials.ts';
-import { recoil, settle, tiltFor, type Pose, type Springs } from './rig.ts';
+import { CLOCK, recoil, settle, tiltFor, type Pose, type Springs } from './rig.ts';
 import { Wear } from './wear.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -77,7 +77,7 @@ const SQUAD: Record<string, [number, number][]> = {
   engineer: [[0, 0]],
 };
 /** Where the upper part of a model sits on the lower one. */
-const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.77, -0.17], carrier: [2.62, -0.83], buggy: [2.52, -0.34], hauler: [1.12, -3.8], gunTurret: [1.4, 0], laser: [1.7, 0] };
+const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.77, -0.17], carrier: [2.62, -0.83], buggy: [2.52, -0.34], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
 
 /** Where shots leave the weapon: metres in front of the unit and above the ground. */
 const MUZZLES: Record<string, [reach: number, lift: number]> = { tank: [6.9, 2.35], carrier: [2.7, 3.05], buggy: [1.4, 2.8], rifle: [1.7, 2.3], missile: [1.5, 2.6] };
@@ -189,9 +189,9 @@ export class GameScene {
       camera.lookAt(0, tall * 0.36, 0);
       camera.updateMatrixWorld();
       crowd.begin(camera);
-      const pose: Pose = [0.6, 0, rules.units[name]?.ammo ?? 0.7, 1];
+      const pose: Pose = [0.6, 0, rules.units[name]?.ammo ?? 0.7, name === 'solarField' ? 0.5 : name in rules.buildings ? 0 : 1];
       if (squad) for (const [x, z] of squad) crowd.add(name, x, 0, z, 0.3, [1, 1, 0, 1000], 1, 0, 0, pose);
-      else crowd.add(name, 0, 0, 0, name in rules.units ? 0.35 : 0, [1, 1, 0, 1000], 1, 0, 0, name === 'drone' ? pose : undefined);
+      else crowd.add(name, 0, 0, 0, name in rules.units ? 0.35 : 0, [1, 1, 0, 1000], 1, 0, 0, name === 'drone' || name in rules.buildings ? pose : undefined);
       const turret = TURRETS[name];
       if (turret) crowd.add(`${name}Top`, Math.sin(0.35) * turret[1], turret[0], Math.cos(0.35) * turret[1], 0.35, [1, 1, 0, 1000], 1, 0, 0, name === 'hauler' ? pose : undefined);
       crowd.end();
@@ -384,12 +384,20 @@ export class GameScene {
     const height = b.done ? 1000 : 0.4 + (model.height * b.progress) / 1000;
     const hurt = b.done ? Math.max(0, 1 - health * 1.15) : 0;
     const info: Info = [b.owner === view.player ? 1 : 2, b.done && b.lit && !b.remembered ? 1 : 0, hurt, height];
-    this.crowd.add(b.type, x, y, z, 0, info);
+    const a = this.actor(b.id, x, y, z);
+    // Machines run up and down slowly when the power comes and goes. Nobody knows what a remembered building does.
+    const works = b.done && b.lit && !b.remembered;
+    a.walk += ((works ? 1 : 0) - a.walk) * (1 - Math.exp(-seconds * 1.2));
+    a.left = (a.left + seconds * 9 * a.walk) % CLOCK;
+    const inside = this.crowd.inView(x, y, z, 24);
+    if (inside && works) this.exhaust(b, x, y, z, seconds);
+    this.crowd.add(b.type, x, y, z, 0, info, 1, 0, 0, [a.left, 0, this.storeOf(b), b.type === 'solarField' ? this.sunTilt(b) : this.doorOf(b, a, now, seconds)]);
     const turret = TURRETS[b.type];
     if (turret && b.done) {
-      const a = this.actor(b.id, x, y, z);
-      if (now > a.aimUntil && (b.lit || !type.load)) a.turret += seconds * 0.25;
-      this.crowd.add(`${b.type}Top`, x, y + turret[0], z, a.turret, info);
+      const awake = b.lit || !type.load;
+      if (now < a.aimUntil) a.turret = turnTo(a.turret, a.aim, seconds * 13);
+      else if (awake) a.turret += seconds * 0.25;
+      this.crowd.add(`${b.type}Top`, x, y + turret[0], z, a.turret, info, 1, 0, 0, [a.left, 0, recoil(now - a.firedAt, 220), 0]);
     }
     if (hurt > 0.35 && !b.remembered && this.crowd.inView(x, y, z, 14)) {
       const fire = hurt > 0.6;
@@ -405,6 +413,30 @@ export class GameScene {
     const top = y + Math.min(model.height, 12) + 1.5;
     if (!b.done && !b.remembered) this.markers.bar(x, top, z, w * 3, b.progress / 1000, [0.98, 0.68, 0.16]);
     else if (selected || highlights.hovered === b.id || (health < 1 && !b.remembered && b.owner !== view.player)) this.markers.bar(x, top, z, w * 3, health, healthColour(health));
+  }
+
+  /** How full a store is, 0 to 1. The enemy's is not known, and stays dark. */
+  private storeOf(b: BuildingView): number {
+    const { store } = rules.buildings[b.type]!;
+    return store ? b.chargeKwTicks / store.capacityKwTicks : 1;
+  }
+
+  /** Solar rows face the sun, and lie flat under clouds, where light comes from everywhere. */
+  private sunTilt(b: BuildingView): number {
+    return b.done ? 0.5 - 0.42 * this.shared.uCloud.value : 0;
+  }
+
+  /** The door opens for a vehicle that is nearly done, and stays open until it has left. */
+  private doorOf(b: BuildingView, a: Actor, now: number, seconds: number): number {
+    if (b.training > 930) a.tipUntil = now + 2500;
+    a.tipped += ((now < a.tipUntil ? 1 : 0) - a.tipped) * (1 - Math.exp(-seconds * 3));
+    return a.tipped;
+  }
+
+  /** Warm air over the stack of a Gas Plant that runs, and the small flare of a well. */
+  private exhaust(b: BuildingView, x: number, y: number, z: number, seconds: number): void {
+    if (b.type === 'gasPlant' && b.outputKw > 0 && Math.random() < seconds * 3) this.effects.smoke(x + 8, y + 15.6, z - 0.6, 1.5, 0.5, 3);
+    if (b.type === 'fuelOutpost' && Math.random() < seconds * 14) this.effects.flame(x + 10.4, y + 10.3, z - 7.6, 0.7);
   }
 
   private drawUnit(u: UnitView, view: PlayerView, share: number, now: number, seconds: number, highlights: Highlights): void {
@@ -646,7 +678,7 @@ export class GameScene {
     if (near === 0) return;
     const angle = Math.atan2(tx - x, tz - z);
     const kind = this.view?.units.find((u) => u.id === e.by)?.type ?? '';
-    const [reach, lift] = e.high ? [1, FLIGHT - 0.5] : MUZZLES[kind] ?? (e.weapon === 'laser' ? [3, 4] : [5, 2.6]);
+    const [reach, lift] = e.high ? [1, FLIGHT - 0.5] : MUZZLES[kind] ?? (e.weapon === 'laser' ? [1.9, 3.5] : [4.4, 2.4]);
     const from = new THREE.Vector3(x + Math.sin(angle) * reach, y + lift, z + Math.cos(angle) * reach);
     const blur = e.weapon === 'laser' ? 0.3 : 1.1;
     const to = new THREE.Vector3(tx + spread(blur), this.heightAt(tx, tz) + (e.toHigh ? FLIGHT : 1.4), tz + spread(blur));
