@@ -14,7 +14,7 @@ from mathutils.bvhtree import BVHTree
 import buildings, land, units
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
-KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13, 'seam': 14, 'clad': 15, 'pane': 16, 'asphalt': 17}
+KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13, 'seam': 14, 'clad': 15, 'pane': 16, 'asphalt': 17, 'armour': 18, 'cloth': 19}
 GRAIN = {'gravel', 'gravelR', 'sedum', 'soil', 'sand', 'canvas'}
 UNIT = 500  # position steps per metre
 
@@ -113,7 +113,9 @@ def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
         elif n in GRAIN: kind = 8
         elif n == 'asphalt': kind = KIND[n]
         else: kind = KIND.get(m.get('kind', ''), 0)
-        if smooth_paint and not m.get('emit'): kind = {0: 12, 1: 12, 10: 13}.get(kind, kind)
+        if smooth_paint and n in ('mil', 'milD'): kind = KIND['armour']
+        elif smooth_paint and n == 'cloth': kind = KIND['cloth']
+        elif smooth_paint and not m.get('emit'): kind = {0: 12, 1: 12, 10: 13}.get(kind, kind)
         glow = min(255, int(m.get('emit', 0) * 12)) if m.get('emit') else 0
         for v in q:
             vn_ = nn
