@@ -133,14 +133,10 @@ test.describe('on a phone', () => {
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) => fingers.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
     const goal = () => page.evaluate(() => ({ ...window.sungrid.scene.rig.goal }));
     const before = await goal();
-    await touch('touchStart', [200, 400]);
-    await touch('touchMove', [160, 380]);
-    await touch('touchMove', [120, 360]);
-    await touch('touchEnd');
+    // Sent together: waiting for a slow page between two steps would turn the drag into a long press.
+    await Promise.all([touch('touchStart', [200, 400]), touch('touchMove', [160, 380]), touch('touchMove', [120, 360]), touch('touchEnd')]);
     await expect.poll(async () => (await goal()).x).toBeGreaterThan(before.x + 3);
-    await touch('touchStart', [170, 400], [230, 400]);
-    await touch('touchMove', [140, 400], [260, 400]);
-    await touch('touchEnd');
+    await Promise.all([touch('touchStart', [170, 400], [230, 400]), touch('touchMove', [140, 400], [260, 400]), touch('touchEnd')]);
     await expect.poll(async () => (await goal()).distance).toBeLessThan(before.distance - 20);
 
     const buggy = await page.evaluate(() => {

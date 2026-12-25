@@ -24,7 +24,9 @@ interface Point {
 export class Touch {
   private readonly fingers = new Map<number, Point>();
   private readonly gestures: Gestures;
-  private start: Point = { x: 0, y: 0 };
+  private start = { x: 0, y: 0, at: 0 };
+  /** The frame of a long press is there, but the finger has not moved since. */
+  private fresh = false;
   private state: 'idle' | 'pressed' | 'drag' | 'held' | 'pinch' | 'frame' = 'idle';
   private takes = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -49,12 +51,13 @@ export class Touch {
       this.state = 'pinch';
       return;
     }
-    this.start = { x: e.clientX, y: e.clientY };
+    this.start = { x: e.clientX, y: e.clientY, at: e.timeStamp };
     this.state = 'pressed';
     this.takes = this.gestures.hold(e.clientX, e.clientY);
     if (this.takes) return;
     this.timer = setTimeout(() => {
       this.state = 'frame';
+      this.fresh = true;
       const { x, y } = this.start;
       this.gestures.frame([x - 20, y - 20, x + 20, y + 20], false);
     }, LONG_PRESS_MS);
@@ -63,6 +66,13 @@ export class Touch {
   private move(e: PointerEvent): void {
     const was = this.fingers.get(e.pointerId)!;
     const now = { x: e.clientX, y: e.clientY };
+    if (this.state === 'frame' && this.fresh) {
+      // On a slow device the timer can come before news of a finger that has long been moving. The time of the event tells.
+      if (e.timeStamp - this.start.at < LONG_PRESS_MS) {
+        this.gestures.frame(undefined, true);
+        this.state = 'pressed';
+      } else this.fresh = false;
+    }
     if (this.state === 'pressed') {
       if (Math.hypot(now.x - this.start.x, now.y - this.start.y) < STILL_PIXELS) return;
       clearTimeout(this.timer);
@@ -86,8 +96,10 @@ export class Touch {
     // The finger that is left after a pinch does nothing until it is lifted too.
     if (this.fingers.size > 0) return;
     this.state = 'idle';
-    if (state === 'pressed' && meant) this.gestures.tap(e.clientX, e.clientY);
-    if (state !== 'frame') return;
+    const late = state === 'frame' && this.fresh && e.timeStamp - start.at < LONG_PRESS_MS;
+    if (late) this.gestures.frame(undefined, true);
+    if ((state === 'pressed' || late) && meant) this.gestures.tap(e.clientX, e.clientY);
+    if (state !== 'frame' || late) return;
     const drawn = meant && Math.hypot(e.clientX - start.x, e.clientY - start.y) > STILL_PIXELS;
     this.gestures.frame(drawn ? [start.x, start.y, e.clientX, e.clientY] : undefined, true);
   }
