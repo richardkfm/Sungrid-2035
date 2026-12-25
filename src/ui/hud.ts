@@ -289,6 +289,7 @@ export class Hud {
     if (b?.windKw) facts.push(`+${windRange(b.windKw)} MW, most under clouds`);
     if (b?.hubReachCm) facts.push(`Joins what is within ${b.hubReachCm / 100} m`);
     if (b?.fuelKw) facts.push(`+${megawatts(b.fuelKw)} MW, ${rules.match.fuelCreditsPerMinute} Credits a minute`);
+    if (b?.lockdown && this.game.view?.lockdown.wins === false) facts.push('This match is played without Grid Lockdown');
     if (b?.load) facts.push(`Uses ${megawatts(b.load.kw)} MW`);
     if (u?.weapon) {
       const best = (['infantry', 'light', 'heavy', 'air', 'building'] as const).filter((a) => u.weapon!.vs[a] >= 1000).map((a) => ({ infantry: 'infantry', light: 'light vehicles', heavy: 'tanks', air: 'drones', building: 'buildings' })[a]);
@@ -349,12 +350,12 @@ export class Hud {
 
   private updateLockdown(view: PlayerView): void {
     const { ticks, storedKwTicks } = rules.match.lockdown;
-    const { ownTicks, ownCharge, ownFull, enemyTicks } = view.lockdown;
+    const { wins, ownTicks, ownCharge, ownFull, enemyTicks } = view.lockdown;
     const left = (t: number) => Math.ceil((ticks - t) / rules.match.ticksPerSecond);
     const text = enemyTicks > 0
       ? `Enemy Grid Lockdown: ${left(enemyTicks)} s. Destroy a Battery Hall`
       : ownTicks > 0 ? `Grid Lockdown: hold for ${left(ownTicks)} s`
-      : ownCharge * 4 >= storedKwTicks ? `Grid Lockdown: ${ownFull} of ${HALLS_NEEDED} Battery Halls full` : '';
+      : wins && ownCharge * 4 >= storedKwTicks ? `Grid Lockdown: ${ownFull} of ${HALLS_NEEDED} Battery Halls full` : '';
     this.lockdown.hidden = text === '';
     setText(this.lockdown, text);
     this.lockdown.className = `lockdown${enemyTicks > 0 ? ' bad' : ''}`;

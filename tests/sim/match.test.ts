@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { italy, rules } from '../../src/data/index.ts';
+import { rulesFor, USUAL } from '../../src/data/options.ts';
 import { CELL_CM } from '../../src/sim/types.ts';
 import { viewFor } from '../../src/sim/view.ts';
 import { freeSpot, newMatch, own, put, run, seconds } from './helpers.ts';
@@ -92,8 +93,8 @@ test('destroying every building that makes units wins the match', () => {
 });
 
 test('six full Battery Halls held for 90 seconds win the match, and losing one stops the clock', () => {
-  const prepare = () => {
-    const match = newMatch();
+  const prepare = (by = rules) => {
+    const match = newMatch(1, by);
     const halls = [0, 5, 10, 15, 20, 25].map((dx) => put(match, 'batteryHall', dx - 8, 9));
     const fill = () => halls.forEach((h) => {
       const node = match.world.players[0].grid.node(h.id);
@@ -115,6 +116,13 @@ test('six full Battery Halls held for 90 seconds win the match, and losing one s
     b.match.step();
   }
   expect(b.match.result).toBeUndefined();
+  // Without it in the match options, full halls win nothing and give nobody away.
+  const c = prepare(rulesFor({ ...USUAL, lockdown: false }));
+  for (let i = 0; i < ticks + 5; i++) {
+    c.fill();
+    c.match.step();
+  }
+  expect([c.match.result, c.match.world.players[0].exposed]).toEqual([undefined, false]);
 });
 
 test('gas needs oil and costs Credits for as long as it burns', () => {

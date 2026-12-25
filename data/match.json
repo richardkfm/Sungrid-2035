@@ -20,7 +20,7 @@
   "engineerDousesTicks": 30,
   "highGroundDm": 40,
   "highGroundRangePermille": 1150,
-  "lockdown": { "storedKwTicks": 360000000, "holdPermille": 900, "ticks": 1500 },
+  "lockdown": { "storedKwTicks": 360000000, "holdPermille": 900, "ticks": 1500, "wins": true },
   "weather": { "clearSunPermille": 1000, "cloudSunPermille": 300, "clearWindPermille": 600, "cloudWindPermille": 1000, "clearTicks": [1700, 2700], "warningTicks": 450, "cloudTicks": [800, 1200], "fadeTicks": 80 },
   "startUnits": ["rifle", "rifle", "buggy", "hauler"]
 }

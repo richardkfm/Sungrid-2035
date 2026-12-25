@@ -1,4 +1,5 @@
 // What the page and the simulation thread say to each other.
+import type { MatchOptions } from '../data/options.ts';
 import type { LevelId } from '../data/validate.ts';
 import type { OnlineStart } from '../net/room.ts';
 import type { Packet } from '../net/wire.ts';
@@ -12,7 +13,7 @@ export type Opponent = { kind: 'computer'; level: LevelId } | { kind: 'demo' } |
 export const COUNTDOWN_MS = 3000;
 
 export type ToSimulation =
-  | { kind: 'start'; match: number; seed: number; speed: number; against: Opponent; factions: [FactionId, FactionId] }
+  | { kind: 'start'; match: number; seed: number; speed: number; against: Opponent; factions: [FactionId, FactionId]; options: MatchOptions }
   | { kind: 'order'; order: Order }
   | { kind: 'pause'; paused: boolean }
   /** The page has shown the last view and is ready for the next. */

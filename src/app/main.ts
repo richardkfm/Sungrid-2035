@@ -87,7 +87,7 @@ async function run(): Promise<void> {
     against = opponent.kind === 'computer' ? levels[opponent.level].name : `against ${hud.opponent}`;
     startsAt = online ? performance.now() + COUNTDOWN_MS : 0;
     const factions: [FactionId, FactionId] = [settings.faction, otherFaction(settings.faction)];
-    game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.factions ?? factions, online?.speed ?? speed);
+    game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.factions ?? factions, online?.speed ?? speed, demo ? undefined : (online?.options ?? settings.options));
     scene.reset();
     hud.reset();
     document.body.classList.toggle('playing', !demo);
@@ -160,7 +160,7 @@ async function run(): Promise<void> {
   const enter = (host: boolean, name: string): Room => {
     if (host) leaveRoom();
     else room?.leave();
-    const r = new Room(new PeerExchange(localExchange), { host, name, faction: settings.faction, build: __RULES__, ...(localExchange ? { seed: fixedSeed, speed } : {}) });
+    const r = new Room(new PeerExchange(localExchange), { host, name, faction: settings.faction, build: __RULES__, match: settings.options, ...(localExchange ? { seed: fixedSeed, speed } : {}) });
     room = r;
     let lastNews = '';
     r.onChange = () => {
@@ -209,6 +209,11 @@ async function run(): Promise<void> {
     settings.faction = faction;
     menu.save();
     room?.setFaction(faction);
+  };
+  lobby.onOptions = (options) => {
+    settings.options = options;
+    menu.save();
+    room?.setOptions(options);
   };
   lobby.onLeave = () => {
     const failed = room?.state === 'closed';

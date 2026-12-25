@@ -59,6 +59,9 @@ const WAYS: Record<FactionId, { hub: string; mostHubs: number; breaker: string; 
 /** Beyond this it stores power for cloudy spells instead of adding turbines. */
 const MOST_TURBINES = 8;
 
+/** Enough for the clouds. More only serve a Grid Lockdown. */
+const HALLS_FOR_CLOUDS = 2;
+
 /** How much a loss would hurt: the reason this game is about choosing the right building. */
 const TARGET_WORTH: Record<string, number> = {
   switchyard: 100, gasPlant: 80, batteryHall: 60, pipeline: 70, fuelOutpost: 75, hydrogenPlant: 55, solarField: 45, vehicleWorks: 70, headquarters: 40,
@@ -148,6 +151,7 @@ export class Computer {
       if (type === 'fuelOutpost' && !eyes.oil().some((o) => !o.taken && o.burning === 0)) continue;
       if (type === 'pipeline' && !eyes.buildings((t, b) => t.offGrid === 'well' && b.done && !eyes.hasPipeline(b.id)).length) continue;
       if (type === 'gasPlant' && eyes.count('fuelOutpost') === 0) continue;
+      if (type === 'batteryHall' && !eyes.rules.match.lockdown.wins && eyes.count(type) >= HALLS_FOR_CLOUDS) continue;
       if (eyes.unlocked(type)) return type;
     }
     return undefined;

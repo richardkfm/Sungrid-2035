@@ -1,7 +1,8 @@
 // The screens around an online match: open or join a game, wait for the other player, get ready.
 import { NAME_LENGTH } from '../net/wire.ts';
 import { readCode, type Room, type Seat } from '../net/room.ts';
-import { rules } from '../data/index.ts';
+import { choices, rules } from '../data/index.ts';
+import type { MatchOptions } from '../data/options.ts';
 import type { FactionId } from '../sim/types.ts';
 import { el, setText } from './dom.ts';
 import type { Menu } from './menu.ts';
@@ -13,6 +14,8 @@ export class Lobby {
   onJoin: ((name: string, code: string) => void) | undefined;
   onReady: ((ready: boolean) => void) | undefined;
   onFaction: ((faction: FactionId) => void) | undefined;
+  /** Only the host can change them. */
+  onOptions: ((options: MatchOptions) => void) | undefined;
   onLeave: (() => void) | undefined;
   private readonly menu: Menu;
   private readonly inviteFor: (code: string) => string;
@@ -66,8 +69,8 @@ export class Lobby {
   showRoom(room: Room, force = false): void {
     const { menu } = this;
     setText(this.ping, room.roundTrip === undefined ? '' : `Response time ${room.roundTrip} ms.`);
-    const { state, me, them, note, problem, code, connected } = room;
-    const key = JSON.stringify([state, me, them, note, problem, code, connected]);
+    const { state, me, them, note, problem, code, connected, options } = room;
+    const key = JSON.stringify([state, me, them, note, problem, code, connected, room.host ? 0 : options]);
     if (key === this.key && !force) return;
     this.key = key;
     const leave = menu.button(state === 'closed' ? 'Back' : 'Leave', () => this.onLeave?.());
@@ -80,6 +83,8 @@ export class Lobby {
     if (!them) children.push(...this.invite(code));
     children.push(el('ul.seats', {}, seat(me, true), them ? seat(them, false) : el('li.empty', {}, 'Waiting for the other player')));
     children.push(menu.factionChoice(me.faction, (faction) => this.onFaction?.(faction)));
+    if (room.host) children.push(menu.optionChoice(options, (next) => this.onOptions?.(next)));
+    else if (them) children.push(el('p.agreed', { role: 'status' }, `${them.name} chose: ${describe(options)}.`));
     if (them) children.push(el('p.facts-note', {}, me.ready ? `The match starts when ${them.name} is ready.` : 'The match starts when both are ready. Chance decides who starts where.', ' ', this.ping));
     const ready = menu.button(me.ready ? 'Not ready' : 'Ready', () => this.onReady?.(!me.ready), me.ready ? '' : 'primary');
     menu.show('online', ...children, el('div.row', {}, ...(them ? [ready] : []), leave));
@@ -98,6 +103,9 @@ export class Lobby {
     return [el('p.lead', {}, 'Send this link. Leave this page open until your friend is here.'), el('div.beside', {}, link, copy), el('p.facts-note', {}, `Or tell them the code: ${code}`)];
   }
 }
+
+const describe = ({ speed, credits, lockdown }: MatchOptions): string =>
+  `game speed ${choices.speeds[speed].name.toLowerCase()}, ${credits.toLocaleString('en')} starting Credits, Grid Lockdown ${lockdown ? 'wins' : 'off'}`;
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
   input.onkeydown = (e) => {
