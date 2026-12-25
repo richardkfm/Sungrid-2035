@@ -1,22 +1,138 @@
 # Sungrid 2035
 
-A 3D base-building strategy game for desktop browsers. Your buildings run on a real power grid buried under your base. Destroy the right building and the enemy's base falls apart into pieces that must survive alone.
+A real-time strategy game that runs in your desktop browser. You build a base in an Italian valley, and every building in it hangs on one working power grid under the ground. So does the enemy's. Destroy the right building and the rest of their base goes dark.
 
-Sungrid 2035 is a working title. One map is playable today: Italy, against the computer on three levels, or online against a friend.
+**[Play it now](https://richardkfm.github.io/Sungrid-2035/)**: nothing to install, no account. Against the computer or online against a friend.
 
-- [Game concept](https://claude.ai/artifact/3X2LYEukmR9Z7Yod5PgGGi) (private link)
-- [Rules for working in this repository](CLAUDE.md)
+[![Tanks and infantry destroy an enemy Switchyard](docs/images/battle.webp)](https://richardkfm.github.io/Sungrid-2035/media/sungrid-2035.mp4)
 
-## Play
+**[Watch the video](https://richardkfm.github.io/Sungrid-2035/media/sungrid-2035.mp4)** (57 seconds, no sound). It shows a real match, played by two computer players and filmed from the blue side.
 
-Needs Node 22.18 or newer and a desktop browser with WebGL 2.
+## What makes it different
+
+- **The grid is the battlefield.** Factories, lasers and drones need electricity. When demand is higher than supply, the frequency falls from 50 Hz and buildings are switched off one after another.
+- **Buildings are the targets.** Cables run underground and cannot be attacked. A Switchyard joins everything around it, so losing the only one splits a base into parts that must survive alone.
+- **Every energy source has a price.** Solar costs nothing to run, but needs space and fades under clouds. Gas is steady in any weather, but burns Credits all the time and needs an outpost that you have to defend.
+- **Two ways to win.** Take the enemy base apart, or charge enough batteries to lock the enemy out of the grid.
+- **A fair computer opponent.** It has three levels, gives the same orders as you and knows only what it has seen.
+
+| | |
+| --- | --- |
+| ![A base with solar fields, factories and two Switchyards](docs/images/base.jpg) | ![The power view with cables between the buildings](docs/images/power.jpg) |
+| A base after four minutes | The power view: cables, supply and use |
+| ![An oil outpost with a pipeline to the base](docs/images/gas.jpg) | ![The start screen with the Italian hill town](docs/images/start.jpg) |
+| An oil outpost and its pipeline | The start screen |
+
+## How to play
+
+You need a computer with a mouse and keyboard, and a browser with WebGL 2, which current desktop browsers have. The game is not made for phones. If it runs slowly, set "Picture" on the start screen to "Low".
+
+### Your first match
+
+Choose "Easy" and press "Start match". You begin with a Headquarters, a Switchyard, a Solar Field, a Salvage Yard and a few units. A list in the corner of the screen leads you through the first minutes:
+
+1. **Build a second Solar Field.** Click it in the build panel, then click a place near your base. A line shows the cable that will connect it.
+2. **Build a Barracks** and train a few squads to protect yourself.
+3. **Train a third Hauler.** Haulers collect scrap by themselves, and scrap is your income.
+4. **Build a Vehicle Works** for tanks. It stands still without 24 MW of power.
+5. **Add a Battery Hall** to get through cloudy spells.
+6. **Send the Scout Buggy** to find the enemy base in the opposite corner.
+7. **Attack.** Look for the Switchyard first.
+
+![Placing a Solar Field: a yellow line shows its cable to the Switchyard](docs/images/place.jpg)
+
+### Winning
+
+- **Destruction:** destroy every enemy building that makes units. These are the Headquarters, Barracks, Vehicle Works and Drone Pads.
+- **Grid Lockdown:** charge six Battery Halls and hold them for 150 seconds. The enemy is warned from half charge on and will come for them.
+
+### Keeping the power on
+
+- Watch "Power MW" and "Grid Hz" at the top. Red means that something is about to be switched off, or already is.
+- Press `G` for the power view. It shows what each building supplies or uses.
+- Build a second Switchyard early, so that one lost building does not black out the whole base.
+- The game announces clouds 45 seconds ahead. Batteries, hydrogen or gas carry you through them.
+- Gun Turrets work without power. Lasers are stronger, but useless in a blackout.
+
+### Units
+
+| Unit | Good for |
+| --- | --- |
+| Rifle Squad | Cheap, strong against infantry |
+| Missile Team | Stops tanks and drones, helpless against infantry |
+| Engineer | Repairs buildings and vehicles for free, puts out burning wells |
+| Scout Buggy | Fast eyes, hunts Haulers and infantry |
+| Wheeled Carrier | Fast autocannon against infantry and light vehicles, can hit drones |
+| Hybrid Tank | Breaks armour and buildings |
+| Strike Drone | Flies over everything and hits one building hard, then reloads at its pad |
+| Hauler | Collects scrap for Credits |
+
+### Controls
+
+| Input | What it does |
+| --- | --- |
+| Left click, drag | Select. Double click takes all of that type on screen, `Shift` adds |
+| Right click | Move, attack, collect scrap, repair, or set a gathering point |
+| `A`, then click | Attack-move: fight everything on the way |
+| `S` | Stop |
+| `B`, `V` | Build panel, train panel. The letters on the cards order them |
+| `G` | Power view |
+| `Shift` + `1` to `9` | Save a group. The number selects it, twice jumps to it |
+| `Space`, `H` | Jump to the last alert, jump home |
+| Arrows, screen edge | Move the camera. The mouse wheel zooms; comma, full stop or the middle button turn it |
+| `Esc` | Cancel, or open the menu |
+
+### Playing against a friend
+
+1. Press "Play online", then "Open a game", and send the link to your friend.
+2. Your friend opens it in their browser and presses "Join game".
+3. You both press "Ready", and the match starts.
+
+Keep the page open while you wait, because the invite works only as long as it is. The two browsers connect directly, so the other player can see your internet address. Play with people you know. The public [PeerJS](https://peerjs.com) service introduces the browsers to each other and relays when a network allows nothing else.
+
+## Roadmap
+
+The game is an early version, and its name is a working title. Values and balance still change. The next steps have an order but no dates.
+
+**Playable today**
+
+- The Italy map with base building, combat, weather, fog of war and Grid Lockdown
+- Three computer opponents
+- Online matches, one against one
+
+**Next: a second faction**
+
+- A second side with its own units and buildings, first on the Italy map
+
+**After that: new countries**
+
+- The Netherlands and France, each with its own landscape and buildings
+
+**Later**
+
+- Online matches with 3 and 4 players
+- Final art
+
+**Ideas, not decided**
+
+- A Battery Truck that brings power to where it is needed
+- Carriers that transport infantry
+- Sun and light that move with the time of day
+- Saved games
+
+Found a bug or have an idea? [Open an issue](https://github.com/richardkfm/Sungrid-2035/issues).
+
+## For developers
+
+The game is written in TypeScript with [Three.js](https://threejs.org). You need Node 22.18 or newer.
 
 ```sh
 npm install
 npm run dev        # then open the page it prints
+npm run check      # types, tests and build
+npm run test:e2e   # plays in a real browser, needs `npx playwright install chromium` once
+node scripts/duel.ts 4 normal hard 1   # 4 matches between two computer players, from seed 1
 ```
-
-"How to play" on the start screen lists the rules and keys. Picture quality "Medium" is meant for integrated graphics. The picture gives up sharpness, then shadows, before it gives up smoothness.
 
 Add these to the address when testing:
 
@@ -24,21 +140,11 @@ Add these to the address when testing:
 - `?seed=7` repeats the same match conditions
 - `?speed=5` runs the match faster, up to 20
 
-### Online
+To try online play alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `npm run dev` and add `?exchange=9417` to the address. The invite link then works in a second window.
 
-"Play online", then "Open a game", gives a link for a friend. Both press "Ready" and the match starts. The two browsers connect directly. The public [PeerJS](https://peerjs.com) service introduces them and relays when a network allows nothing else, so there is no server to run.
+[CLAUDE.md](CLAUDE.md) holds the rules for working in this repository and the known gaps.
 
-To try it alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `npm run dev` and add `?exchange=9417` to the address. The invite link then works in a second window.
-
-## Work on it
-
-```sh
-npm run check      # types, tests and build
-npm run test:e2e   # plays in a real browser, needs `npx playwright install chromium` once
-node scripts/duel.ts 4 normal hard 1   # 4 matches between two computer players, from seed 1
-```
-
-## Where things are
+### Where things are
 
 | Folder | What it holds |
 | --- | --- |
@@ -51,12 +157,10 @@ node scripts/duel.ts 4 normal hard 1   # 4 matches between two computer players,
 | `src/render/`, `src/ui/` | Picture and interface |
 | `public/game/` | The models and the Italy map |
 | `public/art-scene/` | The interactive 3D scene from the concept |
+| `public/media/`, `docs/images/` | The video and pictures on this page |
 | `tools/` | Scripts that generate the models and maps |
 | `tests/replays/` | Recorded matches that every change is compared with |
 
-## Build order
+## Licence
 
-1. Done: duel, base building, movement and combat, Grid Lockdown, Italy against the computer
-2. Netherlands and France
-3. Two factions and final art
-4. Online multiplayer: one against one is done, 3 and 4 players are open
+No licence has been chosen yet. You are welcome to play and to read the code. Please ask before you reuse any of it.
