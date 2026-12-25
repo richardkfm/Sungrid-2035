@@ -25,7 +25,7 @@ A real-time strategy game that runs in your browser. You build a base in an Ital
 
 ## How to play
 
-You need a browser with WebGL 2, which current browsers have. The game is made for a computer with a mouse and keyboard, and can be played by touch on a phone. If it runs slowly, set "Picture" on the start screen to "Low".
+You need a browser with WebGL 2, which current browsers have. The game is made for a computer with a mouse and keyboard, and can be played by touch on a phone. If it runs slowly, set "Picture" on the start screen to "Low". Map and cards are in a sidebar on the right; the setting "Panels" moves them into the corners.
 
 ### Your first match
 

@@ -203,9 +203,36 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 /* The list of first steps makes way for what is selected. */
 @media (max-height: 780px) { .hud:has(.chosen:not([hidden])) .steps { display: none } }
 
+/* The classic layout for a large screen: Credits, map and cards in one bar on the right. The other layout has them in the corners. */
+@media (min-width: 900px) and (min-height: 500px) {
+  .sidebar { --side: 312px; --map: clamp(110px, 100vh - 505px, 288px) }
+  .sidebar.playing .world { width: calc(100% - var(--side)) }
+  .sidebar .labels { right: var(--side) }
+  .sidebar .dock { top: 0; right: 0; bottom: 0; width: var(--side); border-radius: 0; padding: calc(var(--map) + 62px) 12px 12px; display: flex; flex-direction: column }
+  .sidebar :is(.money, .facts, .map-slot) { background: none; z-index: 1 }
+  .sidebar .money { left: auto; right: calc(var(--side) - 12px); transform: translateX(100%); top: 6px; padding: 5px 0 }
+  .sidebar .money span { display: none }
+  .sidebar .facts { top: 4px; right: 4px }
+  .sidebar .map-slot { left: auto; bottom: auto; top: 52px; right: calc((var(--side) - var(--map)) / 2); width: var(--map); height: var(--map); padding: 0 }
+  .sidebar .tabs { grid-template-columns: repeat(3, 1fr) }
+  .sidebar .tabs button { display: flex; justify-content: center; align-items: center; gap: 5px; min-height: 44px; font-size: 16px }
+  .sidebar .tabs .icon { width: 20px; height: 20px }
+  .sidebar .cards { flex: 1; min-height: 0; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, minmax(0, 96px)) }
+  .sidebar .card { min-height: 0 }
+  .sidebar .card img { height: calc(100% - 32px) }
+  .sidebar .card .name { font-size: 13px }
+  .sidebar .power { left: calc((100% - var(--side)) / 2); width: min(640px, 100vw - var(--side)) }
+  .sidebar .left { top: 92px }
+  .sidebar :is(.mode, .banner, .confirm) { left: calc((100% - var(--side)) / 2); max-width: min(560px, 100vw - var(--side) - 24px) }
+  .sidebar .confirm { bottom: 12px }
+  .sidebar .chosen { left: 12px; bottom: 12px; width: 310px }
+  .sidebar .tip { right: calc(var(--side) + 8px); bottom: 12px }
+}
+
 /* Phones and small windows. The same limits as COMPACT in hud.ts. */
 @media (max-width: 899px), (max-height: 499px) {
   .hud { --edge: 8px }
+  .settings .panels { display: none }
   .money, .facts { top: 8px }
   .money b { font-size: 22px; line-height: 30px }
   .facts { gap: 12px; padding-left: 12px }

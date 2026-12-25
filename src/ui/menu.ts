@@ -12,6 +12,8 @@ export interface Settings {
   quality: Quality;
   volume: number;
   edgeScroll: boolean;
+  /** Where map and cards are on a large screen: in a bar on the right, or in the corners. A phone has a layout of its own. */
+  panels: 'sidebar' | 'corners';
   showStats: boolean;
   /** Shown to the other player online. */
   name: string;
@@ -19,7 +21,7 @@ export interface Settings {
 
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
-const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true, showStats: false, name: '' };
+const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, name: '' };
 
 export function loadSettings(): Settings {
   try {
@@ -29,6 +31,7 @@ export function loadSettings(): Settings {
       quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
       volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
       edgeScroll: saved.edgeScroll !== false,
+      panels: saved.panels === 'corners' ? 'corners' : 'sidebar',
       showStats: saved.showStats === true,
       name: typeof saved.name === 'string' ? saved.name.slice(0, NAME_LENGTH) : '',
     };
@@ -47,7 +50,7 @@ export class Menu {
   /** Stop waiting for a player who cannot be reached. */
   onAbandon: (() => void) | undefined;
   onQuit: (() => void) | undefined;
-  /** Volume or scrolling changed. A new picture quality reloads the page by itself. */
+  /** Volume, scrolling or panels changed. A new picture quality reloads the page by itself. */
   onSettings: (() => void) | undefined;
 
   constructor(settings: Settings) {
@@ -205,6 +208,12 @@ export class Menu {
       this.save();
       location.reload();
     };
+    const panels = el('select', { id: 'panels' }, el('option', { value: 'sidebar' }, 'Sidebar'), el('option', { value: 'corners' }, 'In the corners'));
+    panels.value = settings.panels;
+    panels.onchange = () => {
+      settings.panels = panels.value as Settings['panels'];
+      this.save();
+    };
     const volume = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings.volume), id: 'volume' });
     volume.oninput = () => {
       settings.volume = Number(volume.value);
@@ -223,7 +232,7 @@ export class Menu {
       this.save();
     };
     return el('div.settings', {},
-      el('label', { for: 'quality' }, 'Picture', quality), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
+      el('label', { for: 'quality' }, 'Picture', quality), el('label.panels', { for: 'panels' }, 'Panels', panels), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
   }
 
   save(): void {

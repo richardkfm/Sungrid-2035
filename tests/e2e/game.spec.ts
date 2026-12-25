@@ -76,6 +76,12 @@ test('a player can build, train, see the power view, pause and give up', async (
   const tick = await page.evaluate(() => window.sungrid.game.view!.tick);
   await page.waitForTimeout(800);
   expect(await page.evaluate(() => window.sungrid.game.view!.tick)).toBe(tick);
+  // The other layout is one setting away, and the picture then fills the window.
+  const width = () => page.locator('canvas.world').evaluate((c) => c.clientWidth);
+  expect(await width()).toBeLessThan(1000);
+  await page.locator('#panels').selectOption('corners');
+  expect(await width()).toBe(1000);
+  await expect(page.locator('.card[data-type=rifle]')).toBeVisible();
   await page.getByText('Give up').dispatchEvent('click');
   await expect(page.locator('.menu')).toContainText('Defeat', { timeout: 15_000 });
   expect(errors).toEqual([]);

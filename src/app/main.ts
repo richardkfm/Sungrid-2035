@@ -62,6 +62,7 @@ async function run(): Promise<void> {
   const applySettings = () => {
     sound.setVolume(settings.volume);
     controls.edgeScroll = settings.edgeScroll;
+    document.body.classList.toggle('sidebar', settings.panels === 'sidebar');
     stats.hidden = !settings.showStats && !query.has('stats');
   };
   applySettings();

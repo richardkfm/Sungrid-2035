@@ -142,7 +142,7 @@ export class Controls {
     if (placing === this.offered) return;
     this.offered = placing;
     if (!placing) return;
-    const middle = this.scene.groundAt(window.innerWidth / 2, window.innerHeight / 2);
+    const middle = this.scene.groundAt(this.canvas.clientWidth / 2, this.canvas.clientHeight / 2);
     const free = this.game.freePlace(placing, toMap(middle.x), toMap(middle.z));
     this.pointer = free ? { x: toScene(free.x), z: toScene(free.y) } : middle;
     if (free?.far) this.scene.rig.lookAt(this.pointer.x, this.pointer.z);
@@ -265,7 +265,7 @@ export class Controls {
 
   private onScreen(u: UnitView): boolean {
     const p = this.scene.screenOf(u.id);
-    return p !== undefined && p.x >= 0 && p.y >= 0 && p.x <= window.innerWidth && p.y <= window.innerHeight;
+    return p !== undefined && p.x >= 0 && p.y >= 0 && p.x <= this.canvas.clientWidth && p.y <= this.canvas.clientHeight;
   }
 
   /** Units inside the frame. Fighters are preferred, so haulers are not dragged into battle by accident. */
