@@ -1,6 +1,6 @@
 // A match: orders go in, the world moves on, ten times a second.
 import { settle, stepDefences, stepFighter } from './combat.ts';
-import { build, finish, layPipeline, sell, stepBuildings } from './construction.ts';
+import { build, builds, finish, layPipeline, sell, stepBuildings } from './construction.ts';
 import { stepEngineer, stepHauler, stepRearming, stepTanker } from './economy.ts';
 import { floorDiv, mixHash } from './int.ts';
 import { cellMiddle } from './map.ts';
@@ -198,6 +198,7 @@ export class Match {
   private train(player: PlayerId, b: Building | undefined, unit: string): void {
     const { world } = this;
     if (!b?.done || !world.buildingType(b).trains?.includes(unit) || b.queue.length >= world.rules.match.queueLimit) return;
+    if (!builds(world.rules, world.players[player].faction, unit)) return;
     if (world.unitCount(player) >= world.rules.match.unitLimit) {
       world.alert(player, 'unitLimit', 0, 0, 50);
       return;

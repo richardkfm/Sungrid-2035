@@ -13,7 +13,7 @@ A real-time strategy game that runs in your browser. You build a base in an Ital
 - **The grid is the battlefield.** Factories, lasers and drones need electricity. When demand is higher than supply, the frequency falls from 50 Hz and buildings are switched off one after another.
 - **Buildings are the targets.** Cables run underground and cannot be attacked. A hub joins everything around it, so losing the only one splits a base into parts that must survive alone.
 - **Every energy source has a price.** Solar costs nothing to run, but needs space and fades under clouds. Gas is steady in any weather, but burns Credits all the time and needs an outpost that you have to defend.
-- **Two factions.** The Consortium holds its base together with a few large Switchyards. The Assembly spreads many small Grid Nodes and builds turbines that give most under clouds.
+- **Two factions.** The Consortium holds its base together with a few large Switchyards. The Assembly spreads many small Grid Nodes, builds turbines that give most under clouds, and raids with fast missile cars.
 - **Two ways to win.** Take the enemy base apart, or charge enough batteries to lock the enemy out of the grid.
 - **A fair computer opponent.** It has three levels, gives the same orders as you and knows only what it has seen.
 
@@ -35,7 +35,7 @@ Choose "Consortium" and "Easy", then press "Start match". You begin with a Headq
 1. **Build a second Solar Field.** Click it in the build panel, then click a place near your base. A line shows the cable that will connect it.
 2. **Build a Barracks** and train a few squads to protect yourself.
 3. **Train a third Hauler.** Haulers collect scrap by themselves, and scrap is your income.
-4. **Build a Vehicle Works** for tanks. It stands still without 24 MW of power.
+4. **Build a Vehicle Works** for tanks or Raiders. It stands still without 24 MW of power.
 5. **Add a Battery Hall** to get through cloudy spells.
 6. **Send the Scout Buggy** to find the enemy base in the opposite corner.
 7. **Attack.** Look for the Switchyard first.
@@ -57,12 +57,13 @@ Choose "Consortium" and "Easy", then press "Start match". You begin with a Headq
 
 ### The two factions
 
-Choose yours on the start screen. The computer leads the other one. Online, each player chooses in the lobby. Both share all units and most buildings, and differ in these:
+Choose yours on the start screen. The computer leads the other one. Online, each player chooses in the lobby. Both share most units and buildings, and differ in these:
 
 | | Consortium | Assembly |
 | --- | --- | --- |
 | Hub | **Switchyard:** reaches 60 m, sturdy, 500 Credits. Two hold a base | **Grid Node:** reaches 35 m, fragile, 200 Credits. Set several in a ring |
 | Clouds | **Hydrogen Plant:** a very large store for long cloudy spells | **Wind Turbine:** 12 MW in clear weather, 20 MW under clouds. Cheap and easy to destroy |
+| Against armour and buildings | **Hybrid Tank:** heavy armour, 800 Credits. Wins head on | **Raider:** four missiles on a fast car, 550 Credits. Reaches further, but has a thin skin and is helpless against infantry |
 
 ### Units
 
@@ -73,7 +74,8 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 | Engineer | Repairs buildings and vehicles for free, puts out burning wells |
 | Scout Buggy | Fast eyes, hunts Haulers and infantry |
 | Wheeled Carrier | Fast autocannon against infantry and light vehicles, can hit drones |
-| Hybrid Tank | Breaks armour and buildings |
+| Hybrid Tank | Consortium only. Breaks armour and buildings |
+| Raider | Assembly only. Fast, hits armour and buildings from afar, helpless against infantry |
 | Strike Drone | Flies over everything and hits one building hard, then reloads at its pad |
 | Hauler | Collects scrap for Credits |
 
@@ -116,14 +118,14 @@ The game is an early version, and its name is a working title. Values and balanc
 
 **Playable today**
 
-- Two factions, the Consortium and the Assembly, with two buildings of their own each
+- Two factions, the Consortium and the Assembly, with two buildings and one unit of their own each
 - The Italy map with base building, combat, weather, fog of war and Grid Lockdown
 - Three computer opponents
 - Online matches, one against one
 
 **Next: more for the Assembly**
 
-- Its Mobile Rig, Raider, Swarm Truck and Battery Truck. Until then it uses the Consortium's tank, Laser, Drone Pad and Oil Outpost
+- Its Mobile Rig, Swarm Truck and Battery Truck. Until then it uses the Laser, Drone Pad and Oil Outpost as the Consortium does
 
 **After that: new countries**
 

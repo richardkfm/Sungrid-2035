@@ -19,6 +19,18 @@ test('each faction builds its own buildings and never those of the other', () =>
   }
 });
 
+test('the Vehicle Works trains tanks for the Consortium and Raiders for the Assembly', () => {
+  for (const [faction, mine, others] of [['consortium', 'tank', 'raider'], ['assembly', 'raider', 'tank']] as [FactionId, string, string][]) {
+    const match = new Match(rules, italy, 1, [faction, faction]);
+    const works = put(match, 'vehicleWorks', -6, 6);
+    const before = match.world.credits(0);
+    match.order(0, { kind: 'train', building: works.id, unit: others });
+    expect([works.queue, match.world.credits(0)]).toEqual([[], before]);
+    match.order(0, { kind: 'train', building: works.id, unit: mine });
+    expect(works.queue).toEqual([mine]);
+  }
+});
+
 test('both factions start on open ground, in one lit grid', () => {
   for (const faction of ['consortium', 'assembly'] as const) {
     const match = new Match(rules, italy, 1, [faction, faction]);

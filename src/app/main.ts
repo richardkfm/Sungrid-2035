@@ -37,7 +37,7 @@ async function run(): Promise<void> {
   const canvas = el('canvas.world');
   app.append(canvas);
   const scene = new GameScene(canvas, assets, settings.quality);
-  const portraits = scene.portraits([...Object.values(BUILD_ORDER).flat(), 'headquarters', 'pipeline', ...TRAIN_ORDER, 'tanker'], 192, 132, '#2c2f33');
+  const portraits = scene.portraits([...Object.values(BUILD_ORDER).flat(), 'headquarters', 'pipeline', ...Object.values(TRAIN_ORDER).flat(), 'tanker'], 192, 132, '#2c2f33');
   const sound = new Sound(settings.volume);
   const game = new Game();
   const hud = new Hud(game, sound, portraits);

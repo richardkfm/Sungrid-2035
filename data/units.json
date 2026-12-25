@@ -28,6 +28,11 @@
     "credits": 800, "buildTicks": 130, "hp": 1150, "armour": "heavy", "speedCm": 80, "radiusCm": 360, "sightCm": 3600, "move": "wheels",
     "weapon": { "kind": "shell", "damage": 105, "rangeCm": 3000, "cooldownTicks": 24, "vs": { "infantry": 550, "light": 1100, "heavy": 1000, "building": 1100, "air": 0 } }
   },
+  "raider": {
+    "name": "Raider", "about": "Fast missile car. Hits armour and buildings from afar. Thin skin, and helpless against infantry.",
+    "credits": 550, "buildTicks": 100, "hp": 480, "armour": "light", "speedCm": 140, "radiusCm": 290, "sightCm": 4000, "move": "wheels",
+    "weapon": { "kind": "missile", "damage": 130, "rangeCm": 3400, "cooldownTicks": 26, "vs": { "infantry": 250, "light": 900, "heavy": 1000, "building": 800, "air": 0 } }
+  },
   "hauler": {
     "name": "Hauler", "about": "Collects scrap and brings it to a Salvage Yard on its own.",
     "credits": 700, "buildTicks": 110, "hp": 600, "armour": "light", "speedCm": 105, "radiusCm": 310, "sightCm": 2600, "move": "wheels",

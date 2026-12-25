@@ -39,7 +39,7 @@ export function cornerFor(rules: Rules, type: string, cx: number, cy: number): [
   return [cx - floorDiv(w, 2), cy - floorDiv(d, 2)];
 }
 
-/** Whether a faction may build this at all. Nobody builds what belongs to another one. */
+/** Whether a faction may build or train this at all. Nobody gets what belongs to another one. */
 export const builds = (rules: Rules, faction: FactionId, type: string): boolean =>
   Object.entries(rules.factions).every(([id, f]) => id === faction || !f.own.includes(type));
 
