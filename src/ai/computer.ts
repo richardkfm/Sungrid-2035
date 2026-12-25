@@ -59,6 +59,9 @@ const WAYS: Record<FactionId, { hub: string; mostHubs: number; breaker: string; 
 /** Beyond this it stores power for cloudy spells instead of adding turbines. */
 const MOST_TURBINES = 8;
 
+/** Enough for the clouds. More only serve a Grid Lockdown. */
+const HALLS_FOR_CLOUDS = 2;
+
 /** How much a loss would hurt: the reason this game is about choosing the right building. */
 const TARGET_WORTH: Record<string, number> = {
   switchyard: 100, gasPlant: 80, batteryHall: 60, pipeline: 70, fuelOutpost: 75, hydrogenPlant: 55, solarField: 45, vehicleWorks: 70, headquarters: 40,
@@ -148,6 +151,7 @@ export class Computer {
       if (type === 'fuelOutpost' && !eyes.oil().some((o) => !o.taken && o.burning === 0)) continue;
       if (type === 'pipeline' && !eyes.buildings((t, b) => t.offGrid === 'well' && b.done && !eyes.hasPipeline(b.id)).length) continue;
       if (type === 'gasPlant' && eyes.count('fuelOutpost') === 0) continue;
+      if (type === 'batteryHall' && !eyes.rules.match.lockdown.wins && eyes.count(type) >= HALLS_FOR_CLOUDS) continue;
       if (eyes.unlocked(type)) return type;
     }
     return undefined;
@@ -289,7 +293,9 @@ export class Computer {
     const waiting = army.filter((u) => !this.wave.has(u.id));
     if (this.wave.size === 0 && !threat) {
       const worth = this.worth(eyes, waiting);
-      const wanted = Math.min(this.level.attackCredits + this.waves * this.level.attackGrowth, MOST_ATTACK_CREDITS);
+      // It wants more after every attack, and settles for less the longer it has waited. Otherwise two worn out sides never meet again.
+      const steps = Math.max(0, this.waves - floorDiv(Math.max(0, eyes.tick - this.nextAttack), this.level.attackEveryTicks));
+      const wanted = Math.min(this.level.attackCredits + steps * this.level.attackGrowth, MOST_ATTACK_CREDITS);
       const full = eyes.unitCount >= eyes.rules.match.unitLimit - 3;
       if (eyes.enemyLockdown || (eyes.tick >= this.nextAttack && (worth >= wanted || full))) {
         for (const u of waiting) this.wave.add(u.id);

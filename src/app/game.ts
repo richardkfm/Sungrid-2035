@@ -1,5 +1,6 @@
 // One running match as the player sees it: the latest view, what is selected, and what the next click means.
 import { italy, rules } from '../data/index.ts';
+import { USUAL, type MatchOptions } from '../data/options.ts';
 import type { Packet } from '../net/wire.ts';
 import { cablesFor, cornerFor, placementProblem, usesGrid } from '../sim/construction.ts';
 import { GameMap } from '../sim/map.ts';
@@ -69,7 +70,7 @@ export class Game {
   }
 
   /** `factions`: by player. */
-  start(against: Opponent, seed: number, factions: [FactionId, FactionId], speed = 1): void {
+  start(against: Opponent, seed: number, factions: [FactionId, FactionId], speed = 1, options: MatchOptions = USUAL): void {
     this.faction = factions[against.kind === 'online' ? against.start.player : 0];
     this.view = this.net = undefined;
     this.online = against.kind === 'online' ? against.start.match : undefined;
@@ -81,7 +82,7 @@ export class Game {
     this.lastAlert = undefined;
     this.map = new GameMap(italy);
     this.standing.clear();
-    this.say({ kind: 'start', match: ++this.matchNumber, seed, speed, against, factions });
+    this.say({ kind: 'start', match: ++this.matchNumber, seed, speed, against, factions, options });
   }
 
   order(order: Order): void {

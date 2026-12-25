@@ -36,7 +36,8 @@ Open **[the game](https://richardkfm.github.io/Sungrid-2035/)** in a browser wit
 
 1. **Choose who you lead.** For a first match, take the Consortium. The computer leads the other faction.
 2. **Choose the opponent:** Easy, Normal or Hard. Take Easy for your first match.
-3. **Press "Start match".** `Esc` pauses at any time.
+3. **Set the match options** if you like: game speed, starting Credits, and whether a Grid Lockdown wins. Online, the one who opens the game chooses them.
+4. **Press "Start match".** `Esc` pauses at any time.
 
 You begin with a Headquarters, a hub for the cables, a Solar Field, a Salvage Yard and a few units. A list in the corner of the screen leads you through the first minutes:
 

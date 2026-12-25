@@ -105,6 +105,27 @@ test('the Assembly has its own cards, and its turbine joins a Grid Node', async 
   expect(errors).toEqual([]);
 });
 
+test('match options change the match and are remembered', async ({ page }) => {
+  await open(page, 'seed=5');
+  await page.keyboard.press('Escape');
+  await page.getByText('Leave to start screen').click();
+  await page.locator('#speed').selectOption('faster');
+  await page.locator('#credits').selectOption('10000');
+  await page.locator('#lockdown').selectOption('off');
+  await page.getByText('Start match').dispatchEvent('click');
+  await page.waitForFunction(() => window.sungrid.game.view?.lockdown.wins === false);
+  expect(await page.evaluate(() => window.sungrid.game.view!.credits)).toBeGreaterThanOrEqual(10_000);
+  const ticks = await page.evaluate(async () => {
+    const { game } = window.sungrid;
+    const [from, since] = [game.view!.tick, performance.now()];
+    await new Promise((done) => setTimeout(done, 6000));
+    return ((game.view!.tick - from) * 1000) / (performance.now() - since);
+  });
+  expect(ticks).toBeGreaterThan(12.5);
+  expect(ticks).toBeLessThan(17.5);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).options)).toEqual({ speed: 'faster', credits: 10_000, lockdown: false });
+});
+
 test('keys as in C&C: groups, camera places, selecting alike, repair and sell', async ({ page }) => {
   const errors = await open(page, 'seed=5');
   const selected = () => page.evaluate(() => window.sungrid.game.squad.map((u) => u.type).sort().join());

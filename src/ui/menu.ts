@@ -1,6 +1,7 @@
 // Start screen, pause menu, help and the end of a match.
-import { levels, rules } from '../data/index.ts';
-import type { LevelId } from '../data/validate.ts';
+import { choices, levels, rules } from '../data/index.ts';
+import { readOptions, USUAL, type MatchOptions } from '../data/options.ts';
+import type { LevelId, SpeedId } from '../data/validate.ts';
 import { NAME_LENGTH } from '../net/wire.ts';
 import type { Quality } from '../render/scene.ts';
 import type { FactionId } from '../sim/types.ts';
@@ -13,6 +14,8 @@ export interface Settings {
   level: LevelId;
   /** Who the player leads. */
   faction: FactionId;
+  /** For matches against the computer, and online when this player opens the game. */
+  options: MatchOptions;
   quality: Quality;
   volume: number;
   edgeScroll: boolean;
@@ -25,7 +28,7 @@ export interface Settings {
 
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
-const DEFAULTS: Settings = { level: 'easy', faction: 'consortium', quality: 'medium', volume: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, name: '' };
+const DEFAULTS: Settings = { level: 'easy', faction: 'consortium', options: USUAL, quality: 'medium', volume: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, name: '' };
 
 /** Against the computer, every match shows both. */
 export const otherFaction = (faction: FactionId): FactionId => (faction === 'assembly' ? 'consortium' : 'assembly');
@@ -36,6 +39,7 @@ export function loadSettings(): Settings {
     return {
       level: saved.level in levels ? saved.level : DEFAULTS.level,
       faction: Object.hasOwn(rules.factions, saved.faction) ? saved.faction : DEFAULTS.faction,
+      options: readOptions(saved.options) ?? DEFAULTS.options,
       quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
       volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
       edgeScroll: saved.edgeScroll !== false,
@@ -111,7 +115,10 @@ export class Menu {
     this.show('start',
       el('div.title', {}, el('h1', {}, el('img', { src: logo, alt: 'Sungrid 2035' })), el('p.lead', {}, 'Two companies, one valley. Keep your grid alive and take the other one apart.')),
       el('div.begin', {},
-        factions, own, list, about,
+        factions, own, list, about, this.optionChoice(this.settings.options, (options) => {
+          this.settings.options = options;
+          this.save();
+        }),
         this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'),
         el('div.row', {}, this.button('Play online', () => this.onOnline?.()), this.button('How to play', () => this.showHelp(() => this.showStart())), toggle),
         settings));
@@ -202,7 +209,7 @@ export class Menu {
       el('div.help', {},
         el('div', {},
           el('h2', {}, 'Winning'),
-          el('p', {}, `Destroy every enemy building that makes units: Headquarters, Barracks, Vehicle Works and Drone Pads. Or charge six Battery Halls and hold them for ${LOCKDOWN_SECONDS} seconds, which is a Grid Lockdown. The enemy sees it coming from half charge on.`),
+          el('p', {}, `Destroy every enemy building that makes units: Headquarters, Barracks, Vehicle Works and Drone Pads. Or charge six Battery Halls and hold them for ${LOCKDOWN_SECONDS} seconds, which is a Grid Lockdown. The enemy sees it coming from half charge on. The match options can turn it off.`),
           el('h2', {}, 'The grid'),
           el('p', {}, 'Every building joins the grid through underground cables, best through a hub: the large Switchyard of the Consortium, or the small Grid Nodes of the Assembly. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only hub and everything it joined goes dark, then falls apart into islands. Factories stand still without power.'),
           el('h2', {}, 'Sources'),
@@ -253,6 +260,22 @@ export class Menu {
 
   factionChoice(chosen: FactionId, pick: (faction: FactionId) => void): HTMLElement {
     return choice('factions', 'You lead', Object.keys(rules.factions) as FactionId[], (id) => rules.factions[id].name, chosen, pick);
+  }
+
+  /** Speed, Credits and Grid Lockdown, side by side. */
+  optionChoice(chosen: MatchOptions, pick: (options: MatchOptions) => void): HTMLElement {
+    let now = chosen;
+    const row = el('div.options', { role: 'group', 'aria-label': 'Match options' });
+    const add = (id: string, label: string, list: [value: string, text: string][], value: string, change: (value: string) => Partial<MatchOptions>) => {
+      const select = el('select', { id }, ...list.map(([v, t]) => el('option', { value: v }, t)));
+      select.value = value;
+      select.onchange = () => pick((now = { ...now, ...change(select.value) }));
+      row.append(el('label', { for: id }, label, select));
+    };
+    add('speed', 'Game speed', Object.entries(choices.speeds).map(([id, { name }]) => [id, name]), chosen.speed, (v) => ({ speed: v as SpeedId }));
+    add('credits', 'Starting Credits', choices.credits.map((c) => [String(c), c.toLocaleString('en')]), String(chosen.credits), (v) => ({ credits: Number(v) }));
+    add('lockdown', 'Grid Lockdown', [['on', 'Wins'], ['off', 'Off']], chosen.lockdown ? 'on' : 'off', (v) => ({ lockdown: v === 'on' }));
+    return row;
   }
 
   save(): void {

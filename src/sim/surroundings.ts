@@ -131,7 +131,8 @@ export function stepPower(world: World, player: Player): void {
 
 /** Counts down a Grid Lockdown. True when it is complete. */
 export function stepLockdown(world: World, player: Player): boolean {
-  const { storedKwTicks, holdPermille, ticks } = world.rules.match.lockdown;
+  const { storedKwTicks, holdPermille, ticks, wins } = world.rules.match.lockdown;
+  if (!wins) return false;
   const charge = lockdownCharge(world, player);
   const enemy = player.id === 0 ? 1 : 0;
   const running = player.lockdownTicks > 0;

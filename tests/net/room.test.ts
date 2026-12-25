@@ -117,6 +117,27 @@ test('both play with the factions they saw in the lobby', async () => {
   expect([a.factions[a.player], b.factions[b.player]]).toEqual(['consortium', 'assembly']);
 });
 
+test('both play with the options the guest agreed to', async () => {
+  const { anna, ben } = await met();
+  const fast = { speed: 'fast', credits: 6000, lockdown: false } as const;
+  ben.room.setReady(true);
+  await pass(100);
+  anna.room.setOptions(fast);
+  anna.room.setReady(true);
+  await pass(100);
+  // Ben was ready for the usual options, so he is asked again.
+  expect([anna.starts.length, ben.room.me.ready, ben.room.options]).toEqual([0, false, fast]);
+  // He agrees at the moment Anna changes her mind: that does not count either.
+  ben.room.setReady(true);
+  anna.room.setOptions({ ...fast, credits: 10000 });
+  await pass(100);
+  expect(anna.starts).toEqual([]);
+  ben.room.setOptions(fast);
+  ben.room.setReady(true);
+  await pass(100);
+  for (const p of [anna, ben]) expect(p.starts[0]!.options).toEqual({ ...fast, credits: 10000 });
+});
+
 test('after a match both can play again', async () => {
   const { anna, ben } = await playing();
   anna.room.finish();

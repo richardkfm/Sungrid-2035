@@ -1,0 +1,9 @@
+{
+  "speeds": {
+    "slow": { "name": "Slow", "percent": 75 },
+    "normal": { "name": "Normal", "percent": 100 },
+    "fast": { "name": "Fast", "percent": 125 },
+    "faster": { "name": "Very fast", "percent": 150 }
+  },
+  "credits": [1500, 3000, 6000, 10000]
+}

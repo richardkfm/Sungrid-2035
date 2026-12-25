@@ -5,7 +5,7 @@ import type { PlayerId } from '../../src/sim/types.ts';
 import type { Building } from '../../src/sim/world.ts';
 
 export const seconds = (n: number): number => n * rules.match.ticksPerSecond;
-export const newMatch = (seed = 1): Match => new Match(rules, italy, seed);
+export const newMatch = (seed = 1, by = rules): Match => new Match(by, italy, seed);
 
 export function run(match: Match, ticks: number, until: () => boolean = () => false): void {
   for (let i = 0; i < ticks && !until(); i++) match.step();

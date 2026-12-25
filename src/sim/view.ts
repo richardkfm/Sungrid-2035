@@ -65,7 +65,8 @@ export interface PlayerView {
   enemyCables: [number, number][];
   /** Building types that may be ordered now, Credits aside. */
   unlocked: string[];
-  lockdown: { ownTicks: number; ownCharge: number; ownFull: number; enemyTicks: number };
+  /** `wins`: false when this match is played without it. */
+  lockdown: { wins: boolean; ownTicks: number; ownCharge: number; ownFull: number; enemyTicks: number };
   /** Per cell: 0 never seen, 1 seen before, 2 in sight. */
   sight: Uint8Array;
   events: GameEvent[];
@@ -131,7 +132,7 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     grid: { cables: player.grid.cables, islands: player.grid.islands, defenceFirst: player.grid.defenceFirst },
     enemyCables: enemy.grid.cables.filter(([a, b]) => player.known.has(a) && player.known.has(b)),
     unlocked: Object.keys(world.rules.buildings).filter((type) => unlocked(world, id, type)),
-    lockdown: { ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks, ownFull: fullHalls(world, player) },
+    lockdown: { wins: world.rules.match.lockdown.wins, ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks, ownFull: fullHalls(world, player) },
     sight,
     events: events.filter((e) => (e.kind === 'alert' ? e.player === id : sees(e.x, e.y) || (e.kind === 'shot' && sees(e.toX, e.toY)))),
     stats: { own: player.stats, enemy: enemy.stats },

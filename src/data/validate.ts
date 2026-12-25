@@ -4,6 +4,12 @@ import { builds } from '../sim/construction.ts';
 import type { FactionId, MapData, Rules } from '../sim/types.ts';
 
 export type LevelId = 'easy' | 'normal' | 'hard';
+export type SpeedId = 'slow' | 'normal' | 'fast' | 'faster';
+export interface Choices {
+  /** In percent of the usual speed. */
+  speeds: Record<SpeedId, { name: string; percent: number }>;
+  credits: number[];
+}
 
 /** Checks one value and reports problems with the path that leads to it. */
 type Check = (value: unknown, path: string) => void;
@@ -23,6 +29,9 @@ const text: Check = (v, path) => {
 };
 const flag: Check = (v, path) => {
   if (v !== true) fail(path, 'must be true or left out');
+};
+const yesNo: Check = (v, path) => {
+  if (typeof v !== 'boolean') fail(path, 'must be true or false');
 };
 const oneOf = (...allowed: string[]): Check => (v, path) => {
   if (!allowed.includes(v as string)) fail(path, `must be one of ${allowed.join(', ')}`);
@@ -90,7 +99,7 @@ const match = object({
  hubLossTicks: whole(), scrapLowPermille: whole(), wreckRustPerSecond: whole(), sellPermille: whole(), wreckPermille: whole(), repairHpPerTick: whole(1), repairHpPerCredit: whole(1),
   fuelCreditsPerMinute: whole(), pipelineFuelPermille: whole(), tankerFuelPermille: whole(), tankerReplaceTicks: whole(1), wellBurnTicks: whole(),
   engineerDousesTicks: whole(1), highGroundDm: whole(1), highGroundRangePermille: whole(1000),
-  lockdown: object({ storedKwTicks: whole(1), holdPermille: whole(1), ticks: whole(1) }),
+  lockdown: object({ storedKwTicks: whole(1), holdPermille: whole(1), ticks: whole(1), wins: yesNo }),
   weather: object({ clearSunPermille: whole(1), cloudSunPermille: whole(), clearWindPermille: whole(), cloudWindPermille: whole(), clearTicks: range, warningTicks: whole(1), cloudTicks: range, fadeTicks: whole(1) }),
   startUnits: list(text),
 });
@@ -137,9 +146,6 @@ export function validateRules(input: { factions: unknown; grid: unknown; match: 
   return rules;
 }
 
-const yesNo: Check = (v, path) => {
-  if (typeof v !== 'boolean') fail(path, 'must be true or false');
-};
 const level = object({
   name: text, about: text, thinkEveryTicks: whole(1), haulers: whole(1), trainAhead: whole(1), firstAttackTicks: whole(), attackEveryTicks: whole(1),
   attackCredits: whole(), attackGrowth: whole(), spareCredits: whole(), armyCreditsPerMinute: whole(), scoutFromTicks: whole(), picksTargets: yesNo, usesDrones: yesNo, buildAtOnce: whole(1),
@@ -148,6 +154,15 @@ const level = object({
 export function validateLevels(value: unknown): Record<LevelId, ComputerLevel> {
   object({ easy: level, normal: level, hard: level })(value, 'computer');
   return value as Record<LevelId, ComputerLevel>;
+}
+
+const speed = object({ name: text, percent: whole(1) });
+
+export function validateChoices(value: unknown, rules: Rules): Choices {
+  object({ speeds: object({ slow: speed, normal: speed, fast: speed, faster: speed }), credits: list(whole()) })(value, 'options');
+  const choices = value as Choices;
+  if (!choices.credits.includes(rules.match.startCredits)) fail('options.credits', 'must offer match.startCredits');
+  return choices;
 }
 
 const mapShape = object({

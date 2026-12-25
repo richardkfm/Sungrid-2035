@@ -129,7 +129,8 @@ export interface MatchRules {
   engineerDousesTicks: number;
   highGroundDm: number;
   highGroundRangePermille: number;
-  lockdown: { storedKwTicks: number; holdPermille: number; ticks: number };
+  /** `wins`: false when the players agreed to play without it. */
+  lockdown: { storedKwTicks: number; holdPermille: number; ticks: number; wins: boolean };
   weather: {
     clearSunPermille: number;
     cloudSunPermille: number;
