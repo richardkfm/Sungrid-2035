@@ -302,6 +302,7 @@ async function run(): Promise<void> {
         ghost: placing && at && spot ? { type: placing, x: at.x, z: at.z, ok: !spot.problem, cables: spot.cables } : undefined,
       });
       hud.showOnline(game.net, startsAt - now);
+      menu.followConnection(unreachable());
       hud.placeProblem = spot?.problem;
       hud.placeJoins = !placing || !spot || game.joins(placing, spot.cables);
       hud.drawLabels((b) => {

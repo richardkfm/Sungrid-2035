@@ -101,9 +101,14 @@ test('a broken connection comes back and the match goes on', async ({ people }) 
   for (const page of people) await reach(page, 20);
   await ben.evaluate(() => (window.sungrid.room as unknown as { link: { close(): void } }).link.close());
   await expect(ben.locator('.banner')).toContainText('Waiting for Anna', { timeout: 15_000 });
+  await ben.keyboard.press('Escape');
+  await expect(ben.locator('.menu')).toContainText('waiting for the other player');
   const { tick } = await state(anna);
   for (const page of people) await reach(page, tick + 70);
   await expect(ben.locator('.banner')).toBeHidden();
+  // The open menu follows, so that giving up is offered again.
+  await expect(ben.locator('.menu')).toContainText('The match goes on');
+  await expect(ben.getByRole('button', { name: 'Give up', exact: true })).toBeVisible();
 });
 
 test('an old invite is explained', async ({ people }) => {
