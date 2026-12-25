@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 const MOST_PUFFS = 700;
-const MOST_BEAMS = 160;
+const MOST_BEAMS = 260;
 
 interface Puff {
   x: number; y: number; z: number;
@@ -29,6 +29,8 @@ interface Beam {
   piece: number;
   arrive?: (() => void) | undefined;
   trail: boolean;
+  /** How high the way curves up in the middle, in metres. */
+  rise: number;
 }
 
 export class Effects {
@@ -152,9 +154,42 @@ export class Effects {
     }
   }
 
-  dust(x: number, y: number, z: number, size: number): void {
-    if (Math.random() > this.amount) return;
-    this.puff({ x, y: y + 0.3, z, vy: 0.6, from: size * 0.5, to: size * 1.8, life: 1.1, r: 0.42, g: 0.34, b: 0.23, alpha: 0.2 });
+  /** Share of the puffs that are still free. Small things give way when a lot is going on. */
+  get room(): number {
+    return 1 - this.puffs.length / MOST_PUFFS;
+  }
+
+  dust(x: number, y: number, z: number, size: number, speedX = 0, speedZ = 0): void {
+    if (Math.random() > this.amount * Math.min(1, this.room * 2)) return;
+    this.puff({ x, y: y + 0.3, z, vx: speedX + 0.5, vy: 0.5 + Math.random() * 0.5, vz: speedZ, from: size * 0.5, to: size * 1.9, life: 0.9 + Math.random() * 0.7, r: 0.42, g: 0.34, b: 0.23, alpha: 0.2, drag: 1.6 });
+  }
+
+  /** A bullet in the ground: a small fountain of earth. */
+  dirt(x: number, y: number, z: number, size: number): void {
+    if (this.room < 0.3) return;
+    for (let i = 0; i < 3 * this.amount; i++) this.puff({ x, y, z, vx: spread(1.5), vy: 3 + Math.random() * 4, vz: spread(1.5), from: size * 0.35, to: size * 0.8, life: 0.4 + Math.random() * 0.25, r: 0.26, g: 0.2, b: 0.13, alpha: 0.55, fall: 11, drag: 0.6 });
+  }
+
+  /** Smoke in front of a gun, and dust that the blast lifts from the ground below it. */
+  blast(x: number, y: number, z: number, ground: number, angle: number, size: number): void {
+    const [s, c] = [Math.sin(angle), Math.cos(angle)];
+    for (let i = 0; i < 5 * this.amount; i++) this.puff({ x, y, z, vx: s * (3 + i * 2.2) + spread(1), vy: 0.6 + Math.random(), vz: c * (3 + i * 2.2) + spread(1), from: size * 0.4, to: size * 1.5, life: 0.7 + Math.random() * 0.5, r: 0.5, g: 0.48, b: 0.45, alpha: 0.34, drag: 3 });
+    for (let i = 0; i < 9 * this.amount; i++) {
+      const a = (i / 9) * 6.28 + Math.random();
+      this.puff({ x, y: ground + 0.3, z, vx: Math.sin(a) * size * 2.6, vy: 0.5, vz: Math.cos(a) * size * 2.6, from: size * 0.3, to: size * 1.2, life: 0.8 + Math.random() * 0.4, r: 0.42, g: 0.34, b: 0.24, alpha: 0.26, drag: 3.2 });
+    }
+  }
+
+  /** An empty case that flies out to the right of the weapon. */
+  casing(x: number, y: number, z: number, angle: number, size: number): void {
+    if (this.room < 0.4) return;
+    this.puff({ x, y, z, vx: Math.cos(angle) * -(2 + Math.random() * 1.5), vy: 3 + Math.random() * 1.5, vz: Math.sin(angle) * (2 + Math.random() * 1.5), from: size, to: size, life: 0.75, r: 0.75, g: 0.5, b: 0.14, alpha: 1.6, fall: 15, drag: 0.1 });
+  }
+
+  /** A hit on metal. */
+  sparks(x: number, y: number, z: number, count: number): void {
+    if (this.room < 0.25) return;
+    for (let i = 0; i < count * this.amount; i++) this.puff({ x, y, z, vx: spread(6), vy: 2 + Math.random() * 4, vz: spread(6), from: 0.24, to: 0.08, life: 0.3 + Math.random() * 0.25, r: 4, g: 2.1, b: 0.7, light: 1, fall: 16 });
   }
 
   flash(x: number, y: number, z: number, size: number): void {
@@ -168,12 +203,12 @@ export class Effects {
   }
 
   /** A shell, bullet or missile that travels, or a beam that is there at once (`speed` 0). */
-  beam(a: THREE.Vector3, b: THREE.Vector3, width: number, colour: [number, number, number], speed: number, options: { trail?: boolean; arrive?: () => void } = {}): void {
+  beam(a: THREE.Vector3, b: THREE.Vector3, width: number, colour: [number, number, number], speed: number, options: { trail?: boolean; arrive?: () => void; rise?: number; delay?: number } = {}): void {
     if (this.beams.length >= MOST_BEAMS) return options.arrive?.();
     const way = a.distanceTo(b) || 1;
     this.beams.push({
-      ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, age: 0, life: speed > 0 ? way / speed : 0.16, width,
-      r: colour[0], g: colour[1], b: colour[2], piece: speed > 0 ? Math.min(0.6, (options.trail ? 1.6 : 3.6) / way) : 1, arrive: options.arrive, trail: options.trail === true,
+      ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, age: -(options.delay ?? 0), life: speed > 0 ? way / speed : 0.16, width,
+      r: colour[0], g: colour[1], b: colour[2], piece: speed > 0 ? Math.min(0.6, (options.trail ? 1.6 : 3.6) / way) : 1, arrive: options.arrive, trail: options.trail === true, rise: options.rise ?? 0,
     });
   }
 
@@ -221,10 +256,17 @@ export class Effects {
         continue;
       }
       this.beams[m] = b;
+      if (b.age < 0) {
+        // Not fired yet. It keeps its place and is not drawn.
+        from.setXYZW(m, 0, -100, 0, 0);
+        to.setXYZW(m, 0, -100, 0, 0);
+        m++;
+        continue;
+      }
       const t = b.age / b.life;
       const start = b.piece === 1 ? 0 : Math.max(0, t * (1 + b.piece) - b.piece);
       const end = b.piece === 1 ? 1 : Math.min(1, t * (1 + b.piece));
-      const at = (s: number): [number, number, number] => [b.ax + (b.bx - b.ax) * s, b.ay + (b.by - b.ay) * s, b.az + (b.bz - b.az) * s];
+      const at = (s: number): [number, number, number] => [b.ax + (b.bx - b.ax) * s, b.ay + (b.by - b.ay) * s + b.rise * 4 * s * (1 - s), b.az + (b.bz - b.az) * s];
       from.setXYZW(m, ...at(start), b.width);
       to.setXYZW(m, ...at(end), 0);
       tint.setXYZW(m, b.r, b.g, b.b, b.piece === 1 ? 1 - t : 1);

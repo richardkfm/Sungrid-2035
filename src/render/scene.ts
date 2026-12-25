@@ -12,8 +12,11 @@ import { Effects, spread } from './effects.ts';
 import { Markers, Ribbons, circle, type Ribbon } from './markers.ts';
 import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, sharedUniforms, type Shared } from './materials.ts';
 import { CLOCK, ease, follow, followTurn, recoil, settle, tiltFor, type Follower, type Pose, type Springs } from './rig.ts';
+import { Life } from './life.ts';
 import { SQUAD, dying, march, muster, poseOf, type Soldier } from './squad.ts';
+import { Trails } from './trails.ts';
 import { Wear } from './wear.ts';
+import { HULK_MS, Wrecks, hullAt } from './wrecks.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
 const QUALITY = {
@@ -45,6 +48,10 @@ interface Actor {
   /** How high the target of the last shot was, in radians. */
   aimHigh: number;
   aimUntil: number;
+  /** An enemy who is close, although nobody fires yet: where it is, in metres. */
+  watch: { x: number; z: number } | undefined;
+  /** Fades after a hit, from 1 to 0. */
+  flinch: number;
   /** How far the gun is raised. */
   raised: number;
   moving: boolean;
@@ -142,6 +149,14 @@ export class GameScene {
   private readonly actors = new Map<number, Actor>();
   private readonly fallen: { type: string; x: number; y: number; z: number; turn: number; phase: number; team: number; at: number }[] = [];
   private readonly ruins: { type: string; x: number; y: number; z: number; team: number; leanX: number; leanZ: number; at: number }[] = [];
+  /** Destroyed vehicles, workers and birds, and the marks of wheels: only for the eye. */
+  private readonly wrecks = new Wrecks((x, z) => this.heightAt(x, z));
+  private readonly trails = new Trails((x, z) => this.heightAt(x, z));
+  private readonly life: Life;
+  /** The last state of units that are gone since the last tick. */
+  private readonly gone = new Map<number, Actor>();
+  /** Where hulls came to rest, by the scrap that is left of them. */
+  private readonly resting = new Map<number, { x: number; z: number; turn: number }>();
   private before: PlayerView | undefined;
   private view: PlayerView | undefined;
   private readonly spot = new THREE.Vector3();
@@ -180,13 +195,15 @@ export class GameScene {
     this.effects.amount = this.quality.smoke;
     this.cables = new Ribbons(this.shared.uTime, 0.55, true);
     this.lines = new Ribbons(this.shared.uTime, 0.22, false);
+    const trees = Object.entries(assets.ground.props).filter(([name]) => /^(olive|pine|cypress)/.test(name)).flatMap(([, places]) => places);
+    this.life = new Life((x, z) => this.heightAt(x, z), (b) => this.placeOf(b), trees.map(([x, z]) => [x - HALF, z - HALF]));
     this.rig = new CameraRig((x, z) => this.heightAt(x, z), HALF * 2);
     this.ghost.visible = false;
     this.scene.background = new THREE.Color(HAZE);
     // Only far away, where the ground ends. The usual camera never gets there.
     this.scene.fog = new THREE.Fog(HAZE, 380, 720);
     if (this.quality.physical) this.scene.environment = this.skyLight();
-    this.scene.add(this.groundMesh(), this.crowd.group, this.effects.group, this.markers.group, this.cables.mesh, this.lines.mesh, this.pipes, this.ghost, this.sky, this.sun, this.sun.target);
+    this.scene.add(this.groundMesh(), this.crowd.group, this.trails.mesh, this.effects.group, this.markers.group, this.cables.mesh, this.lines.mesh, this.pipes, this.ghost, this.sky, this.sun, this.sun.target);
     this.renderer.shadowMap.enabled = this.quality.shadows > 0;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -250,6 +267,10 @@ export class GameScene {
     this.effects.clear();
     this.fallen.length = this.ruins.length = 0;
     this.wear.clear();
+    this.wrecks.clear();
+    this.resting.clear();
+    this.trails.clear();
+    this.life.clear();
     this.earlier.clear();
     this.before = this.view = undefined;
   }
@@ -260,7 +281,14 @@ export class GameScene {
     this.viewAt = performance.now();
     this.earlier = new Map(this.before?.units.map((u) => [u.id, u]));
     const alive = new Set([...view.units, ...view.buildings].map((a) => a.id));
-    for (const id of this.actors.keys()) if (!alive.has(id)) this.actors.delete(id);
+    this.gone.clear();
+    for (const [id, a] of this.actors) {
+      if (alive.has(id)) continue;
+      this.gone.set(id, a);
+      this.actors.delete(id);
+      this.trails.forget(id);
+    }
+    this.notice(view);
     this.updateFog(view.sight);
     this.updatePipes(view);
     this.wear.update(view.buildings.map((b) => {
@@ -269,6 +297,45 @@ export class GameScene {
       return { id: b.id, x: x + HALF, z: z + HALF, halfWidth: w * 2, halfDepth: d * 2, done: b.done };
     }));
     for (const e of view.events) this.happen(e);
+  }
+
+  /** Hits that shake a unit, and enemies that come close: crews turn their guns to them before anybody fires. */
+  private notice(view: PlayerView): void {
+    for (const u of view.units) {
+      const a = this.actors.get(u.id);
+      if (!a) continue;
+      const lost = (this.earlier.get(u.id)?.hp ?? u.hp) - u.hp;
+      if (lost > 0) {
+        const { hp } = rules.units[u.type]!;
+        const push = Math.min(0.6, 0.12 + (lost / hp) * 2.5);
+        a.flinch = 1;
+        a.springs.speedX += spread(push);
+        a.springs.speedZ += spread(push);
+        if (!(u.type in SQUAD) && this.crowd.inView(a.x.at, a.y, a.z.at, 4)) this.effects.sparks(a.x.at + spread(1), a.y + 1.6, a.z.at + spread(1), 3 + push * 6);
+      }
+      // A third of them looks around in every tick.
+      if ((u.id + view.tick) % 3 !== 0) continue;
+      const range = rules.units[u.type]!.weapon?.rangeCm;
+      a.watch = range && u.type !== 'drone' ? this.closest(view, u.owner, u.x, u.y, range * 1.3) : undefined;
+    }
+    for (const b of view.buildings) {
+      const a = this.actors.get(b.id);
+      const range = rules.buildings[b.type]!.weapon?.rangeCm;
+      if (!a || !range || (b.id + view.tick) % 3 !== 0) continue;
+      a.watch = b.done && b.lit ? this.closest(view, b.owner, toMap(a.x.at), toMap(a.z.at), range * 1.3) : undefined;
+    }
+  }
+
+  /** The nearest unit of the other side, as far as the player sees it. */
+  private closest(view: PlayerView, owner: number, x: number, y: number, range: number): { x: number; z: number } | undefined {
+    let best: UnitView | undefined;
+    let gap = range;
+    for (const o of view.units) {
+      if (o.owner === owner) continue;
+      const far = Math.hypot(o.x - x, o.y - y);
+      if (far < gap) [best, gap] = [o, far];
+    }
+    return best && { x: toScene(best.x), z: toScene(best.y) };
   }
 
   /** Where a point of the screen meets the ground, in scene metres. */
@@ -386,7 +453,12 @@ export class GameScene {
       const [x, z] = [toScene(s.x), toScene(s.y)];
       const left = 0.45 + 0.55 * Math.sqrt(s.amount / s.full);
       if (highlights.selected.has(s.id)) this.markers.ring(x, this.heightAt(x, z), z, 9, 9, 9, colourOf(true), 1);
-      this.crowd.add(s.wreck ? 'wreck' : `scrap${s.id % 3}`, x, this.heightAt(x, z) - (1 - left) * 1.5, z, s.id * 2.4, s.wreck ? [0, 0, 0.5, 1000] : PLAIN, s.wreck ? 0.6 + 0.4 * left : left * 1.25);
+      // The hull that was hit stands and burns first. Its wreck lies the same way.
+      const hulk = s.wreck ? this.wrecks.near(x, z) : undefined;
+      if (hulk) this.resting.set(s.id, hullAt(hulk, HULK_MS));
+      if (hulk && now - hulk.at < HULK_MS - 700) continue;
+      const rest = this.resting.get(s.id);
+      this.crowd.add(s.wreck ? 'wreck' : `scrap${s.id % 3}`, rest?.x ?? x, this.heightAt(x, z) - (1 - left) * 1.5, rest?.z ?? z, rest?.turn ?? s.id * 2.4, s.wreck ? [0, 0, 0.5, 1000] : PLAIN, s.wreck ? 0.6 + 0.4 * left : left * 1.25);
     }
     for (const o of view.oil) {
       const x = (o.x + 0.5) * (CELL_CM / METRE) - HALF;
@@ -401,6 +473,9 @@ export class GameScene {
     for (const b of view.buildings) this.drawBuilding(b, view, now, seconds, highlights);
     this.drawRuins(now);
     this.drawFallen(now);
+    this.wrecks.draw(this.crowd, this.effects, now, seconds);
+    this.trails.step(seconds);
+    this.life.draw(view, this.crowd, this.effects, this.rig.target, now, seconds);
     for (const u of view.units) this.drawUnit(u, view, share, now, seconds, highlights);
     for (const p of highlights.pings) {
       const size = 3.2 * (1 - p.age) + 0.4;
@@ -437,7 +512,10 @@ export class GameScene {
       const aiming = now < a.aimUntil;
       // On watch it sweeps from side to side, and stops for a moment at each end.
       if (aiming) followTurn(a.turret, a.aim, 16, seconds);
-      else if (awake) followTurn(a.turret, a.aim + 1.3 * Math.sin(1.6 * Math.sin(this.shared.uTime.value * 0.3 + b.id)), 2, seconds);
+      else if (a.watch && awake) {
+        a.aim = Math.atan2(a.watch.x - x, a.watch.z - z);
+        followTurn(a.turret, a.aim, 5, seconds);
+      } else if (awake) followTurn(a.turret, a.aim + 1.3 * Math.sin(1.6 * Math.sin(this.shared.uTime.value * 0.3 + b.id)), 2, seconds);
       a.raised += ((aiming ? a.aimHigh : 0) - a.raised) * ease(seconds, 8);
       this.crowd.add(`${b.type}Top`, x, y + turret[0], z, a.turret.at, info, 1, 0, 0, [a.left, a.raised, recoil(now - a.firedAt, 220), 0]);
     }
@@ -524,6 +602,7 @@ export class GameScene {
     const health = u.hp / type.hp;
     const info: Info = [u.owner === view.player ? 1 : 2, 1, Math.max(0, 0.9 - health), 1000];
     const squad = u.type in SQUAD;
+    a.flinch *= Math.exp(-seconds * 2.2);
     if (squad) this.moveSquad(u, old, a, info[0], now, seconds);
     if (!this.crowd.inView(x, y, z, 8)) return;
     if (squad) this.drawSquad(u, a, info, now, seconds);
@@ -579,7 +658,8 @@ export class GameScene {
     a.soldiers ??= muster(u.type, u.id, a.x.at, a.z.at, a.hull.at);
     this.countFallen(u, old, a, a.soldiers, team);
     const orders = {
-      x: a.x.at, z: a.z.at, speedX: a.x.speed, speedZ: a.z.speed, turn: a.hull.at, aim: now < a.aimUntil ? a.aim : undefined, working: mending(u, a),
+      x: a.x.at, z: a.z.at, speedX: a.x.speed, speedZ: a.z.speed, turn: a.hull.at, aim: now < a.aimUntil ? a.aim : undefined,
+      watch: a.watch && Math.atan2(a.watch.x - a.x.at, a.watch.z - a.z.at), flinch: a.flinch, time: this.shared.uTime.value, working: mending(u, a),
     };
     for (let i = 0; i < a.standing; i++) march(a.soldiers[i]!, i, u.type, u.id, orders, seconds);
   }
@@ -611,7 +691,7 @@ export class GameScene {
     const back = recoil(now - a.firedAt, KICKS[u.type]?.[0] ?? 1);
     const aiming = now < a.aimUntil;
     // Cameras search the country on their own, and look at the target when there is one.
-    const search = aiming ? 0 : 1.3 * Math.sin(1.5 * Math.sin(time * 0.43 + u.id * 1.7));
+    const search = aiming || a.watch ? 0 : 1.3 * Math.sin(1.5 * Math.sin(time * 0.43 + u.id * 1.7));
     const pose: Pose = flies ? [a.left, a.steer, u.ammo, search] : [a.left, u.type === 'tank' ? a.right : a.steer, springs.x, springs.z];
     this.crowd.add(u.type, x, y + lift, z, a.hull.at, info, 1, pitch, roll, pose);
     const top = TURRETS[u.type];
@@ -624,13 +704,26 @@ export class GameScene {
       else {
         // At rest the gun sways a little to both sides of the way ahead.
         if (aiming) followTurn(a.turret, a.aim, 15, seconds);
+        else if (a.watch) followTurn(a.turret, Math.atan2(a.watch.x - x, a.watch.z - z), 5, seconds);
         else followTurn(a.turret, a.hull.at + (a.moving ? 0.12 : 0.4) * Math.sin(time * 0.37 + u.id * 2.3), 4, seconds);
         a.raised += ((aiming ? a.aimHigh + (u.type === 'raider' ? LAUNCHER_UP : 0) : 0) - a.raised) * ease(seconds, aiming ? 12 : 3);
         const tilt = tiltFor(pitch, roll, a.turret.at - a.hull.at);
-        this.crowd.add(`${u.type}Top`, ...at, a.turret.at, info, 1, tilt.pitch, tilt.roll, [0, a.raised, back, search]);
+        // The gun stays level while the hull rocks below it.
+        const level = 0.8 * tiltFor(springs.x, springs.z, a.turret.at - a.hull.at).pitch;
+        this.crowd.add(`${u.type}Top`, ...at, a.turret.at, info, 1, tilt.pitch, tilt.roll, [0, a.raised + level, back, search]);
       }
     }
-    if (a.moving && !flies && Math.random() < seconds * 5) this.effects.dust(x - s * 3, y, z - c * 3, 2);
+    if (!flies) {
+      this.trails.drive(u.id, u.type, x, z, a.hull.at);
+      // Each side throws up its own dust, more of it at speed and in a bend.
+      const fast = Math.abs(a.pace) + Math.abs(a.hull.speed) * 2;
+      if (fast > 1.5 && Math.random() < seconds * (3 + fast * 0.9)) {
+        const side = Math.random() < 0.5 ? 1.2 : -1.2;
+        this.effects.dust(x - s * 2.6 + c * side, y, z - c * 2.6 - s * side, 1.3 + fast * 0.06, -s * a.pace * 0.15, -c * a.pace * 0.15);
+      }
+      // What slides off the bed lands behind it.
+      if (type.cargo && a.tipped > 0.5 && a.load > 0.05 && Math.random() < seconds * 16) this.effects.dirt(x - s * 5 + c * spread(1), y + 0.8, z - c * 5 - s * spread(1), 1.4);
+    }
     if (health < 0.4 && Math.random() < seconds * 4) this.effects.smoke(x, y + 2, z, 1.4, 0.1, 2);
   }
 
@@ -730,6 +823,20 @@ export class GameScene {
     this.markers.ring(ghost.x, y, ghost.z, w * 2, d * 2, 0.4, ghost.ok ? [0.6, 0.9, 1] : [1, 0.3, 0.2]);
   }
 
+  /** A vehicle that was destroyed goes on from where it was in the picture. */
+  private wreck(type: string, mapX: number, mapY: number, high: number): void {
+    const u = [...this.earlier.values()].find((o) => o.type === type && this.gone.has(o.id) && Math.hypot(o.x - mapX, o.y - mapY) < 400);
+    if (!u) return;
+    const a = this.gone.get(u.id)!;
+    this.gone.delete(u.id);
+    const top = TURRETS[type];
+    const speed = (v: number) => Math.max(-18, Math.min(18, v));
+    this.wrecks.add({
+      type, team: u.owner === this.view?.player ? 1 : 2, x: a.x.at, y: a.y, z: a.z.at, speedX: speed(a.x.speed), speedZ: speed(a.z.speed), turn: a.hull.at, high: high && Math.max(3, a.y - this.heightAt(a.x.at, a.z.at)),
+      top: top && { name: `${type}Top`, high: top[0], ahead: top[1], turn: type === 'hauler' ? a.hull.at : a.turret.at, flies: type !== 'hauler' }, seed: Math.random() * 6, at: performance.now(),
+    });
+  }
+
   private happen(e: GameEvent): void {
     if (e.kind === 'alert') return this.onEvent?.(e, 1);
     const [x, z] = [toScene(e.x), toScene(e.y)];
@@ -740,19 +847,24 @@ export class GameScene {
     if (e.kind === 'boom') {
       const size = e.what === 'building' ? 4 + rules.buildings[e.type]!.size[0] : e.type in SQUAD ? 1 : 4;
       const high = rules.units[e.type]?.move === 'air' ? FLIGHT : 0;
-      this.effects.boom(x, y + high, z, size);
+      this.effects.boom(x, y + high, z, high ? 2.4 : size);
+      if (near > 0) this.life.startle(x, z);
       const squad = SQUAD[e.type]?.places;
       if (squad) {
         const lost = [...this.earlier.values()].find((u) => u.type === e.type && Math.hypot(u.x - e.x, u.y - e.y) < 200);
         const team = lost ? (lost.owner === this.view?.player ? 1 : 2) : 0;
         for (const [ox, oz] of squad.slice(0, 2)) this.fall(e.type, x + ox, z + oz, spread(3), Math.random() * 6, team);
       }
-      else if (e.what === 'unit') this.effects.debris(x, y + high + 1, z, 2.5);
+      else if (e.what === 'unit') {
+        this.effects.debris(x, y + high + 1, z, 2.5);
+        this.wreck(e.type, e.x, e.y, high);
+      }
       if (e.what === 'building') {
         const lost = this.before?.buildings.find((b) => b.type === e.type && b.done && Math.hypot(this.placeOf(b).x - x, this.placeOf(b).z - z) < 3);
         if (lost) this.ruins.push({ ...this.placeOf(lost), type: lost.type, team: lost.owner === this.view?.player ? 1 : 2, leanX: spread(2), leanZ: spread(2), at: performance.now() });
         for (let i = 0; i < 5; i++) this.effects.boom(x + spread(size), y + Math.random() * 3, z + spread(size), size * 0.5, i * 0.16 + Math.random() * 0.1);
         this.effects.debris(x, y + 1, z, size);
+        for (let i = 0; i < 4; i++) this.wrecks.burn(x + spread(size * 0.6), z + spread(size * 0.6), 1.6 + Math.random() * 1.6, performance.now() + 900 + i * 250, 12000 + Math.random() * 9000);
         this.wear.burn(x + HALF, z + HALF, size * 1.5);
         this.rig.shake(near);
       }
@@ -789,13 +901,28 @@ export class GameScene {
     if (e.weapon === 'laser') {
       this.effects.beam(from, to, 0.9, [3, 0.5, 0.25], 0);
       this.effects.flash(to.x, to.y, to.z, 3);
-    } else if (e.weapon === 'missile') this.effects.beam(from, to, 0.5, [3, 1.8, 0.7], 62, { trail: true, arrive: hit(1.7) });
-    else if (e.weapon === 'shell') {
+    } else if (e.weapon === 'missile') {
+      // The blast comes out at the back.
+      if (!e.high) for (let i = 1; i < 5; i++) this.effects.dust(fromX - Math.sin(angle) * (1 + i * 0.7), from.y - 0.8, fromZ - Math.cos(angle) * (1 + i * 0.7), 1.2 + i * 0.3, -Math.sin(angle) * 5, -Math.cos(angle) * 5);
+      this.effects.beam(from, to, 0.5, [3, 1.8, 0.7], 62, { trail: true, rise: e.high ? 0 : from.distanceTo(to) * 0.07, arrive: hit(1.7) });
+    } else if (e.weapon === 'shell') {
       this.effects.flash(from.x, from.y, from.z, 3.4);
+      this.effects.blast(from.x, from.y, from.z, y, angle, 2);
       this.effects.beam(from, to, 0.42, [3, 2.1, 1], 150, { arrive: hit(1.6) });
     } else {
       this.effects.flash(from.x, from.y, from.z, e.weapon === 'cannon' ? 1.8 : 1);
-      this.effects.beam(from, to, e.weapon === 'cannon' ? 0.3 : 0.18, [2.6, 1.7, 0.7], 130, { arrive: () => this.effects.flash(to.x, to.y, to.z, 0.9) });
+      const heavy = e.weapon === 'cannon';
+      // A short burst. Some rounds miss a little and hit the ground.
+      for (let i = 0; i < (heavy ? 2 : 3); i++) {
+        const end = i === 0 ? to : to.clone().add(new THREE.Vector3(spread(2), 0, spread(2)));
+        const low = i > 0 && !e.toHigh;
+        if (low) end.y = this.heightAt(end.x, end.z) + 0.2;
+        this.effects.beam(from, end, heavy ? 0.3 : 0.18, [2.6, 1.7, 0.7], 130, {
+          delay: i * 0.075,
+          arrive: () => (low ? this.effects.dirt(end.x, end.y, end.z, heavy ? 1.8 : 1.1) : this.effects.flash(end.x, end.y, end.z, 0.9)),
+        });
+      }
+      if (!e.high) this.effects.casing(fromX + Math.sin(angle) * 0.5, from.y, fromZ + Math.cos(angle) * 0.5, angle, heavy ? 0.26 : 0.17);
     }
   }
 
@@ -804,7 +931,7 @@ export class GameScene {
     if (!a) {
       const turn = Math.atan2(-x, -z);
       a = {
-        x: { at: x, speed: 0 }, y, z: { at: z, speed: 0 }, hull: { at: turn, speed: 0 }, turret: { at: turn, speed: 0 }, aim: turn, aimHigh: 0, aimUntil: 0, raised: 0,
+        x: { at: x, speed: 0 }, y, z: { at: z, speed: 0 }, hull: { at: turn, speed: 0 }, turret: { at: turn, speed: 0 }, aim: turn, aimHigh: 0, aimUntil: 0, watch: undefined, flinch: 0, raised: 0,
         moving: false, pace: 0, left: id % 7, right: id % 7, steer: 0, slopeX: 0, slopeZ: 0, power: 0, busy: 0, firedAt: -1e6, tipped: 0, tipUntil: 0, load: 0,
         crane: 0, craneTurn: Math.PI, loadUntil: 0, springs: { x: 0, z: 0, speedX: 0, speedZ: 0 }, soldiers: undefined, standing: 0,
       };

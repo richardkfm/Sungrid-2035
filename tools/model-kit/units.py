@@ -328,7 +328,7 @@ def wreck():
 # ---------------------------------------------------------------- infantry
 def trooper(kind):
     """The legs bend at hip and knee so that the feet stand still on the ground, see `pose` in src/render/rig.ts."""
-    p = Part(); cloth, vest, hat, bags = ('cloth', 'pipeY', 'ceram', 'cloth') if kind == 'engineer' else ('cloth', 'milD', 'blue', 'milD'); hip, knee, ankle, neck = .84, .45, .1, 1.5
+    p = Part(); cloth, vest, hat, bags = {'engineer': ('cloth', 'pipeY', 'ceram', 'cloth'), 'worker': ('cloth', 'hivis', 'pipeY', 'dark')}.get(kind, ('cloth', 'milD', 'blue', 'milD')); mends = kind in ('engineer', 'worker'); hip, knee, ankle, neck = .84, .45, .1, 1.5
     part = lambda k, x, i: moving(p, k, (x, 0, hip), i * 128, hip - knee, knee - ankle)
     for i, s in enumerate((-1, 1)):
         x = s * .12
@@ -342,16 +342,16 @@ def trooper(kind):
         loft(p, [ring(.34, .24, .94), ring(.44, .32, 1.12, -.01), ring(.48, .32, 1.34, -.01), ring(.34, .22, 1.5)], vest, True)
         for i in range(3): p.box(-.13 + i * .13, -.185, 1.0, .1, .06, .15, bags)
         if kind == 'engineer': block(p, 0, .27, 1.0, .36, .22, .44, 'blue', .05); p.box(0, .39, 1.2, .2, .02, .1, 'lit'); tube(p, (.12, .3, 1.44), (.12, .3, 1.75), .015, 'dark', n=4)
-        else: block(p, 0, .26, .98, .34, .2, .4, 'blue', .06); limb(p, (-.17, .27, 1.42), (.17, .27, 1.42), .13, .15, .13, .15, 'milD'); p.rod((-.13, .3, 1.4), (-.13, .33, 1.95), .012, 'dark')
+        elif kind != 'worker': block(p, 0, .26, .98, .34, .2, .4, 'blue', .06); limb(p, (-.17, .27, 1.42), (.17, .27, 1.42), .13, .15, .13, .15, 'milD'); p.rod((-.13, .3, 1.4), (-.13, .33, 1.95), .012, 'dark')
         for s in (-1, 1): block(p, s * .235, 0, 1.4, .15, .24, .09, 'blue', .03) # plates in the colour of the player on shoulders and chest
         p.box(0, -.178, 1.28, .2, .02, .05, 'blue'); [p.box(s * .13, -.168, 1.33, .045, .025, .13, 'dark') for s in (-1, 1)]
         block(p, -.15, -.185, 1.2, .07, .05, .12, 'dark', .015); tube(p, (-.17, -.19, 1.3), (-.18, -.19, 1.42), .008, 'dark', n=4); p.box(.09, -.187, 1.21, .1, .03, .07, bags)
     with moving(p, HEAD, (0, 0, neck), 0, 0, hip): # helmet with a wide visor and a lamp
         turned(p, (0, -.01, 1.48), UP, [(.07, 0), (.1, .06), (.105, .16), (.08, .24)], 'skin', 8); turned(p, (0, .0, 1.6), UP, [(.145, 0), (.15, .06), (.125, .15), (.06, .2)], hat, 9)
-        p.box(0, -.125, 1.6, .17, .05, .07, 'glass' if kind != 'engineer' else 'lens'); turned(p, (0, 0, 1.752), UP, [(.118, 0), (.055, .06)], 'blue' if kind == 'engineer' else 'cloth', 9)
+        p.box(0, -.125, 1.6, .17, .05, .07, 'lens' if mends else 'glass'); turned(p, (0, 0, 1.752), UP, [(.118, 0), (.055, .06)], 'blue' if mends else 'cloth', 9)
         loft(p, [[(x, y, z) for x, y in ((.12, -.1), (.06, -.158), (-.06, -.158), (-.12, -.1), (-.1, -.06), (.1, -.06))][::-1] for z in (1.585, 1.68)], 'glassB'); block(p, 0, -.155, 1.7, .06, .05, .05, 'dark', .012); [block(p, s * .142, .01, 1.58, .04, .09, .11, 'dark', .015) for s in (-1, 1)]
     shoulder = 1.4
-    if kind == 'engineer': # the arms swing against the legs, a welding tool in the right hand
+    if mends: # the arms swing against the legs, a welding tool in the right hand
         for i, s in enumerate((-1, 1)):
             with moving(p, ARMS, (s * .27, 0, shoulder), i * 128, .01, hip): limb(p, (s * .27, 0, 1.42), (s * .31, .0, 1.14), .15, .17, .11, .13, cloth); limb(p, (s * .31, 0, 1.15), (s * .24, -.27, 1.04), .11, .12, .08, .09, cloth); block(p, s * .24, -.31, .99, .09, .11, .1, 'dark', .02)
         with moving(p, ARMS, (.27, 0, shoulder), 128, .01, hip): tube(p, (.24, -.3, 1.05), (.22, -.62, 1.0), .03, 'steel', n=5); p.box(.22, -.64, .98, .05, .05, .05, 'lit')
@@ -365,4 +365,14 @@ def trooper(kind):
             x, z = g; block(p, x, -.28, z - .02, .06, .5, .1, 'dark', .015); block(p, x, .03, z - .05, .05, .2, .12, 'dark', .015); p.box(x, -.27, z - .16, .04, .08, .16, 'dark'); tube(p, (x, -.5, z + .04), (x, -.92, z + .04), .018, 'dark', n=5); tube(p, (x, -.9, z + .04), (x, -1.02, z + .04), .03, 'dark', n=5); p.box(x, -.25, z + .08, .04, .14, .06, 'steel')
         else:
             x, z = g; tube(p, (x, .52, z), (x, -.85, z), .085, 'mil', n=8); turned(p, (x, .52, z), (0, 1, 0), [(.085, 0), (.13, .12)], 'dark', 8, caps=(False, True)); turned(p, (x, -.85, z), (0, -1, 0), [(.11, 0), (.11, .1), (.07, .12)], 'dark', 8); block(p, x + .13, -.2, z - .03, .12, .28, .16, 'dark', .03); p.box(x + .13, -.36, z + .01, .07, .03, .08, 'lens')
+    return p
+
+
+# ---------------------------------------------------------------- birds
+def bird():
+    """A gull, seen from far above. Its wings beat, see FLAP in pieces.py."""
+    p = Part(); loft(p, [[(x * w, y, z + .02) for x, z in ((-1, 0), (0, -w), (1, 0), (0, w))] for y, w in ((.42, .02), (.2, .07), (-.12, .09), (-.36, .05), (-.46, .01))][::-1], 'white'); p._add([(-.03, .3, .02), (.03, .3, .02), (.11, .56, .02), (-.11, .56, .02)], [(0, 1, 2, 3)], 'white')
+    for s in (-1, 1):
+        with moving(p, FLAP_WING, (s * .06, 0, .05), int(s > 0)):
+            for a, b, m in (((.06, -.16, .12), (.42, -.24, .06), 'ceram'), ((.42, -.24, .06), (.74, -.06, .08), 'ceram'), ((.74, -.06, .08), (.98, .1, .12), 'dark')): q = [(s * a[0], a[1], .05), (s * b[0], b[1], .05), (s * b[0], b[2], .05), (s * a[0], a[2], .05)]; p._add(q if s > 0 else q[::-1], [(0, 1, 2, 3)], m)
     return p
