@@ -116,6 +116,60 @@ test('mouse: a click selects the Headquarters and a right click sends the buggy'
   expect(errors).toEqual([]);
 });
 
+test('going back opens the menu instead of leaving the match', async ({ page }) => {
+  const errors = await open(page, 'seed=5');
+  const back = () => page.evaluate(() => history.back());
+  const menu = page.locator('.menu');
+  await back();
+  await expect(menu).toContainText('Paused');
+  await page.getByText('Continue').click();
+  await expect(menu).toBeHidden();
+  // The click has armed it again, and going back with the menu open closes it.
+  await page.keyboard.press('Escape');
+  await expect(menu).toContainText('Paused');
+  await back();
+  await expect(menu).toBeHidden();
+  // The same match goes on.
+  const tick = await page.evaluate(() => window.sungrid.game.view!.tick);
+  await page.waitForFunction((t) => window.sungrid.game.view!.tick > t, tick);
+  await page.mouse.click(300, 300);
+  await back();
+  await expect(menu).toContainText('Paused');
+  // From the start screen the browser goes back to where the player came from.
+  await page.getByText('Leave to start screen').click();
+  await expect(menu).toContainText('Start match');
+  expect(errors).toEqual([]);
+  await back();
+  await page.waitForURL('about:blank');
+});
+
+test('a click on a scrap pile shows what is left in it', async ({ page }) => {
+  const errors = await open(page, 'seed=5');
+  const look = (seen: boolean) => page.evaluate((wanted) => {
+    const { game, scene } = window.sungrid;
+    const hq = game.ownBuildings.find((b) => b.type === 'headquarters')!;
+    const away = (s: { x: number; y: number }) => Math.hypot(s.x - hq.x * 400, s.y - hq.y * 400);
+    const piles = [...game.view!.scrap].sort((a, b) => away(a) - away(b));
+    const pile = wanted ? piles[0]! : piles[piles.length - 1]!;
+    scene.rig.lookAt(pile.x / 100 - 256, pile.y / 100 - 256, true);
+  }, seen);
+  const click = async () => {
+    await page.waitForTimeout(1500);
+    const box = (await page.locator('canvas.world').boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  await look(true);
+  await click();
+  await expect(page.locator('.chosen')).toContainText('Scrap pile');
+  await expect(page.locator('.chosen')).toContainText(/[\d,]+ of 15,500 Credits left/);
+  await page.screenshot({ path: test.info().outputPath('pile.png') });
+  // The far one is where the enemy lives.
+  await look(false);
+  await click();
+  await expect(page.locator('.chosen')).toContainText('Out of sight');
+  expect(errors).toEqual([]);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 393, height: 760 }, hasTouch: true });
 

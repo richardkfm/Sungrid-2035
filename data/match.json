@@ -6,6 +6,7 @@
   "buildReachCm": 6400,
   "queueLimit": 6,
   "hubLossTicks": 100,
+  "scrapLowPermille": 250,
   "wreckRustPerSecond": 2,
   "sellPermille": 500,
   "wreckPermille": 200,

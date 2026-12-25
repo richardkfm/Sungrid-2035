@@ -1,8 +1,8 @@
 // The panels around the picture. Built once, then only the parts that changed are written.
-import type { Game } from '../app/game.ts';
+import type { Game, ScrapView } from '../app/game.ts';
 import type { NetState } from '../app/messages.ts';
-import { rules } from '../data/index.ts';
-import type { BuildingType } from '../sim/types.ts';
+import { italy, rules } from '../data/index.ts';
+import { CELL_CM, type BuildingType } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
 import { el, setText, storage } from './dom.ts';
@@ -395,9 +395,11 @@ export class Hud {
     const building = game.chosenBuilding;
     const [only] = game.selected;
     const unit = game.selected.size === 1 ? game.unit(only!) : undefined;
+    const scrap = game.selected.size === 1 ? game.scrap(only!) : undefined;
     let key: string;
     if (squad.length > 1) key = squad.map((u) => u.type).join();
     else if (unit) key = String(unit.id);
+    else if (scrap) key = String(scrap.id);
     else if (building) {
       const { type, done, hp, queue, running, repairing } = building;
       key = [building.id, done, done && hp >= rules.buildings[type]!.hp, queue, running, repairing, this.hasPipeline(building), view.credits >= rules.buildings.pipeline!.credits].join();
@@ -409,10 +411,11 @@ export class Hud {
       chosen.hidden = key === '';
       if (squad.length > 1) this.showSquad(squad.map((u) => u.type));
       else if (unit) this.showUnit(unit.type, unit.owner === view.player);
+      else if (scrap) this.showScrap(scrap.wreck);
       else if (building) this.showBuilding(building, view);
     }
     if (!this.live) return;
-    const [facts, share] = unit ? this.unitFacts(unit, view) : building ? this.buildingFacts(building, view) : ['', 0];
+    const [facts, share] = unit ? this.unitFacts(unit, view) : scrap ? this.scrapFacts(scrap, view) : building ? this.buildingFacts(building, view) : ['', 0];
     setText(this.live.facts, facts);
     setBar(this.live.health, share);
     if (building && this.live.training) setBar(this.live.training, building.training / 1000);
@@ -508,6 +511,20 @@ export class Hud {
     }
     this.chosen.replaceChildren(this.head(b.type, own), el('p', {}, kind.about), queue, actions);
     if (this.live) this.live.training = queue.querySelector<HTMLElement>('.bar') ?? undefined;
+  }
+
+  private showScrap(wreck: boolean): void {
+    const facts = el('p');
+    const left = bar();
+    this.live = { facts, health: left, training: undefined };
+    this.chosen.replaceChildren(el('div.head', {}, el('div', {}, el('h2', {}, wreck ? 'Wreck' : 'Scrap pile'), facts, left), this.closeButton()),
+      el('p', {}, wreck ? 'Haulers can collect it. It rusts away with time.' : 'Haulers turn it into Credits. It does not fill up again.'));
+  }
+
+  /** Out of sight there is no news, because the amount would show what the enemy takes. */
+  private scrapFacts(s: ScrapView, view: PlayerView): [string, number] {
+    if (view.sight[Math.floor(s.y / CELL_CM) * italy.size + Math.floor(s.x / CELL_CM)] !== 2) return ['Out of sight', 0];
+    return [`${s.amount.toLocaleString('en')} of ${s.full.toLocaleString('en')} Credits left`, s.amount / s.full];
   }
 
   private hasPipeline(b: BuildingView): boolean {

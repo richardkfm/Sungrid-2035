@@ -109,6 +109,8 @@ export interface MatchRules {
   /** How long buildings stay dark when they lose their last hub. */
   hubLossTicks: number;
   /** What a wreck loses every second, so that battlefields clear up. */
+  /** Share left in a scrap pile when its players are warned. */
+  scrapLowPermille: number;
   wreckRustPerSecond: number;
   sellPermille: number;
   wreckPermille: number;

@@ -170,7 +170,7 @@ export class Controls {
     const id = scene.pick(x, y, FINGER_PIXELS);
     if (game.placing) this.pointer = at;
     else if (game.aiming) this.send(at.x, at.z, id, true);
-    else if (game.squad.length === 0 || this.selects(id)) this.click(id, false);
+    else if (game.squad.length === 0 || this.selects(id)) this.click(id || (game.scrapAt(toMap(at.x), toMap(at.z))?.id ?? 0), false);
     else this.send(at.x, at.z, id, false);
   }
 
@@ -250,7 +250,7 @@ export class Controls {
       if (game.place(toMap(at.x), toMap(at.z), e.shiftKey)) this.sound.order();
     } else if (game.aiming) this.send(at.x, at.z, this.scene.pick(e.clientX, e.clientY), true);
     else if (drag.moved) game.select(this.inBox(drag.x, drag.y, e.clientX, e.clientY), e.shiftKey);
-    else this.click(this.scene.pick(e.clientX, e.clientY), e.shiftKey);
+    else this.click(this.scene.pick(e.clientX, e.clientY) || (game.scrapAt(toMap(at.x), toMap(at.z))?.id ?? 0), e.shiftKey);
   }
 
   private click(id: number, add: boolean): void {
@@ -305,7 +305,7 @@ export class Controls {
       }
     }
     const haulers = squad.filter((u) => rules.units[u.type]!.cargo).map((u) => u.id);
-    const scrap = view.scrap.filter((s) => Math.hypot(s.x - cx, s.y - cy) < 900).sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))[0];
+    const scrap = game.scrapAt(cx, cy);
     const menders = squad.filter((u) => rules.units[u.type]!.repairPerTick).map((u) => u.id);
     const busy = new Set<number>();
     if (haulers.length > 0 && (scrap || (friend && rules.buildings[friend.type]?.dropOff))) {

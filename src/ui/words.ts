@@ -36,12 +36,13 @@ export function alertText(alert: AlertKind, type: string | undefined): string {
     case 'enemyLockdown': return `The enemy starts a Grid Lockdown. Destroy a Battery Hall within ${seconds(rules.match.lockdown.ticks)} seconds`;
     case 'enemyLockdownStop': return 'The enemy Lockdown is broken';
     case 'unitLimit': return `Unit limit of ${rules.match.unitLimit} reached`;
+    case 'scrapLow': return 'A scrap pile is nearly empty. Build a Salvage Yard near the next one';
     case 'unitReady': return `${name} ready`;
   }
 }
 
 export const ALERT_TONE: Partial<Record<AlertKind, 'bad' | 'good'>> = {
-  baseAttack: 'bad', unitAttack: 'bad', haulerAttack: 'bad', buildingLost: 'bad', shortage: 'bad', blackout: 'bad', noFuel: 'bad', blocked: 'bad', enemyCharging: 'bad',
+  baseAttack: 'bad', unitAttack: 'bad', haulerAttack: 'bad', buildingLost: 'bad', shortage: 'bad', blackout: 'bad', noFuel: 'bad', scrapLow: 'bad', blocked: 'bad', enemyCharging: 'bad',
   enemyLockdown: 'bad', lockdownStop: 'bad', buildingDone: 'good', cloudsGone: 'good', lockdownStart: 'good', enemyLockdownStop: 'good', unitReady: 'good',
 };
 

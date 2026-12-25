@@ -102,7 +102,7 @@ export interface Player {
 
 export type AlertKind =
   | 'baseAttack' | 'unitAttack' | 'haulerAttack' | 'buildingLost' | 'buildingDone' | 'shortage' | 'blackout'
-  | 'cloudsComing' | 'blocked' | 'enemyCharging' | 'cloudsGone' | 'noFuel' | 'lockdownStart' | 'lockdownStop' | 'enemyLockdown' | 'enemyLockdownStop' | 'unitLimit' | 'unitReady';
+  | 'cloudsComing' | 'blocked' | 'enemyCharging' | 'cloudsGone' | 'noFuel' | 'lockdownStart' | 'lockdownStop' | 'enemyLockdown' | 'enemyLockdownStop' | 'unitLimit' | 'unitReady' | 'scrapLow';
 
 /** Things that happened this tick, for picture and sound only. They never influence the match. */
 export type GameEvent =
