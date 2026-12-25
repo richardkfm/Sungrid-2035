@@ -129,10 +129,12 @@ test('going back opens the menu instead of leaving the match', async ({ page }) 
   await expect(menu).toContainText('Paused');
   await back();
   await expect(menu).toBeHidden();
+  // The same match goes on.
+  const tick = await page.evaluate(() => window.sungrid.game.view!.tick);
+  await page.waitForFunction((t) => window.sungrid.game.view!.tick > t, tick);
   await page.mouse.click(300, 300);
   await back();
   await expect(menu).toContainText('Paused');
-  expect(await page.evaluate(() => window.sungrid.game.view!.tick)).toBeGreaterThan(0);
   // From the start screen the browser goes back to where the player came from.
   await page.getByText('Leave to start screen').click();
   await expect(menu).toContainText('Start match');
