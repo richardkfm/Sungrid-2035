@@ -5,7 +5,7 @@
 Every layer is a seamless square of colour around a middle grey, so it can tint any ground or paint below it.
 Light from the side of the game's sun is painted in. Alpha is the height, which decides where layers meet.
 Layers from top to bottom: dry grass, green grass, earth with stones, rock, concrete, sheet metal, cladding,
-asphalt, solar cells, vehicle paint, bare patches with weeds.
+asphalt, solar cells, vehicle paint, bare patches with weeds, armour, cloth.
 """
 import os
 import numpy as np
@@ -284,6 +284,44 @@ def scrub():
     return np.asarray(picture) / 255, np.asarray(relief) / 255
 
 
+def armour():
+    """3 m of armour: welded plates, a rough strip to walk on, lids with bolts, small signs, chips and dried mud."""
+    x, y = np.arange(FINE)[None], np.arange(FINE)[:, None]
+    seams_at = ((0, 0, 0, 1024), (0, 0, 1024, 0), (0, 350, 660, 350), (660, 0, 660, 1024), (260, 350, 260, 1024), (660, 610, 1024, 610))
+    weld = drawn(lambda pen: [pen.ellipse((a + (c - a) * t - 6, b + (d - b) * t - 6, a + (c - a) * t + 6, b + (d - b) * t + 6), fill=255) for a, b, c, d in seams_at for t in np.arange(0, 1, 9 / (abs(c - a) + abs(d - b)))], .9)
+    gap = drawn(lambda pen: [pen.line(q, 255, 17) for q in seams_at], 2.5)
+    lids = ((60, 60, 230, 200), (330, 480, 590, 640), (740, 90, 940, 260), (720, 700, 860, 940))
+    lid = drawn(lambda pen: [pen.rounded_rectangle(q, 14, outline=255, width=5) for q in lids], .8)
+    bolt = drawn(lambda pen: [pen.ellipse((i - 5, j - 5, i + 5, j + 5), fill=255) for a, b, c, d in lids for i in (a + 17, (a + c) / 2, c - 17) for j in (b + 17, d - 17)], .8)
+    grip = smooth(.45, .6, noise(150, 1)) * smooth(3, -3, np.abs(x - 460) - 150) * smooth(3, -3, np.abs(y - 830) - 130)
+    sign = drawn(lambda pen: [pen.rectangle((a, b, a + w, b + 5), fill=255) for a, b, w in ((80, 230, 60), (80, 241, 42), (345, 660, 80), (345, 671, 52), (750, 280, 46), (900, 640, 70), (900, 651, 38))], .5)
+    grain, cloud, spots = noise(110, 2, .6), noise(5, 5, .6), noise(30, 4, .6)
+    near = np.asarray(Image.fromarray((np.maximum(gap, lid) * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(12))) / 255
+    chip = smooth(.86, .90, spots + .55 * near)
+    rim = smooth(.82, .86, spots + .55 * near) - chip
+    scratch = drawn(lambda pen: lines(pen, 130, 80, 255, 1), .5)
+    runs = smooth(.55, .85, noise(2, 3, .6, (26, 1))) * near
+    mud = smooth(.58, .75, noise(9, 5, .62))
+    value = .50 + .14 * (cloud - .5) + .16 * (grain - .5)
+    colour = tint(value, rgb(.30, .30, .30), rgb(.74, .74, .74)) * (1 - .42 * gap - .55 * lid - .38 * chip - .28 * grip - .25 * runs)[..., None]
+    colour += (.17 * weld + .14 * bolt + .13 * scratch + .16 * rim + .34 * sign)[..., None]
+    return colour * (1 + (.24 * mud + .16 * near)[..., None] * rgb(1.3, 1, .5)), .5 - .3 * gap + .4 * weld - .3 * lid + .35 * bolt + .2 * grip - .1 * chip
+
+
+def cloth():
+    """1 m of field uniform: woven thread, folds, stitched seams with a pocket, and a faint pattern of small squares."""
+    x, y = np.arange(FINE)[None], np.arange(FINE)[:, None]
+    weave = (np.sin(x * 6.283 / 16) * np.sin(y * 6.283 / 16) > 0).astype(float)
+    folds = 1 - np.abs(noise(4, 3, .5, (1, 2)) - .5) * 2
+    cell = lambda q: q[8::32, 8::32].repeat(32, 0).repeat(32, 1)
+    first, second = cell(noise(9, 3)), cell(noise(7, 3))
+    stitch = drawn(lambda pen: [pen.line((a + (c - a) * t, b + (d - b) * t, a + (c - a) * (t + .012), b + (d - b) * (t + .012)), 255, 5) for a, b, c, d in ((0, 512, 1024, 512), (512, 0, 512, 1024), (110, 110, 400, 110), (110, 110, 110, 420), (400, 110, 400, 420), (110, 420, 400, 420), (110, 200, 400, 200)) for t in np.arange(0, 1, .02)], .8)
+    value = .52 + .07 * (weave - .5) + .34 * (folds - .6)
+    colour = tint(value, rgb(.26, .26, .25), rgb(.78, .77, .73))
+    colour *= (1 - .42 * smooth(.56, .58, first) + .30 * smooth(.62, .64, second))[..., None]
+    return colour * (1 - .35 * stitch)[..., None], .45 + .4 * folds - .2 * stitch
+
+
 def finish(colour, height, steep, even):
     """Down to the final size, lit from the upper left like the game, with colour pulled to a middle grey."""
     h = np.asarray(Image.fromarray(height.astype('f4')).resize((SIDE, SIDE), Image.BOX))
@@ -304,7 +342,8 @@ def finish(colour, height, steep, even):
 
 if __name__ == '__main__':
     layers = [(dry_grass, .5, True), (green_grass, .5, True), (earth, 1.6, True), (rock, 3.5, True), (concrete, .8, False), (metal, .8, False),
-              (cladding, .5, False), (asphalt, .9, False), (solar_cells, .3, False), (paint, .7, False), (scrub, 1.4, True)]
+              (cladding, .5, False), (asphalt, .9, False), (solar_cells, .3, False), (paint, .7, False), (scrub, 1.4, True),
+              (armour, .8, False), (cloth, 1.2, False)]
     sheet = np.concatenate([finish(*make(), steep, even) for make, steep, even in layers])
     Image.fromarray(sheet).save(OUT, quality=80, alpha_quality=50, method=6, exact=True)
     print('bytes', os.path.getsize(OUT))

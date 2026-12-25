@@ -21,7 +21,7 @@ export interface Shared {
 }
 
 /** Layers of public/game/surfaces.webp, painted by tools/textures/surfaces.py. */
-const SURFACE = { dryGrass: 0, greenGrass: 1, earth: 2, rock: 3, concrete: 4, metal: 5, cladding: 6, asphalt: 7, cells: 8, paint: 9, scrub: 10 };
+const SURFACE = { dryGrass: 0, greenGrass: 1, earth: 2, rock: 3, concrete: 4, metal: 5, cladding: 6, asphalt: 7, cells: 8, paint: 9, scrub: 10, armour: 11, cloth: 12 };
 
 export function sharedUniforms(mapMetres: number, fog: THREE.Texture, surfaces: THREE.Texture, wear: THREE.Texture): Shared {
   return {
@@ -150,7 +150,14 @@ float lamp = 0.0, relief = 0.5; bool cut = false;
   vec2 flatAt = side.y > max(side.x, side.z) ? vPart.xz : side.x > side.z ? vec2(vPart.z, -vPart.y) : vec2(vPart.x, -vPart.y);
   int layer = ${SURFACE.concrete};
   float much = 0.0, metres = 8.0;
-  if (kind > 16.5) { layer = ${SURFACE.asphalt}; much = 1.0; metres = 12.0; }
+  if (kind > 18.5) { layer = ${SURFACE.cloth}; much = 0.9; metres = 1.0; }
+  else if (kind > 17.5) { // armour: two more tones in large soft shapes over the paint, as on real vehicles
+    layer = ${SURFACE.armour}; much = 0.95; metres = 3.0;
+    vec4 shape = texture2D(uNoise, vec2(vPart.x * 0.8 + vPart.y * 0.5, vPart.z + vPart.y * 0.4) * 0.07 + 0.13);
+    c = mix(c, c * vec3(1.55, 1.30, 0.95), smoothstep(0.53, 0.56, shape.g) * 0.8);
+    c = mix(c, c * vec3(0.50, 0.56, 0.52), smoothstep(0.55, 0.58, shape.b) * 0.8);
+  }
+  else if (kind > 16.5) { layer = ${SURFACE.asphalt}; much = 1.0; metres = 12.0; }
   else if (kind > 15.5) { // window glass: rooms of one floor, a few of them lit from the ceiling
     float along = dot(vPart.xz, vec2(1.0, 0.83)) / 2.6; float own = fract(sin(dot(vec2(floor(along), floor(vPart.y / 2.8)), vec2(12.99, 78.23))) * 43758.5);
     float inside = smoothstep(0.02, 0.16, fract(along)) * smoothstep(0.98, 0.84, fract(along));
