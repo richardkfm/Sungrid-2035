@@ -1,7 +1,7 @@
 {
   "consortium": {
-    "name": "Consortium", "about": "Large Switchyards that hold a whole base together, and hydrogen for long cloudy spells.",
-    "own": ["switchyard", "hydrogenPlant"],
+    "name": "Consortium", "about": "Large Switchyards that hold a whole base together, hydrogen for long cloudy spells, and heavy tanks.",
+    "own": ["switchyard", "hydrogenPlant", "tank"],
     "startBuildings": [
       { "type": "headquarters", "x": 0, "y": 0 },
       { "type": "switchyard", "x": 8, "y": 0 },
@@ -10,8 +10,8 @@
     ]
   },
   "assembly": {
-    "name": "Assembly", "about": "Many small Grid Nodes instead of one big hub, and turbines that turn fastest under clouds.",
-    "own": ["gridNode", "windTurbine"],
+    "name": "Assembly", "about": "Many small Grid Nodes instead of one big hub, turbines that turn fastest under clouds, and fast missile cars instead of tanks.",
+    "own": ["gridNode", "windTurbine", "raider"],
     "startBuildings": [
       { "type": "headquarters", "x": 0, "y": 0 },
       { "type": "gridNode", "x": 5, "y": -4 },

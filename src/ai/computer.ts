@@ -50,10 +50,11 @@ const ASSEMBLY_FOSSIL: Plan = [
   ['gasPlant', 2], ['gridNode', 6], ['gunTurret', 3], ['laser', 2], ['windTurbine', 3], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['gridNode', 8], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
 ];
 
-/** How each faction holds its base together, and what it builds after the opening. */
-const WAYS: Record<FactionId, { hub: string; mostHubs: number; clean: Plan; fossil: Plan }> = {
-  consortium: { hub: 'switchyard', mostHubs: 5, clean: CLEAN, fossil: FOSSIL },
-  assembly: { hub: 'gridNode', mostHubs: 12, clean: ASSEMBLY_CLEAN, fossil: ASSEMBLY_FOSSIL },
+/** How each faction holds its base together, what it builds after the opening, and what breaks armour and buildings for it.
+ *  `perCarrier`: how many of those one Wheeled Carrier covers. Raiders cannot deal with infantry, so each gets its own. */
+const WAYS: Record<FactionId, { hub: string; mostHubs: number; breaker: string; perCarrier: number; clean: Plan; fossil: Plan }> = {
+  consortium: { hub: 'switchyard', mostHubs: 5, breaker: 'tank', perCarrier: 2, clean: CLEAN, fossil: FOSSIL },
+  assembly: { hub: 'gridNode', mostHubs: 12, breaker: 'raider', perCarrier: 1, clean: ASSEMBLY_CLEAN, fossil: ASSEMBLY_FOSSIL },
 };
 /** Beyond this it stores power for cloudy spells instead of adding turbines. */
 const MOST_TURBINES = 8;
@@ -238,9 +239,10 @@ export class Computer {
     const worth = this.worth(eyes, this.army(eyes));
     const saving = worth > this.level.armyCreditsPerMinute * floorDiv(eyes.tick, 600) + 500 && this.nextBuilding(eyes) !== undefined;
     if (saving && credits < 2600) return orders;
-    const tanks = count('tank');
-    train('vehicleWorks', count('carrier') * 2 < tanks + foot ? 'carrier' : 'tank');
-    const vehicles = tanks + count('carrier');
+    const { breaker, perCarrier } = this.way;
+    const breakers = count(breaker);
+    train('vehicleWorks', count('carrier') * perCarrier < breakers + foot ? 'carrier' : breaker);
+    const vehicles = breakers + count('carrier');
     if (rifles + missiles < 6 + vehicles) train('barracks', missiles * 2 < rifles + armour - foot ? 'missile' : 'rifle');
     // Drones come in flights of four, and a lost flight is not replaced at once.
     if (this.level.usesDrones && eyes.count('dronePad') > 0 && (this.flight > 0 || eyes.tick >= this.nextFlight) && this.strikeGoal(eyes)) {

@@ -357,7 +357,7 @@ export class Controls {
     else if (key === ' ' && game.lastAlert) scene.rig.lookAt(toScene(game.lastAlert.x), toScene(game.lastAlert.y));
     else {
       const slot = PANEL_KEYS.indexOf(key);
-      const list = game.tab === 'build' ? BUILD_ORDER[game.faction] : TRAIN_ORDER;
+      const list = game.tab === 'build' ? BUILD_ORDER[game.faction] : TRAIN_ORDER[game.faction];
       const type = list[slot];
       if (!type) return;
       this.sound.click();

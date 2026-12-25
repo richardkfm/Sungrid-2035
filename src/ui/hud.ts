@@ -117,7 +117,7 @@ export class Hud {
     };
     this.panels = { build: el('div.cards'), train: el('div.cards') };
     for (const tab of ['build', 'train'] as const) {
-      (tab === 'build' ? Object.values(BUILD_ORDER) : [TRAIN_ORDER]).forEach((order) => order.forEach((type, i) => this.cards.has(type) || this.panels[tab].append(this.card(tab, type, PANEL_KEYS[i]!))));
+      Object.values(tab === 'build' ? BUILD_ORDER : TRAIN_ORDER).forEach((order) => order.forEach((type, i) => this.cards.has(type) || this.panels[tab].append(this.card(tab, type, PANEL_KEYS[i]!))));
     }
     this.dock = el('aside.dock.panel', { 'aria-label': 'Build and train' }, el('div.tabs', {}, pick('build'), pick('train'), powerView()), this.panels.build, this.panels.train);
     const cancel = el('button', { type: 'button' }, 'Cancel');
@@ -143,9 +143,8 @@ export class Hud {
   }
 
   reset(): void {
-    const order = BUILD_ORDER[this.game.faction];
     // In the order of the keys on them. The other faction's cards wait outside of the page.
-    this.panels.build.replaceChildren(...order.map((type) => this.cards.get(type)!.button));
+    for (const [tab, order] of [['build', BUILD_ORDER], ['train', TRAIN_ORDER]] as const) this.panels[tab].replaceChildren(...order[this.game.faction].map((type) => this.cards.get(type)!.button));
     this.feed.replaceChildren();
     this.shownCredits = 0;
     this.earnings = [];
@@ -427,7 +426,7 @@ export class Hud {
   }
 
   private showSquad(types: string[]): void {
-    const kinds = TRAIN_ORDER.filter((t) => types.includes(t));
+    const kinds = TRAIN_ORDER[this.game.faction].filter((t) => types.includes(t));
     const row = el('div.kinds');
     for (const type of kinds) {
       const b = el('button', { type: 'button', title: `Select only: ${nameOf(type)}` }, el('img', { src: this.portraits.get(type) ?? '', alt: nameOf(type) }), el('em', {}, String(types.filter((t) => t === type).length)));

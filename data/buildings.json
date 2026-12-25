@@ -55,7 +55,7 @@
   "vehicleWorks": {
     "name": "Vehicle Works", "about": "Builds vehicles. Needs 24 MW and stands still without it.",
     "credits": 1400, "buildTicks": 200, "hp": 2000, "size": [6, 6], "sightCm": 3000,
-    "load": { "kw": 24000, "priority": 4 }, "unpoweredPermille": 0, "trains": ["buggy", "carrier", "tank", "hauler"], "production": true
+    "load": { "kw": 24000, "priority": 4 }, "unpoweredPermille": 0, "trains": ["buggy", "carrier", "tank", "raider", "hauler"], "production": true
   },
   "dronePad": {
     "name": "Drone Pad", "about": "Launches Strike Drones and reloads them. Does neither without power.",

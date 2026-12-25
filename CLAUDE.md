@@ -24,7 +24,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 ## Simulation
 
 - Whole numbers only: kW, kW x ticks, mHz, permille. Divide with `floorDiv`, `ceilDiv` or `permille` from `src/sim/int.ts`. Convert to MW and Hz for display only.
-- `data/factions.json` says which buildings only one faction builds (`own`) and what each starts with. Everything else is shared. `builds` in `construction.ts` decides, `BUILD_ORDER` in `words.ts` needs a slot for each building, and `WAYS` in `src/ai/computer.ts` a plan for each faction.
+- `data/factions.json` says which buildings and units only one faction has (`own`) and what each starts with. Everything else is shared. `builds` in `construction.ts` decides, `BUILD_ORDER` and `TRAIN_ORDER` in `words.ts` need a slot for each, and `WAYS` in `src/ai/computer.ts` a plan for each faction.
 - Wind is not in the state: `windPermille` in `surroundings.ts` derives it from the sun.
 - No clock, no `Math.random`, no `Math.sin` and similar. When chance is needed, add a seeded whole-number generator to the match state.
 - Everything that affects the outcome lives in the state that `Match.hash()` covers. Break ties by a fixed order, never by chance.
@@ -54,7 +54,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 
 - Frame rate has only been measured without a graphics card. The drawing budget is a stand-in until someone reads `?stats` on a laptop.
 - Only Italy and two players. No saved games.
-- The Assembly has only its Grid Node and Wind Turbine. Its Mobile Rig, Raider, Swarm Truck and Battery Truck are designed but not built, so it still uses the tank, Laser, Drone Pad and Oil Outpost.
+- The Assembly has only its Grid Node, Wind Turbine and Raider. Its Mobile Rig, Swarm Truck and Battery Truck are designed but not built, so it still uses the Laser, Drone Pad and Oil Outpost.
 - Online, each computer holds the whole match, so a changed game could look through the fog of war. Preventing that needs a server that runs the match.
 - Online relies on the free public PeerJS service. A server of our own would be another `Exchange`.
 - From the concept and not built: carriers transporting infantry, sun and light moving with the time of day.

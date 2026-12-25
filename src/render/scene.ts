@@ -78,12 +78,12 @@ const SQUAD: Record<string, [number, number][]> = {
   engineer: [[0, 0]],
 };
 /** Where the upper part of a model sits on the lower one. */
-const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.72, -0.17], carrier: [2.62, -0.83], buggy: [2.52, -0.34], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
+const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.72, -0.17], carrier: [2.62, -0.83], buggy: [2.52, -0.34], raider: [1.5, -1.12], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
 
 /** Where shots leave the weapon: metres in front of the unit and above the ground. */
-const MUZZLES: Record<string, [reach: number, lift: number]> = { tank: [7.05, 2.2], carrier: [2.8, 3], buggy: [1.4, 2.8], rifle: [1.7, 2.3], missile: [1.5, 2.6] };
+const MUZZLES: Record<string, [reach: number, lift: number]> = { tank: [7.05, 2.2], carrier: [2.8, 3], buggy: [1.4, 2.8], raider: [1.2, 2.4], rifle: [1.7, 2.3], missile: [1.5, 2.6] };
 /** How long the barrel takes to come home, and how hard the shot shakes the hull. */
-const KICKS: Record<string, [homeMs: number, shake: number]> = { tank: [900, 0.75], carrier: [260, 0.12], buggy: [130, 0.1] };
+const KICKS: Record<string, [homeMs: number, shake: number]> = { tank: [900, 0.75], carrier: [260, 0.12], buggy: [130, 0.1], raider: [700, 0.35] };
 /** Half the distance between the tracks, for turning on the spot. */
 const TRACK_HALF = 1.7;
 /** Radians of the walk per metre: two steps in 2.9 metres. */
@@ -498,7 +498,7 @@ export class GameScene {
       a.steer += (Math.max(-0.55, Math.min(0.55, (turned / seconds) * 0.35)) - a.steer) * (1 - Math.exp(-seconds * 8));
       // The nose lifts when it sets off and dips when it stops. The road shakes light vehicles more.
       a.springs.speedX -= Math.max(-9, Math.min(9, gain)) * seconds * 0.9;
-      const rough = (type === 'buggy' ? 0.5 : 0.2) * Math.min(1, a.pace / 6) * seconds;
+      const rough = (type === 'buggy' ? 0.5 : type === 'raider' ? 0.35 : 0.2) * Math.min(1, a.pace / 6) * seconds;
       a.springs.speedX += Math.sin(a.left * 1.7) * rough * 6;
       a.springs.speedZ += Math.sin(a.left * 1.1 + 1) * rough * 6;
     }

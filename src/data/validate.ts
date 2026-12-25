@@ -121,13 +121,17 @@ export function validateRules(input: { factions: unknown; grid: unknown; match: 
   }
   for (const [id, u] of Object.entries(rules.units)) if (u.cargo && !u.loadPerTick) fail(`units.${id}.loadPerTick`, 'is missing');
   for (const [id, f] of Object.entries(rules.factions) as [FactionId, Rules['factions'][FactionId]][]) {
-    f.own.forEach((b, i) => known('buildings', b, `factions.${id}.own[${i}]`));
+    f.own.forEach((t, i) => Object.hasOwn(rules.buildings, t) || known('units', t, `factions.${id}.own[${i}]`));
     f.startBuildings.forEach((b, i) => {
       known('buildings', b.type, `factions.${id}.startBuildings[${i}].type`);
       if (!builds(rules, id, b.type)) fail(`factions.${id}.startBuildings[${i}].type`, `names "${b.type}", which belongs to another faction`);
     });
   }
-  rules.match.startUnits.forEach((u, i) => known('units', u, `match.startUnits[${i}]`));
+  rules.match.startUnits.forEach((u, i) => {
+    known('units', u, `match.startUnits[${i}]`);
+    if (Object.values(rules.factions).some((f) => f.own.includes(u))) fail(`match.startUnits[${i}]`, `names "${u}", which only one faction has`);
+  });
+  for (const id of Object.keys(rules.units)) if (Object.hasOwn(rules.buildings, id)) fail(`units.${id}`, 'has the name of a building');
   for (const type of ['headquarters', 'pipeline']) known('buildings', type, 'the simulation');
   known('units', 'tanker', 'the simulation');
   return rules;

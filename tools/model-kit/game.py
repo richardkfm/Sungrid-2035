@@ -24,7 +24,7 @@ mat('burnt', (.05, .043, .038), .9); mat('char', (.02, .019, .018), .95); mat('l
 # What the buildings are made of: cladding light and dark, window glass, bare metal, plain paint, and the lines of light.
 mat('clad', (.50, .53, .55), .4, .25, kind='clad'); mat('cladD', (.06, .07, .08), .42, .35, kind='clad'); mat('pane', (.02, .035, .045), .08, .45, kind='pane'); mat('pvb', (.007, .010, .020), .12, .35, kind='pv'); mat('ceram', (.60, .62, .64), .34); mat('alloy', (.34, .39, .45), .32, .7); mat('gun', (.13, .14, .155), .36, .7)
 mat('conc', (.33, .335, .33), .85); mat('kerb', (.2, .205, .205), .85); mat('gravelR', (.23, .22, .195), .95); mat('courtR', (.10, .16, .18), .85); mat('mil', (.115, .135, .10), .62, .1); mat('milD', (.055, .064, .055), .6, .15); mat('cloth', (.12, .125, .1), .9); mat('glassB', (.012, .02, .028), .08, .5); mat('pipeB', (.02, .16, .45), .35, .2); mat('pipeY', (.62, .42, .03), .4, .1)
-mat('sandP', (.40, .335, .225), .55, .08); mat('sandD', (.215, .18, .12), .6, .1); mat('cladS', (.43, .37, .26), .5, .2, kind='clad'); mat('blade', (.62, .62, .59), .35); mat('mat', (.12, .115, .1), .85)
+mat('sandP', (.40, .335, .225), .55, .08); mat('sandD', (.215, .18, .12), .6, .1); mat('cladS', (.43, .37, .26), .5, .2, kind='clad'); mat('blade', (.62, .62, .59), .35); mat('mat', (.12, .115, .1), .85); mat('net', (.15, .145, .085), .95)
 mat('seam', emit=(.35, .8, 1), power=2.4); MATS['seam']['kind'] = 'seam'; mat('ember', emit=(.8, .16, .02), power=.3); mat('lit', emit=(.5, .66, .78), power=.4)
 
 # Round things get fewer sides: on screen they are a few pixels wide.
@@ -161,6 +161,7 @@ if __name__ == '__main__':
     for n, h, g, k in (('tank', units.tank_hull, units.tank_gun, 1.15), ('carrier', units.carrier_hull, units.carrier_gun, 1.1), ('buggy', units.buggy_hull, units.buggy_gun, 1.15), ('hauler', units.hauler, units.hauler_bed, 1.05)): export(n, h(), k, ground=False, smooth_paint=True); export(n + 'Top', g(), k, ground=False, smooth_paint=True)
     export('tanker', units.tanker(), 1.05, ground=False, smooth_paint=True); export('drone', units.drone_missiles(units.drone(), json.load(open(os.path.join(HERE, '..', '..', 'data', 'units.json')))['drone']['ammo']), 1.2, ground=False, smooth_paint=True); [export(k, units.trooper(k), 1.65, ground=False, smooth_paint=True) for k in ('rifle', 'missile', 'engineer')]
     export('gridNode', buildings.grid_node(), limit=3., smooth_paint=True); export('windTurbine', buildings.wind_turbine(), limit=3., smooth_paint=True)
+    export('raider', units.raider_hull(), 1.12, ground=False, smooth_paint=True); export('raiderTop', units.raider_top(), 1.12, ground=False, smooth_paint=True)
     export('well', well()); [export(f'scrap{k}', scrap(k), 1.2) for k in range(3)]; export('wreck', units.wreck(), 1.12, smooth_paint=True)
     for k in range(3): export(f'olive{k}', gtree('olive', k), 1.1); export(f'cypress{k}', gtree('cypress', k + 9))
     for k in range(2): export(f'pine{k}', gtree('pine', k + 20))
