@@ -94,6 +94,7 @@ async function run(): Promise<void> {
     hud.root.hidden = demo;
     controls.blocked = demo;
     controls.pings.length = 0;
+    controls.reset();
     // The second player starts in the opposite corner, turned by half a circle.
     const side = online?.player === 1 ? -1 : 1;
     const [x, y] = italy.starts[0]!.map((v) => (side === 1 ? v : italy.size - v)) as [number, number];

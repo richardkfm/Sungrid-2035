@@ -105,6 +105,61 @@ test('the Assembly has its own cards, and its turbine joins a Grid Node', async 
   expect(errors).toEqual([]);
 });
 
+test('keys as in C&C: groups, camera places, selecting alike, repair and sell', async ({ page }) => {
+  const errors = await open(page, 'seed=5');
+  const selected = () => page.evaluate(() => window.sungrid.game.squad.map((u) => u.type).sort().join());
+  const goal = () => page.evaluate(() => ({ ...window.sungrid.scene.rig.goal }));
+  const clear = () => page.evaluate(() => window.sungrid.game.select([]));
+  await page.evaluate(() => {
+    const { game } = window.sungrid;
+    game.select([game.ownUnits.find((u) => u.type === 'rifle')!.id]);
+  });
+  await page.keyboard.press('n');
+  expect(await selected()).toBe('rifle,rifle');
+  await page.keyboard.press('Control+2');
+  await clear();
+  await page.keyboard.press('2');
+  expect(await selected()).toBe('rifle,rifle');
+  await clear();
+  await page.keyboard.press('Control+a');
+  expect(await selected()).toBe('buggy,rifle,rifle');
+
+  await page.keyboard.press('Shift+F2');
+  const saved = await goal();
+  await page.evaluate(() => window.sungrid.scene.rig.lookAt(0, 0));
+  await page.keyboard.press('F2');
+  expect(await goal()).toEqual(saved);
+  await page.evaluate(() => window.sungrid.scene.rig.lookAt(0, 0));
+  await page.keyboard.press('Alt+2');
+  expect((await goal()).x).not.toBe(0);
+
+  const click = async (type: string) => {
+    await page.evaluate((wanted) => {
+      const { game, scene } = window.sungrid;
+      const { x, z } = scene.placeOf(game.ownBuildings.find((b) => b.type === wanted)!);
+      scene.rig.lookAt(x, z, true);
+    }, type);
+    await page.waitForTimeout(1500);
+    const box = (await page.locator('canvas.world').boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  await page.keyboard.press('k');
+  await expect(page.locator('.mode')).toContainText('Repair');
+  await click('headquarters');
+  await expect(page.locator('.mode')).toContainText('Nothing to repair');
+  await page.keyboard.press('l');
+  await click('headquarters');
+  await expect(page.locator('.mode')).toContainText('cannot be sold');
+  await click('solarField');
+  await page.waitForFunction(() => !window.sungrid.game.ownBuildings.some((b) => b.type === 'solarField'));
+  // The tool stays in hand until it is put away, and Escape does that before it opens the menu.
+  expect(await page.evaluate(() => window.sungrid.game.tool)).toBe('sell');
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => window.sungrid.game.tool)).toBeUndefined();
+  await expect(page.locator('.menu')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('mouse: a click selects the Headquarters and a right click sends the buggy', async ({ page }) => {
   const errors = await open(page, 'seed=5');
   const at = (id: number) => page.evaluate((i) => window.sungrid.scene.screenOf(i), id);

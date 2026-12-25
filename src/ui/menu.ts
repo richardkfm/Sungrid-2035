@@ -184,13 +184,16 @@ export class Menu {
     ];
     const keys: [string, string][] = window.matchMedia('(pointer: coarse)').matches ? fingers : [
       ['Left click, drag', 'Select. Double click takes all of that type on screen, Shift adds'],
-      ['Right click', 'Move, attack, collect scrap, repair, or set a gathering point'],
+      ['Right click', 'Move, attack, collect scrap, repair, or set a gathering point. With Alt, only move'],
       ['A, then click', 'Attack-move: fight everything on the way'],
       ['S', 'Stop'],
       ['B, V', 'Build panel, train panel. Letters on the cards order them'],
       ['G', 'Power view: cables, supply and use'],
-      ['Shift + 1 to 9', 'Save a group. The number selects it, twice jumps to it'],
-      ['Space, H', 'Jump to the last alert, jump home'],
+      ['K, L', 'Repair, sell: click your buildings one after another'],
+      ['Ctrl + A, N', 'All fighters, all of the selected type: on screen, again on the whole map'],
+      ['Ctrl + 1 to 9', 'Save a group (Shift works too). The number selects it, twice or with Alt jumps to it'],
+      ['Space, H, Home', 'Jump to the last alert, to your base, to the selected units'],
+      ['Shift + F1 to F4', 'Save a camera place. F1 to F4 jump to it'],
       ['Arrows, screen edge', 'Move the camera. Mouse wheel zooms, comma, full stop or the middle button turn it'],
       ['Esc', 'Cancel, or pause'],
     ];

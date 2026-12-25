@@ -10,6 +10,8 @@ import { TRAINERS } from '../ui/words.ts';
 import type { FromSimulation, NetState, Opponent, ToSimulation } from './messages.ts';
 
 export type Tab = 'build' | 'train';
+/** What clicks on own buildings do until the player puts it away. */
+export type Tool = 'repair' | 'sell';
 
 /** How close to the middle of a scrap pile a click has to be. */
 const SCRAP_REACH_CM = 900;
@@ -26,6 +28,7 @@ export class Game {
   placing: string | undefined;
   /** The next left click is an attack-move. */
   aiming = false;
+  tool: Tool | undefined;
   power = false;
   tab: Tab = 'build';
   paused = false;
@@ -72,8 +75,8 @@ export class Game {
     this.online = against.kind === 'online' ? against.start.match : undefined;
     this.selected.clear();
     this.groups.clear();
-    this.placing = undefined;
-    this.aiming = this.power = this.paused = false;
+    this.dropTools();
+    this.power = this.paused = false;
     this.tab = 'build';
     this.lastAlert = undefined;
     this.map = new GameMap(italy);
@@ -160,8 +163,47 @@ export class Game {
   startPlacing(type: string): void {
     const problem = this.lockedBecause(type);
     if (problem) return this.onRefused?.(problem);
-    this.placing = this.placing === type ? undefined : type;
+    const next = this.placing === type ? undefined : type;
+    this.dropTools();
+    this.placing = next;
+  }
+
+  /** Whether the next click has a special meaning. */
+  get busy(): boolean {
+    return this.placing !== undefined || this.aiming || this.tool !== undefined;
+  }
+
+  /** Clicks mean what they usually do again. */
+  dropTools(): void {
+    this.placing = this.tool = undefined;
     this.aiming = false;
+  }
+
+  aim(): void {
+    this.dropTools();
+    this.aiming = true;
+  }
+
+  /** Takes a tool in hand, or puts it away when it already is. */
+  takeTool(tool: Tool): void {
+    const next = this.tool === tool ? undefined : tool;
+    this.dropTools();
+    this.tool = next;
+  }
+
+  /** Uses the tool on whatever was clicked. True when that did something. */
+  useTool(id: number): boolean {
+    const b = this.ownBuildings.find((o) => o.id === id);
+    if (!b) return false;
+    const problem = this.tool === 'sell'
+      ? (b.type === 'headquarters' ? 'The Headquarters cannot be sold' : undefined)
+      : !b.done ? 'Still under construction' : !b.repairing && b.hp >= rules.buildings[b.type]!.hp ? 'Nothing to repair' : undefined;
+    if (problem) {
+      this.onRefused?.(problem);
+      return false;
+    }
+    this.order(this.tool === 'sell' ? { kind: 'sell', building: id } : { kind: 'repair', building: id, on: !b.repairing });
+    return true;
   }
 
   /** Why a building cannot be ordered at all right now. */

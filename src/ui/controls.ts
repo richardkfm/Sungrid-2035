@@ -37,6 +37,8 @@ export class Controls {
   /** The building a place was last looked for, so that a finger gets one offered once. */
   private offered: string | undefined;
   private lastDigit = { at: 0, key: '' };
+  /** Camera places the player saved, by key. */
+  private readonly places = new Map<string, { x: number; z: number; distance: number; yaw: number }>();
 
   constructor(game: Game, scene: GameScene, canvas: HTMLCanvasElement, box: HTMLElement, sound: Sound) {
     this.game = game;
@@ -63,8 +65,8 @@ export class Controls {
       },
       pinch: (factor) => scene.rig.zoom(factor),
       frame: (corners, done) => {
-        this.showBox(done || game.placing || game.aiming ? undefined : corners);
-        if (done && corners && !game.placing && !game.aiming) game.select(this.inBox(...corners));
+        this.showBox(done || game.busy ? undefined : corners);
+        if (done && corners && !game.busy) game.select(this.inBox(...corners));
       },
     });
     window.addEventListener('contextmenu', (e) => {
@@ -131,6 +133,7 @@ export class Controls {
     const { game } = this;
     if (game.placing) return 'place';
     if (game.aiming) return 'attack';
+    if (game.tool) return game.ownBuildings.some((b) => b.id === this.hovered) ? 'tool' : 'no';
     if (!this.hovered) return '';
     const owner = (game.unit(this.hovered) ?? game.building(this.hovered))?.owner;
     return owner === game.view?.player ? 'own' : game.squad.some((u) => rules.units[u.type]!.weapon) ? 'attack' : 'own';
@@ -170,6 +173,7 @@ export class Controls {
     const id = scene.pick(x, y, FINGER_PIXELS);
     if (game.placing) this.pointer = at;
     else if (game.aiming) this.send(at.x, at.z, id, true);
+    else if (game.tool) this.useTool(id);
     else if (game.squad.length === 0 || this.selects(id)) this.click(id || (game.scrapAt(toMap(at.x), toMap(at.z))?.id ?? 0), false);
     else this.send(at.x, at.z, id, false);
   }
@@ -224,7 +228,7 @@ export class Controls {
     if (drag) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > DRAG_PIXELS) drag.moved = true;
       if (drag.button === 1 && drag.moved) this.scene.rig.goal.yaw -= (e.clientX - this.mouse.x) * 0.006;
-      const frame = drag.button === 0 && drag.moved && !this.game.placing && !this.game.aiming;
+      const frame = drag.button === 0 && drag.moved && !this.game.busy;
       this.showBox(frame ? [drag.x, drag.y, e.clientX, e.clientY] : undefined);
     }
     this.track(e);
@@ -239,16 +243,16 @@ export class Controls {
     const at = this.scene.groundAt(e.clientX, e.clientY);
     if (drag.button === 2) {
       if (drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 60) return;
-      if (game.placing || game.aiming) {
-        game.placing = undefined;
-        game.aiming = false;
-      } else this.send(at.x, at.z, this.scene.pick(e.clientX, e.clientY), false);
+      if (game.busy) game.dropTools();
+      else if (e.altKey && game.squad.length > 0) this.go(at.x, at.z);
+      else this.send(at.x, at.z, this.scene.pick(e.clientX, e.clientY), false);
       return;
     }
     if (drag.button !== 0) return;
     if (game.placing) {
       if (game.place(toMap(at.x), toMap(at.z), e.shiftKey)) this.sound.order();
     } else if (game.aiming) this.send(at.x, at.z, this.scene.pick(e.clientX, e.clientY), true);
+    else if (game.tool) this.useTool(this.scene.pick(e.clientX, e.clientY));
     else if (drag.moved) game.select(this.inBox(drag.x, drag.y, e.clientX, e.clientY), e.shiftKey);
     else this.click(this.scene.pick(e.clientX, e.clientY) || (game.scrapAt(toMap(at.x), toMap(at.z))?.id ?? 0), e.shiftKey);
   }
@@ -321,19 +325,41 @@ export class Controls {
     this.ping(x, z, attack);
   }
 
+  /** Only moves, whatever is there: past an enemy, or away from the scrap. */
+  private go(x: number, z: number): void {
+    const { game } = this;
+    game.order({ kind: 'move', units: game.squad.map((u) => u.id), x: toMap(x), y: toMap(z), attack: false });
+    this.ping(x, z, false);
+  }
+
+  private useTool(id: number): void {
+    if (this.game.useTool(id)) this.sound.order();
+  }
+
+  /** Units of the selected types on the screen. Asked again, or when there are no more there, on the whole map. */
+  selectAlike(): void {
+    const { game } = this;
+    const types = new Set(game.squad.map((u) => u.type));
+    if (types.size === 0) return;
+    const all = game.ownUnits.filter((u) => types.has(u.type));
+    const near = all.filter((u) => this.onScreen(u));
+    const more = near.some((u) => !game.selected.has(u.id));
+    game.select((more ? near : all).map((u) => u.id), more);
+    this.sound.click();
+  }
+
   private ping(x: number, z: number, hostile: boolean): void {
     this.pings.push({ x, z, age: 0, hostile });
     this.sound.order();
   }
 
   private key(e: KeyboardEvent): void {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
     const { game, scene } = this;
+    if (e.metaKey || (e.ctrlKey && e.altKey)) return;
+    if (e.ctrlKey || e.altKey) return this.chord(e);
     if (e.key === 'Escape') {
-      if (!this.blocked && (game.placing || game.aiming)) {
-        game.placing = undefined;
-        game.aiming = false;
-      } else if (!this.blocked && game.power) game.power = false;
+      if (!this.blocked && game.busy) game.dropTools();
+      else if (!this.blocked && game.power) game.power = false;
       else this.onMenu?.();
       return;
     }
@@ -346,10 +372,19 @@ export class Controls {
     if (e.repeat) return;
     const digit = /^Digit(\d)$/.exec(e.code)?.[1];
     if (digit) return this.group(digit, e.shiftKey);
+    if (/^F[1-4]$/.test(e.code)) {
+      e.preventDefault();
+      return this.place(e.code, e.shiftKey);
+    }
+    if (e.code === 'Home') return this.lookAtUnits(game.squad);
     const key = e.key.toLowerCase();
     if (key === ' ' || key === 'tab') e.preventDefault();
-    if (key === 'a') game.aiming = game.squad.length > 0;
-    else if (key === 's') this.stop();
+    if (key === 'a') {
+      if (game.squad.length > 0) game.aim();
+    } else if (key === 's') this.stop();
+    else if (key === 'n') this.selectAlike();
+    else if (key === 'k') game.takeTool('repair');
+    else if (key === 'l') game.takeTool('sell');
     else if (key === 'g') game.power = !game.power;
     else if (key === 'b') game.tab = 'build';
     else if (key === 'v') game.tab = 'train';
@@ -366,6 +401,33 @@ export class Controls {
     }
   }
 
+  /** Keys together with Ctrl or Alt. All others stay with the browser. */
+  private chord(e: KeyboardEvent): void {
+    if (this.blocked) return;
+    const digit = /^Digit(\d)$/.exec(e.code)?.[1];
+    const all = e.ctrlKey && e.key.toLowerCase() === 'a';
+    // Alt alone would open the menu bar of some browsers when a forced move is over.
+    if (digit || all || e.key === 'Alt') e.preventDefault();
+    if (e.repeat) return;
+    if (all) this.selectArmy();
+    else if (digit && e.ctrlKey) this.group(digit, true);
+    else if (digit) this.lookAtUnits(this.groupOf(digit));
+  }
+
+  private place(key: string, save: boolean): void {
+    const { rig } = this.scene;
+    if (save) {
+      const { x, z, distance, yaw } = rig.goal;
+      this.places.set(key, { x, z, distance, yaw });
+      this.sound.click();
+    } else Object.assign(rig.goal, this.places.get(key));
+  }
+
+  /** What the player set up in one match means nothing in the next. */
+  reset(): void {
+    this.places.clear();
+  }
+
   stop(): void {
     this.game.order({ kind: 'stop', units: this.game.squad.map((u) => u.id) });
   }
@@ -378,18 +440,26 @@ export class Controls {
   }
 
   private group(digit: string, assign: boolean): void {
-    const { game, scene } = this;
+    const { game } = this;
     if (assign) {
       game.groups.set(digit, game.squad.map((u) => u.id));
       return;
     }
-    const alive = game.ownUnits.filter((u) => game.groups.get(digit)?.includes(u.id));
+    const alive = this.groupOf(digit);
     if (alive.length === 0) return;
     game.select(alive.map((u) => u.id));
     const twice = this.lastDigit.key === digit && performance.now() - this.lastDigit.at < 400;
     this.lastDigit = { key: digit, at: performance.now() };
-    if (!twice) return;
-    const middle = (axis: 'x' | 'y') => alive.reduce((sum, u) => sum + u[axis], 0) / alive.length;
-    scene.rig.lookAt(toScene(middle('x')), toScene(middle('y')));
+    if (twice) this.lookAtUnits(alive);
+  }
+
+  private groupOf(digit: string): UnitView[] {
+    return this.game.ownUnits.filter((u) => this.game.groups.get(digit)?.includes(u.id));
+  }
+
+  private lookAtUnits(units: UnitView[]): void {
+    if (units.length === 0) return;
+    const middle = (axis: 'x' | 'y') => units.reduce((sum, u) => sum + u[axis], 0) / units.length;
+    this.scene.rig.lookAt(toScene(middle('x')), toScene(middle('y')));
   }
 }
