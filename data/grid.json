@@ -13,6 +13,5 @@
   "recoveryPermillePerTick": 140,
   "storeRejoinPermille": 100,
   "storeRestoreLoadsPermille": 250,
-  "hubReachCm": 6000,
   "neighbourReachCm": 4400
 }

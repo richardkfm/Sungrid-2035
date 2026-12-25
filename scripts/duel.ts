@@ -1,18 +1,21 @@
 // Lets the computer play against itself and prints how it went. For balance and stability.
-//   node scripts/duel.ts [matches] [level of player 1] [level of player 2] [first seed]
+//   node scripts/duel.ts [matches] [level of player 1] [level of player 2] [first seed] [faction of player 1] [faction of player 2]
 import { Computer } from '../src/ai/computer.ts';
 import { italy, levels, rules } from '../src/data/index.ts';
 import { Match } from '../src/sim/match.ts';
-import type { PlayerId } from '../src/sim/types.ts';
+import type { FactionId, PlayerId } from '../src/sim/types.ts';
 
-const [matches = '3', one = 'normal', two = 'normal', firstSeed = '1'] = process.argv.slice(2);
+const [matches = '3', one = 'normal', two = 'normal', firstSeed = '1', factionOne = 'consortium', factionTwo = 'consortium'] = process.argv.slice(2);
 const pick = (name: string) => levels[name as keyof typeof levels];
 const minutes = (ticks: number) => `${Math.floor(ticks / 600)}:${String(Math.floor((ticks % 600) / 10)).padStart(2, '0')}`;
 
+const factions = [factionOne, factionTwo] as [FactionId, FactionId];
+if (!factions.every((f) => Object.hasOwn(rules.factions, f))) throw new Error(`Factions are ${Object.keys(rules.factions).join(' and ')}`);
+
 for (let seed = Number(firstSeed); seed < Number(firstSeed) + Number(matches); seed++) {
-  const match = new Match(rules, italy, seed);
+  const match = new Match(rules, italy, seed, factions);
   const { world } = match;
-  const computers = [new Computer(0, pick(one), seed * 7), new Computer(1, pick(two), seed * 13)];
+  const computers = [new Computer(0, pick(one), seed * 7, factions[0]), new Computer(1, pick(two), seed * 13, factions[1])];
   let slowest = 0;
   const began = performance.now();
   while (!match.result && world.tick < 21000) {

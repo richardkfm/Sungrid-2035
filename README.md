@@ -11,8 +11,9 @@ A real-time strategy game that runs in your browser. You build a base in an Ital
 ## What makes it different
 
 - **The grid is the battlefield.** Factories, lasers and drones need electricity. When demand is higher than supply, the frequency falls from 50 Hz and buildings are switched off one after another.
-- **Buildings are the targets.** Cables run underground and cannot be attacked. A Switchyard joins everything around it, so losing the only one splits a base into parts that must survive alone.
+- **Buildings are the targets.** Cables run underground and cannot be attacked. A hub joins everything around it, so losing the only one splits a base into parts that must survive alone.
 - **Every energy source has a price.** Solar costs nothing to run, but needs space and fades under clouds. Gas is steady in any weather, but burns Credits all the time and needs an outpost that you have to defend.
+- **Two factions.** The Consortium holds its base together with a few large Switchyards. The Assembly spreads many small Grid Nodes and builds turbines that give most under clouds.
 - **Two ways to win.** Take the enemy base apart, or charge enough batteries to lock the enemy out of the grid.
 - **A fair computer opponent.** It has three levels, gives the same orders as you and knows only what it has seen.
 
@@ -29,7 +30,7 @@ You need a browser with WebGL 2, which current browsers have. The game is made f
 
 ### Your first match
 
-Choose "Easy" and press "Start match". You begin with a Headquarters, a Switchyard, a Solar Field, a Salvage Yard and a few units. A list in the corner of the screen leads you through the first minutes:
+Choose "Consortium" and "Easy", then press "Start match". You begin with a Headquarters, a Switchyard, a Solar Field, a Salvage Yard and a few units. A list in the corner of the screen leads you through the first minutes:
 
 1. **Build a second Solar Field.** Click it in the build panel, then click a place near your base. A line shows the cable that will connect it.
 2. **Build a Barracks** and train a few squads to protect yourself.
@@ -53,6 +54,15 @@ Choose "Easy" and press "Start match". You begin with a Headquarters, a Switchya
 - Build a second Switchyard early, so that one lost building does not black out the whole base.
 - The game announces clouds 45 seconds ahead. Batteries, hydrogen or gas carry you through them.
 - Gun Turrets work without power. Lasers are stronger, but useless in a blackout.
+
+### The two factions
+
+Choose yours on the start screen. The computer leads the other one. Online, each player chooses in the lobby. Both share all units and most buildings, and differ in these:
+
+| | Consortium | Assembly |
+| --- | --- | --- |
+| Hub | **Switchyard:** reaches 60 m, sturdy, 500 Credits. Two hold a base | **Grid Node:** reaches 35 m, fragile, 200 Credits. Set several in a ring |
+| Clouds | **Hydrogen Plant:** a very large store for long cloudy spells | **Wind Turbine:** 12 MW in clear weather, 20 MW under clouds. Cheap and easy to destroy |
 
 ### Units
 
@@ -106,13 +116,14 @@ The game is an early version, and its name is a working title. Values and balanc
 
 **Playable today**
 
+- Two factions, the Consortium and the Assembly, with two buildings of their own each
 - The Italy map with base building, combat, weather, fog of war and Grid Lockdown
 - Three computer opponents
 - Online matches, one against one
 
-**Next: a second faction**
+**Next: more for the Assembly**
 
-- A second side with its own units and buildings, first on the Italy map
+- Its Mobile Rig, Raider, Swarm Truck and Battery Truck. Until then it uses the Consortium's tank, Laser, Drone Pad and Oil Outpost
 
 **After that: new countries**
 
@@ -125,7 +136,6 @@ The game is an early version, and its name is a working title. Values and balanc
 
 **Ideas, not decided**
 
-- A Battery Truck that brings power to where it is needed
 - Carriers that transport infantry
 - Sun and light that move with the time of day
 - Saved games
@@ -142,6 +152,7 @@ npm run dev        # then open the page it prints
 npm run check      # types, tests and build
 npm run test:e2e   # plays in a real browser, needs `npx playwright install chromium` once
 node scripts/duel.ts 4 normal hard 1   # 4 matches between two computer players, from seed 1
+node scripts/duel.ts 4 normal normal 1 assembly consortium   # the same with factions
 ```
 
 Add these to the address when testing:
@@ -158,7 +169,7 @@ To try online play alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `
 
 | Folder | What it holds |
 | --- | --- |
-| `data/` | All values: units, buildings, match rules, computer levels |
+| `data/` | All values: factions, units, buildings, match rules, computer levels |
 | `src/sim/` | The simulation: whole numbers only, 10 steps per second |
 | `src/ai/` | The computer opponent. Sees only what a player sees |
 | `src/data/` | Loads and checks the JSON files |

@@ -1,16 +1,16 @@
 {
   "hashes": [
-    "b32f5e1f 9b149142 8617dc73",
-    "84cf2aae 8558ba89 426d6d39",
-    "397c5084 f7fb55d0 9396d82",
-    "1536a645 da2e2ad5 5c165ed0",
-    "dbc585e0 eccd88c1 da62f092",
-    "98c7d7fb cce79df6 88fa4311",
-    "1ae3e57c e1400ef6 b0fa2414",
-    "06adc7c1 ee5fee7e e359d13e",
-    "04df25a1 6d5d5d64 99513a5b",
-    "c1b2ec8a 5a21c0a2 70d0f85e",
-    "0c1ee7c1 a9ad1c42 531a7233"
+    "ae718907 9b149142 8617dc73",
+    "67ffa18e 8558ba89 426d6d39",
+    "eee52b90 f7fb55d0 9396d82",
+    "9ef28549 da2e2ad5 9b5fdb19",
+    "4585c64c eccd88c1 e2b2de13",
+    "1e9c90f7 cce79df6 2a3a83b8",
+    "111f1c90 e1400ef6 2b29fccd",
+    "078aaa7d ee5fee7e 54680955",
+    "b80e7773 6d5d5d64 99513a5b",
+    "99e24c3c 5a21c0a2 70d0f85e",
+    "b12ee6b3 a9ad1c42 531a7233"
   ],
   "result": {
     "winner": 1,
@@ -23,5 +23,9 @@
     "easy",
     "hard"
   ],
-  "ticks": 12000
+  "ticks": 12000,
+  "factions": [
+    "consortium",
+    "consortium"
+  ]
 }

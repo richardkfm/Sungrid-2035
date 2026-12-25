@@ -31,6 +31,7 @@ export interface IslandReport {
 
 export interface GridInput {
   sunPermille: number;
+  windPermille: number;
   /** Share of full output each Gas Plant can reach with the fuel it gets. Missing: none. */
   fuelPermille: Map<number, number>;
 }
@@ -44,7 +45,7 @@ export class Grid {
   /** The player's choice of what to switch off first. */
   defenceFirst = true;
   islands: IslandReport[] = [];
-  private last: GridInput = { sunPermille: 0, fuelPermille: new Map() };
+  private last: GridInput = { sunPermille: 0, windPermille: 0, fuelPermille: new Map() };
   private readonly rules: GridRules;
   private readonly types: Record<string, BuildingType>;
 
@@ -71,7 +72,7 @@ export class Grid {
   remove(id: number, darkTicks = 0): void {
     const i = this.nodes.findIndex((n) => n.id === id);
     if (i < 0) return;
-    const hub = (other: number) => this.types[this.node(other)!.type]!.hub === true;
+    const hub = (other: number) => this.types[this.node(other)!.type]!.hubReachCm !== undefined;
     if (darkTicks > 0 && hub(id)) {
       for (const n of this.nodes) {
         const joined = this.cables.filter((c) => c.includes(n.id)).map(([a, b]) => (a === n.id ? b : a));
@@ -117,6 +118,7 @@ export class Grid {
     return (
       (type.steadyKw ?? 0) +
       permille(type.solarKw ?? 0, input.sunPermille) +
+      permille(type.windKw ?? 0, input.windPermille) +
       permille(type.fuelKw ?? 0, input.fuelPermille.get(n.id) ?? 0)
     );
   }

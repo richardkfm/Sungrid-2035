@@ -12,7 +12,7 @@ declare const window: Window & Inside;
 const MOST_CALLS = 150;
 const MOST_TRIANGLES = 1_000_000;
 
-async function open(page: Page, query: string, quality = 'low', shows = '.card'): Promise<string[]> {
+async function open(page: Page, query: string, quality = 'low', shows = '.card', faction?: string): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -21,6 +21,7 @@ async function open(page: Page, query: string, quality = 'low', shows = '.card')
   await page.goto(`/?${query}`);
   await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
   // dispatchEvent instead of click: a software-drawn page is too slow for Playwright's stability checks.
+  if (faction) await page.getByRole('radio', { name: faction }).dispatchEvent('click');
   await page.getByText('Start match').dispatchEvent('click');
   await expect(page.locator(shows).first()).toBeVisible();
   await page.waitForFunction(() => window.sungrid.game.view !== undefined);
@@ -84,6 +85,23 @@ test('a player can build, train, see the power view, pause and give up', async (
   await expect(page.locator('.card[data-type=rifle]')).toBeVisible();
   await page.getByText('Give up').dispatchEvent('click');
   await expect(page.locator('.menu')).toContainText('Defeat', { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
+test('the Assembly has its own cards, and its turbine joins a Grid Node', async ({ page }) => {
+  const errors = await open(page, 'seed=5&speed=3', 'low', '.card', 'Assembly');
+  await expect(page.locator('.card[data-type=gridNode]')).toBeVisible();
+  await expect(page.locator('.card[data-type=switchyard]')).toHaveCount(0);
+  await expect(page.locator('.card[data-type=windTurbine]')).toContainText('+12–20 MW');
+  // The letter on the card works, too.
+  await page.keyboard.press('c');
+  await expect(page.locator('.mode')).toContainText('Wind Turbine');
+  await page.keyboard.press('Escape');
+  expect(await build(page, 'windTurbine')).toBe(true);
+  await page.waitForFunction(() => window.sungrid.game.ownBuildings.some((b) => b.type === 'windTurbine' && b.outputKw === 12_000));
+  await expect(page.locator('.sky')).toContainText('wind 60%');
+  await page.keyboard.press('g');
+  await expect(page.locator('.grid-panel')).toContainText('One grid, 6 buildings');
   expect(errors).toEqual([]);
 });
 

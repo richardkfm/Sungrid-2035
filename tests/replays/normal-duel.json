@@ -1,24 +1,24 @@
 {
   "hashes": [
-    "de0dffd7 4aeb2ce4 ef9f5116",
-    "32a485c7 520078da 317fef77",
-    "a7b0fbd2 95aaa5c1 e8eddbed",
-    "ac12f1b3 89e77a8f fb835575",
-    "0c025f48 b4e3f550 edc7fed6",
-    "a8ea2fb7 70cfc35e 9631e644",
-    "6a927e20 6ad29b73 bf8dd977",
-    "f3eedbd4 74ac21cd 79cfa34a",
-    "44f705ee 49c445d 961c1784",
-    "8bcdcd75 acf3f4b7 88b9a5b1",
-    "281138e7 4dee7135 e5b51291",
-    "bb57ce35 d5b46fad 670ff209",
-    "e094c011 9ee05e99 85fe6065",
-    "f6caf688 6a2aeb75 2264264b",
-    "e3b86575 21df8119 a4d04b99",
-    "46ed93e7 9808d01e a8c62b4b",
-    "2b347511 360c19f3 6e2dfabb",
-    "ec8139de 8db488cf f591cbb",
-    "f266ddaa 5839e82 22af76b3"
+    "85180887 4aeb2ce4 ef9f5116",
+    "256844f3 520078da 317fef77",
+    "4d27b4f0 95aaa5c1 e8eddbed",
+    "3fb69433 89e77a8f fb835575",
+    "13e2ce50 b4e3f550 edc7fed6",
+    "3eda97d5 70cfc35e 9631e644",
+    "e4d1fe20 1bfb91a2 747d52d6",
+    "f46bed14 acc23146 13a20ac3",
+    "9c6aa426 f4ab1616 fa85d069",
+    "89c8ea45 cc22178e 67773e08",
+    "0c1195a7 6cca1c00 c733cf7c",
+    "6d264fed 8b66af48 be351e24",
+    "6518dda1 149c7b2c c5e41908",
+    "36bebb50 8a1229d0 d640d412",
+    "d1310d65 ee76de1a 9928cc34",
+    "2e4d6573 6d7c7b1f 8c330f12",
+    "ef48aaf1 360c19f3 709d3062",
+    "d2aef57a 8db488cf 1aea6422",
+    "0d53b114 5839e82 7857d04a"
   ],
   "result": {
     "winner": 0,
@@ -31,5 +31,9 @@
     "normal",
     "normal"
   ],
-  "ticks": 18000
+  "ticks": 18000,
+  "factions": [
+    "consortium",
+    "consortium"
+  ]
 }

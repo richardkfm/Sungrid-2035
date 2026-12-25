@@ -117,7 +117,7 @@ export class Hud {
     };
     this.panels = { build: el('div.cards'), train: el('div.cards') };
     for (const tab of ['build', 'train'] as const) {
-      (tab === 'build' ? BUILD_ORDER : TRAIN_ORDER).forEach((type, i) => this.panels[tab].append(this.card(tab, type, PANEL_KEYS[i]!)));
+      (tab === 'build' ? Object.values(BUILD_ORDER) : [TRAIN_ORDER]).forEach((order) => order.forEach((type, i) => this.cards.has(type) || this.panels[tab].append(this.card(tab, type, PANEL_KEYS[i]!))));
     }
     this.dock = el('aside.dock.panel', { 'aria-label': 'Build and train' }, el('div.tabs', {}, pick('build'), pick('train'), powerView()), this.panels.build, this.panels.train);
     const cancel = el('button', { type: 'button' }, 'Cancel');
@@ -143,6 +143,9 @@ export class Hud {
   }
 
   reset(): void {
+    const order = BUILD_ORDER[this.game.faction];
+    // In the order of the keys on them. The other faction's cards wait outside of the page.
+    this.panels.build.replaceChildren(...order.map((type) => this.cards.get(type)!.button));
     this.feed.replaceChildren();
     this.shownCredits = 0;
     this.earnings = [];
@@ -284,6 +287,8 @@ export class Hud {
     const kind = (b ?? u)!;
     const facts: string[] = [];
     if (b?.solarKw) facts.push(`+${megawatts(b.solarKw)} MW in full sun`);
+    if (b?.windKw) facts.push(`+${windRange(b.windKw)} MW, most under clouds`);
+    if (b?.hubReachCm) facts.push(`Joins what is within ${b.hubReachCm / 100} m`);
     if (b?.fuelKw) facts.push(`+${megawatts(b.fuelKw)} MW, ${rules.match.fuelCreditsPerMinute} Credits a minute`);
     if (b?.load) facts.push(`Uses ${megawatts(b.load.kw)} MW`);
     if (u?.weapon) {
@@ -571,7 +576,7 @@ export class Hud {
       ['Build a Barracks and train a few squads', has('barracks') && u.filter((o) => o.type === 'rifle' || o.type === 'missile').length > 3],
       ['Train a third Hauler for more Credits', u.filter((o) => o.type === 'hauler').length > 2],
       ['Build a Vehicle Works. It needs 24 MW', has('vehicleWorks')],
-      ['Add a Battery Hall for cloudy spells', has('batteryHall') || has('gasPlant')],
+      this.game.faction === 'assembly' ? ['Add a Wind Turbine for cloudy spells', has('windTurbine', 'gasPlant')] : ['Add a Battery Hall for cloudy spells', has('batteryHall', 'gasPlant')],
       ['Find the enemy base with a Scout Buggy', view.buildings.some((o) => o.owner !== view.player)],
       ['Destroy every building that makes units', false],
     ];
@@ -599,9 +604,16 @@ export class Hud {
 function powerMark(type: string): HTMLElement {
   const kind = rules.buildings[type];
   const made = kind?.solarKw ?? kind?.fuelKw;
+  if (kind?.windKw) return el('span.mark.gives', {}, `+${windRange(kind.windKw, '–')} MW`);
   if (made) return el('span.mark.gives', {}, `+${megawatts(made)} MW`);
   if (kind?.store) return el('span.mark.stores', {}, 'Stores');
   return el('span.mark', {}, kind?.load ? `−${megawatts(kind.load.kw)} MW` : '');
+}
+
+/** What a turbine gives in clear weather and under clouds. */
+function windRange(windKw: number, to = ' to '): string {
+  const { clearWindPermille, cloudWindPermille } = rules.match.weather;
+  return `${megawatts((windKw * clearWindPermille) / 1000)}${to}${megawatts((windKw * cloudWindPermille) / 1000)}`;
 }
 
 const bar = (): HTMLElement => el('div.bar', {}, el('i'));
@@ -615,10 +627,10 @@ function setBar(node: HTMLElement, share: number): void {
 function powerText(b: BuildingView, kind: BuildingType, dark: boolean): [string, string] | undefined {
   if (kind.offGrid) return undefined;
   if (dark) return ['Dark', 'off'];
-  if (kind.solarKw) return [`+${megawatts(b.outputKw)} MW`, 'gives'];
+  if (kind.solarKw || kind.windKw) return [`+${megawatts(b.outputKw)} MW`, 'gives'];
   if (kind.fuelKw) return !b.running ? ['Shut down', 'off'] : b.outputKw === 0 ? ['No fuel', 'off'] : [`Gas +${megawatts(b.outputKw)} MW`, 'burns'];
   if (kind.store) return [`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% stored`, 'stores'];
-  if (kind.hub) return ['Hub', 'plain'];
+  if (kind.hubReachCm) return ['Hub', 'plain'];
   if (kind.steadyKw) return ['Own generator', 'plain'];
   if (!kind.load) return undefined;
   return b.lit ? [`−${megawatts(kind.load.kw)} MW`, 'takes'] : ['Switched off', 'off'];

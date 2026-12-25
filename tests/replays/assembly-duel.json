@@ -1,0 +1,38 @@
+{
+  "hashes": [
+    "79d310bc 9810d23 4c0c09f3",
+    "4f2cf86e b4e0ca60 70a4b046",
+    "6da0b8fc b0efe29 ed5211e",
+    "bbb06f45 8f403c3e afa73948",
+    "034c12c2 228f460f a84eccc7",
+    "7a1ce03e 61ed4ca0 fa013969",
+    "f2c9884f b05ef477 ea57275a",
+    "a413cd31 a8cb3c87 d83e67e",
+    "7ec2fa4a 30bf4fba 97525770",
+    "ae815946 bd567488 3fd290ea",
+    "d10b4ba5 c92908d3 130986df",
+    "9964b7a4 aea7b55 447c9163",
+    "851c34b1 6ca068a 7dc42e1c",
+    "799a4b73 9483b304 87e73247",
+    "733cef03 6f3e1ea2 f8291b14",
+    "9583a95d a0bc5ecf eee3f65b",
+    "bcd02c98 fee7b7bb d979aa28",
+    "fe4faeaa 4206b8dd 1c604165",
+    "cdb4ccf4 243e238c e488e293",
+    "ae1df67e d5839d73 48834449",
+    "ae1df67e d5839d73 48834449"
+  ],
+  "result": null,
+  "about": "The Assembly against the Consortium, both normal.",
+  "seed": 16,
+  "sides": [
+    "normal",
+    "normal"
+  ],
+  "factions": [
+    "assembly",
+    "consortium"
+  ],
+  "timeline": [],
+  "ticks": 12000
+}

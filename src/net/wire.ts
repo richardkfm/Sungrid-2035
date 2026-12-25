@@ -1,6 +1,6 @@
 // What two browsers say to each other. Everything that arrives is checked here before any other code sees it.
 import { rules } from '../data/index.ts';
-import type { Order, PlayerId } from '../sim/types.ts';
+import type { FactionId, Order, PlayerId } from '../sim/types.ts';
 
 /** One player's orders for one tick. There is exactly one packet per player and tick, usually without orders. */
 export interface Packet {
@@ -19,11 +19,12 @@ export type Message =
   | { kind: 'hello'; build: string; name: string; token: string }
   /** Somebody else already has the second seat. */
   | { kind: 'full' }
-  | { kind: 'ready'; ready: boolean }
+  /** Says who the sender leads, too, and comes whenever one of the two changes. */
+  | { kind: 'ready'; ready: boolean; faction: FactionId }
   | { kind: 'ping'; at: number }
   | { kind: 'pong'; at: number }
-  /** From the one who opened the game. `guest` is the side the other one plays. */
-  | { kind: 'start'; match: number; seed: number; guest: PlayerId; speed: number }
+  /** From the one who opened the game. `guest` is the side the other one plays, `factions` who leads what, by player. */
+  | { kind: 'start'; match: number; seed: number; guest: PlayerId; factions: [FactionId, FactionId]; speed: number }
   | { kind: 'packet'; match: number; packet: Packet }
   | { kind: 'bye' };
 
@@ -55,6 +56,7 @@ const ORDERS: { [K in Order['kind']]: Record<Exclude<keyof Extract<Order, { kind
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isWhole = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const isFaction = (v: unknown): v is FactionId => typeof v === 'string' && Object.hasOwn(rules.factions, v);
 const isText = (v: unknown, most: number): v is string => typeof v === 'string' && v.length <= most;
 
 function fits(value: unknown, field: Field): boolean {
@@ -108,13 +110,15 @@ export function readMessage(text: unknown): Message | undefined {
   switch (m.kind) {
     case 'hello': return isText(m.build, 40) && isText(m.name, 200) && isText(m.token, 40) ? { kind: 'hello', build: m.build, name: cleanName(m.name), token: m.token } : undefined;
     case 'full': return { kind: 'full' };
-    case 'ready': return typeof m.ready === 'boolean' ? { kind: 'ready', ready: m.ready } : undefined;
+    case 'ready': return typeof m.ready === 'boolean' && isFaction(m.faction) ? { kind: 'ready', ready: m.ready, faction: m.faction } : undefined;
     case 'ping': return isWhole(m.at) ? { kind: 'ping', at: m.at } : undefined;
     case 'pong': return isWhole(m.at) ? { kind: 'pong', at: m.at } : undefined;
     case 'start': {
-      const { match, seed, guest, speed } = m;
+      const { match, seed, guest, factions, speed } = m;
       if (!isWhole(match) || !isWhole(seed) || (guest !== 0 && guest !== 1) || !isWhole(speed) || speed < 1 || speed > 20) return undefined;
-      return { kind: 'start', match, seed, guest, speed };
+      if (!Array.isArray(factions) || factions.length !== 2) return undefined;
+      const [one, two] = factions as unknown[];
+      return isFaction(one) && isFaction(two) ? { kind: 'start', match, seed, guest, factions: [one, two], speed } : undefined;
     }
     case 'packet': {
       const packet = readPacket(m.packet);

@@ -14,6 +14,7 @@
   --bad: #ff7a66;
   --good: #8fdc94;
   --sun: #ffd25e;
+  --wind: #7fd8c4;
   --gas: #f08a6b;
   --store: #8ccdf5;
   --own: #b9c1c7;
@@ -70,6 +71,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .scale u:first-child { border-radius: 5px 0 0 5px }
 .scale u.narrow { padding: 0; font-size: 0 }
 .scale .sun { background: var(--sun) }
+.scale .wind { background: var(--wind) }
 .scale .own { background: var(--own) }
 .scale .gas { background: var(--gas) }
 .scale .store { background: var(--store) }
@@ -309,10 +311,12 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .start h1 { color: var(--deep); font-size: clamp(44px, 9vw, 112px); line-height: 0.9; letter-spacing: -0.02em }
 .start .lead { width: fit-content; max-width: 36ch; margin-top: 14px; padding: 7px 14px 9px; background: var(--panel); border-radius: 10px; color: var(--ink); line-height: 1.25 }
 .begin { width: min(560px, 100%); padding: 16px; display: grid; gap: 12px; background: var(--panel); border-radius: 14px }
-.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
-.levels button { min-height: 48px; background: var(--card); font-size: 18px }
-.levels [aria-checked='true'], .levels [aria-checked='true']:hover { background: var(--ink) !important; color: var(--deep) }
-.about { color: var(--dim); min-height: 2.7em }
+.choice { width: 100%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px }
+.choice span { grid-column: 1 / -1; color: var(--dim); font-size: 15px; line-height: 1.1 }
+.choice button { grid-column: span 2; min-height: 48px; background: var(--card); font-size: 18px }
+.factions button { grid-column: span 3 }
+.choice [aria-checked='true'], .choice [aria-checked='true']:hover { background: var(--ink) !important; color: var(--deep) }
+.about { color: var(--dim); min-height: 2.7em; line-height: 1.25 }
 .begin > .primary { min-height: 58px; font-size: 23px; font-weight: 700 }
 .begin .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
 .begin .row button { min-height: 48px; padding: 0 6px; background: var(--card); font-size: 16px }
@@ -361,6 +365,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
   .start h1 { font-size: 56px }
   .start .lead { font-size: 17px }
   .begin { padding: 12px; gap: 8px }
+  .choice button { min-height: 40px }
   .begin > .primary { min-height: 50px }
   .about { min-height: 0 }
 }

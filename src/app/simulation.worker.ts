@@ -76,8 +76,8 @@ scope.onmessage = ({ data }) => {
   }
 };
 
-function start({ match: number, seed, speed, against }: Extract<ToSimulation, { kind: 'start' }>): void {
-  match = new Match(rules, italy, seed);
+function start({ match: number, seed, speed, against, factions }: Extract<ToSimulation, { kind: 'start' }>): void {
+  match = new Match(rules, italy, seed, factions);
   matchNumber = number;
   tickMs = 1000 / rules.match.ticksPerSecond / speed;
   demo = against.kind === 'demo';
@@ -86,9 +86,9 @@ function start({ match: number, seed, speed, against }: Extract<ToSimulation, { 
   lockstep = undefined;
   if (against.kind !== 'online') {
     const level = levels[against.kind === 'demo' ? 'normal' : against.level];
-    computers.push(new Computer(1, level, seed ^ 0x5bd1e995));
+    computers.push(new Computer(1, level, seed ^ 0x5bd1e995, factions[1]));
     // Behind the menu, two computers play each other.
-    if (demo) computers.push(new Computer(0, level, seed ^ 0x1b873593));
+    if (demo) computers.push(new Computer(0, level, seed ^ 0x1b873593, factions[0]));
   }
   paused = waiting = unsent = toldOver = false;
   unsentEvents = [];

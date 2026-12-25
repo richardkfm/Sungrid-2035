@@ -2,7 +2,7 @@
 import type { LevelId } from '../data/validate.ts';
 import type { OnlineStart } from '../net/room.ts';
 import type { Packet } from '../net/wire.ts';
-import type { Order } from '../sim/types.ts';
+import type { FactionId, Order } from '../sim/types.ts';
 import type { PlayerView } from '../sim/view.ts';
 
 /** `demo`: two computers play each other behind the start screen. */
@@ -12,7 +12,7 @@ export type Opponent = { kind: 'computer'; level: LevelId } | { kind: 'demo' } |
 export const COUNTDOWN_MS = 3000;
 
 export type ToSimulation =
-  | { kind: 'start'; match: number; seed: number; speed: number; against: Opponent }
+  | { kind: 'start'; match: number; seed: number; speed: number; against: Opponent; factions: [FactionId, FactionId] }
   | { kind: 'order'; order: Order }
   | { kind: 'pause'; paused: boolean }
   /** The page has shown the last view and is ready for the next. */

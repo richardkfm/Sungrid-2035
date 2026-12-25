@@ -1,9 +1,11 @@
 // Words and keys the interface uses.
 import { rules } from '../data/index.ts';
+import type { FactionId } from '../sim/types.ts';
 import type { AlertKind } from '../sim/world.ts';
 
 /** In the order of the build panel. The Headquarters cannot be built and pipelines are laid from their outpost. */
-export const BUILD_ORDER = ['solarField', 'batteryHall', 'salvageYard', 'barracks', 'vehicleWorks', 'dronePad', 'gunTurret', 'laser', 'switchyard', 'fuelOutpost', 'gasPlant', 'hydrogenPlant'];
+const buildOrder = (hub: string, last: string) => ['solarField', 'batteryHall', 'salvageYard', 'barracks', 'vehicleWorks', 'dronePad', 'gunTurret', 'laser', hub, 'fuelOutpost', 'gasPlant', last];
+export const BUILD_ORDER: Record<FactionId, string[]> = { consortium: buildOrder('switchyard', 'hydrogenPlant'), assembly: buildOrder('gridNode', 'windTurbine') };
 export const TRAIN_ORDER = ['rifle', 'missile', 'engineer', 'buggy', 'carrier', 'tank', 'hauler', 'drone'];
 /** Position in the panel decides the key. Leaves out the letters with a fixed meaning, and Y and Z, which trade places between keyboards. */
 export const PANEL_KEYS = ['q', 'w', 'e', 'r', 't', 'u', 'i', 'o', 'p', 'd', 'f', 'c'];

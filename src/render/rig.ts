@@ -20,6 +20,7 @@ attribute vec3 aPivot;
 attribute vec4 aMotion;
 attribute vec4 iPose;
 vec3 turnX(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c); }
+vec3 turnZ(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
 vec3 turnY(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s); }
 void pose(inout vec3 at, inout vec3 facing) {
   int kind = int(aMotion.x + 0.5);
@@ -64,6 +65,7 @@ void pose(inout vec3 at, inout vec3 facing) {
     else if (kind == 16) { float n = radians(aMotion.y) * sin(iPose.x * 0.2); at = aPivot + turnX(arm, n); facing = turnX(facing, n); } // nods
     else if (kind == 17) at.y -= reach * sin(iPose.x * 0.2); // goes up and down with it
     else if (kind == 18) at.y = aPivot.y + arm.y * iPose.z; // how full the store is
+    else if (kind == 19) { at = aPivot + turnZ(arm, a); facing = turnZ(facing, a); } // wind rotor, facing the front
   }
 }`;
 

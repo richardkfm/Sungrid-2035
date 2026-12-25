@@ -10,12 +10,12 @@ import { readCode, Room } from '../net/room.ts';
 import { loadAssets } from '../render/assets.ts';
 import { GameScene, toMap, toScene } from '../render/scene.ts';
 import { cornerFor } from '../sim/construction.ts';
-import { CELL_CM } from '../sim/types.ts';
+import { CELL_CM, type FactionId } from '../sim/types.ts';
 import { Controls } from '../ui/controls.ts';
 import { el, setText } from '../ui/dom.ts';
 import { Hud, SHORT_WAIT_MS } from '../ui/hud.ts';
 import { Lobby } from '../ui/lobby.ts';
-import { Menu, loadSettings } from '../ui/menu.ts';
+import { Menu, loadSettings, otherFaction } from '../ui/menu.ts';
 import { Minimap } from '../ui/minimap.ts';
 import { Sound } from '../ui/sound.ts';
 import { BUILD_ORDER, TRAIN_ORDER } from '../ui/words.ts';
@@ -37,7 +37,7 @@ async function run(): Promise<void> {
   const canvas = el('canvas.world');
   app.append(canvas);
   const scene = new GameScene(canvas, assets, settings.quality);
-  const portraits = scene.portraits([...BUILD_ORDER, 'headquarters', 'pipeline', ...TRAIN_ORDER, 'tanker'], 192, 132, '#2c2f33');
+  const portraits = scene.portraits([...Object.values(BUILD_ORDER).flat(), 'headquarters', 'pipeline', ...TRAIN_ORDER, 'tanker'], 192, 132, '#2c2f33');
   const sound = new Sound(settings.volume);
   const game = new Game();
   const hud = new Hud(game, sound, portraits);
@@ -83,12 +83,13 @@ async function run(): Promise<void> {
     playing = !demo;
     ended = left = asking = false;
     round++;
-    scene.reset();
-    hud.reset();
     hud.opponent = online && room?.them?.name;
     against = opponent.kind === 'computer' ? levels[opponent.level].name : `against ${hud.opponent}`;
     startsAt = online ? performance.now() + COUNTDOWN_MS : 0;
-    game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.speed ?? speed);
+    const factions: [FactionId, FactionId] = [settings.faction, otherFaction(settings.faction)];
+    game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.factions ?? factions, online?.speed ?? speed);
+    scene.reset();
+    hud.reset();
     document.body.classList.toggle('playing', !demo);
     hud.root.hidden = demo;
     controls.blocked = demo;
@@ -158,7 +159,7 @@ async function run(): Promise<void> {
   const enter = (host: boolean, name: string): Room => {
     if (host) leaveRoom();
     else room?.leave();
-    const r = new Room(new PeerExchange(localExchange), { host, name, build: __RULES__, ...(localExchange ? { seed: fixedSeed, speed } : {}) });
+    const r = new Room(new PeerExchange(localExchange), { host, name, faction: settings.faction, build: __RULES__, ...(localExchange ? { seed: fixedSeed, speed } : {}) });
     room = r;
     let lastNews = '';
     r.onChange = () => {
@@ -203,6 +204,11 @@ async function run(): Promise<void> {
   lobby.onOpen = (name) => void enter(true, name).open();
   lobby.onJoin = (name, code) => void enter(false, name).join(code);
   lobby.onReady = (ready) => room?.setReady(ready);
+  lobby.onFaction = (faction) => {
+    settings.faction = faction;
+    menu.save();
+    room?.setFaction(faction);
+  };
   lobby.onLeave = () => {
     const failed = room?.state === 'closed';
     leaveRoom();

@@ -24,10 +24,6 @@ def cable(p, pts, r=.03, m='steel'):
 def bolts(p, pts, axis, m='gun', r=.035): [turned(p, q, axis, [(r, 0), (r * .8, .025)], m, 6, False, (False, True)) for q in pts]
 
 
-def canister(p, x, y, z, m='milD', w=.2, d=.38, h=.46):
-    block(p, x, y, z, w, d, h, m, .04); p.box(x, y, z + h, w * .3, d * .55, .04, 'gun'); p.box(x, y - d * .5, z + h * .15, w * .5, .015, h * .6, 'gun')
-
-
 def roll(p, x, y, z, long, r=.13, m='cloth'):
     """A rolled tarpaulin across the vehicle, with two straps."""
     tube(p, (x - long / 2, y, z + r), (x + long / 2, y, z + r), r, m, n=8); [tube(p, (x + k * long * .28 - .025, y, z + r), (x + k * long * .28 + .025, y, z + r), r * 1.08, 'dark', n=8) for k in (-1, 1)]

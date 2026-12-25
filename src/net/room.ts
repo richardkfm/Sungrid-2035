@@ -1,10 +1,11 @@
 // Two players and the way from an invite to a match and back. Knows nothing about the picture.
-import type { PlayerId } from '../sim/types.ts';
+import type { FactionId, PlayerId } from '../sim/types.ts';
 import { CodeTaken, NoConnection, type Exchange, type Link } from './exchange.ts';
 import { cleanName, readMessage, type Message, type Packet } from './wire.ts';
 
 export interface Seat {
   name: string;
+  faction: FactionId;
   ready: boolean;
 }
 
@@ -12,6 +13,8 @@ export interface OnlineStart {
   match: number;
   seed: number;
   player: PlayerId;
+  /** Who leads what, by player. */
+  factions: [FactionId, FactionId];
   speed: number;
   /** Round trip in ms, measured in the lobby. */
   roundTrip: number;
@@ -79,11 +82,11 @@ export class Room {
   private readonly speed: number;
 
   /** `build` differs whenever two versions could play a match differently. */
-  constructor(exchange: Exchange, options: { host: boolean; name: string; build: string; seed?: number | undefined; speed?: number }) {
+  constructor(exchange: Exchange, options: { host: boolean; name: string; faction: FactionId; build: string; seed?: number | undefined; speed?: number }) {
     this.exchange = exchange;
     this.host = options.host;
     this.build = options.build;
-    this.me = { name: cleanName(options.name), ready: false };
+    this.me = { name: cleanName(options.name), faction: options.faction, ready: false };
     this.seed = () => options.seed ?? random(2 ** 31);
     this.speed = options.speed ?? 1;
     this.timer = setInterval(() => this.watch(), 1000);
@@ -118,9 +121,15 @@ export class Room {
 
   setReady(ready: boolean): void {
     this.me.ready = ready;
-    this.say({ kind: 'ready', ready });
+    this.sayReady();
     this.onChange?.();
     this.startIfReady();
+  }
+
+  setFaction(faction: FactionId): void {
+    this.me.faction = faction;
+    this.sayReady();
+    this.onChange?.();
   }
 
   sendPacket(match: number, packet: Packet): void {
@@ -171,6 +180,10 @@ export class Room {
 
   private say(message: Message): void {
     this.link?.send(JSON.stringify(message));
+  }
+
+  private sayReady(): void {
+    this.say({ kind: 'ready', ready: this.me.ready, faction: this.me.faction });
   }
 
   /** Host: somebody connected. The seat is given only once they have said who they are. */
@@ -242,16 +255,18 @@ export class Room {
       if (this.link === link) this.cut();
     };
     if (returning) {
-      this.say({ kind: 'ready', ready: this.me.ready });
+      this.sayReady();
       if (this.state === 'match' && this.lastStart) this.say(this.lastStart);
       this.onChange?.();
       return this.onBack?.();
     }
-    this.them = { name, ready: false };
+    // Who they lead comes with their first message.
+    this.them = { name, faction: 'consortium', ready: false };
     this.me.ready = false;
     this.note = undefined;
     this.trips = [];
     this.roundTrip = undefined;
+    this.sayReady();
     this.become('lobby');
     this.ping();
   }
@@ -262,7 +277,7 @@ export class Room {
     if (this.state !== 'match' || message?.kind === 'packet') this.silent = 0;
     switch (message?.kind) {
       case 'ready':
-        if (this.them) this.them.ready = message.ready;
+        if (this.them) [this.them.ready, this.them.faction] = [message.ready, message.faction];
         this.onChange?.();
         this.startIfReady();
         break;
@@ -276,7 +291,7 @@ export class Room {
         break;
       case 'start':
         // Binding even if this player has just changed their mind: the host is already playing.
-        if (!this.host && this.state === 'lobby' && message.match > this.matchNumber) this.begin(message.match, message.seed, message.guest, message.speed);
+        if (!this.host && this.state === 'lobby' && message.match > this.matchNumber) this.begin(message.match, message.seed, message.guest, message.factions, message.speed);
         break;
       case 'packet':
         if (this.state === 'match' && message.match === this.matchNumber) this.onPacket?.(message.match, message.packet);
@@ -295,17 +310,19 @@ export class Room {
     // Chance decides who starts where.
     const guest = random(2) as PlayerId;
     const [match, seed] = [this.matchNumber + 1, this.seed()];
-    this.lastStart = { kind: 'start', match, seed, guest, speed: this.speed };
+    const { me, them } = this;
+    const factions: [FactionId, FactionId] = guest === 0 ? [them.faction, me.faction] : [me.faction, them.faction];
+    this.lastStart = { kind: 'start', match, seed, guest, factions, speed: this.speed };
     this.say(this.lastStart);
-    this.begin(match, seed, guest === 0 ? 1 : 0, this.speed);
+    this.begin(match, seed, guest === 0 ? 1 : 0, factions, this.speed);
   }
 
-  private begin(match: number, seed: number, player: PlayerId, speed: number): void {
+  private begin(match: number, seed: number, player: PlayerId, factions: [FactionId, FactionId], speed: number): void {
     this.matchNumber = match;
     this.me.ready = this.them!.ready = false;
     this.silent = 0;
     this.become('match');
-    this.onStart?.({ match, seed, player, speed, roundTrip: this.roundTrip ?? 100 });
+    this.onStart?.({ match, seed, player, factions, speed, roundTrip: this.roundTrip ?? 100 });
   }
 
   /** The connection broke. There is time to get it back, also after a match: the other side may still need the last orders. */

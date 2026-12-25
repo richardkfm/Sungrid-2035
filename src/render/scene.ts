@@ -1,6 +1,7 @@
 // The 3D picture of a match. It gets the player's view ten times a second and draws smooth movement in between.
 import * as THREE from 'three';
 import { italy, rules } from '../data/index.ts';
+import { windPermille } from '../sim/surroundings.ts';
 import { CELL_CM } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
@@ -389,7 +390,9 @@ export class GameScene {
     // Machines run up and down slowly when the power comes and goes. Nobody knows what a remembered building does.
     const works = b.done && b.lit && !b.remembered;
     a.walk += ((works ? 1 : 0) - a.walk) * (1 - Math.exp(-seconds * 1.2));
-    a.left = (a.left + seconds * 9 * a.walk) % CLOCK;
+    // A turbine shows how much wind there is.
+    const pace = type.windKw ? windPermille(rules.match, view.weather.sunPermille) / 1000 : 1;
+    a.left = (a.left + seconds * 9 * a.walk * pace) % CLOCK;
     const inside = this.crowd.inView(x, y, z, 24);
     if (inside && works) this.exhaust(b, x, y, z, seconds);
     this.crowd.add(b.type, x, y, z, 0, info, 1, 0, 0, [a.left, 0, this.storeOf(b), b.type === 'solarField' ? this.sunTilt(b) : this.doorOf(b, a, now, seconds)]);
@@ -612,7 +615,9 @@ export class GameScene {
         const p = at.get(id);
         if (p) cables.push({ points: [[ghost.x, ghost.z], [p.x, p.z]], colour: [0.98, 0.78, 0.3], speed: 0, dashed: false });
       }
-      const range = rules.buildings[ghost.type]!.weapon?.rangeCm;
+      const { weapon, hubReachCm } = rules.buildings[ghost.type]!;
+      const range = weapon?.rangeCm;
+      if (hubReachCm) lines.push({ points: circle(ghost.x, ghost.z, hubReachCm / METRE), colour: [0.2, 0.85, 1], speed: 0, dashed: true });
       if (range) lines.push({ points: circle(ghost.x, ghost.z, range / METRE), colour: [1, 0.55, 0.3], speed: 0, dashed: true });
     }
     for (const b of view.buildings) {

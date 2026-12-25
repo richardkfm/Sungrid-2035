@@ -3,7 +3,7 @@ import { italy, rules } from '../data/index.ts';
 import type { Packet } from '../net/wire.ts';
 import { cablesFor, cornerFor, placementProblem, usesGrid } from '../sim/construction.ts';
 import { GameMap } from '../sim/map.ts';
-import { CELL_CM, type Order } from '../sim/types.ts';
+import { CELL_CM, type FactionId, type Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { AlertKind } from '../sim/world.ts';
 import { TRAINERS } from '../ui/words.ts';
@@ -18,6 +18,8 @@ export type ScrapView = PlayerView['scrap'][number];
 
 export class Game {
   view: PlayerView | undefined;
+  /** Who the player leads. */
+  faction: FactionId = 'consortium';
   readonly selected = new Set<number>();
   readonly groups = new Map<string, number[]>();
   /** Building type waiting for a place. */
@@ -63,7 +65,9 @@ export class Game {
     this.worker.onerror = (e) => this.onFailure?.(e.message || 'The simulation could not start');
   }
 
-  start(against: Opponent, seed: number, speed = 1): void {
+  /** `factions`: by player. */
+  start(against: Opponent, seed: number, factions: [FactionId, FactionId], speed = 1): void {
+    this.faction = factions[against.kind === 'online' ? against.start.player : 0];
     this.view = this.net = undefined;
     this.online = against.kind === 'online' ? against.start.match : undefined;
     this.selected.clear();
@@ -74,7 +78,7 @@ export class Game {
     this.lastAlert = undefined;
     this.map = new GameMap(italy);
     this.standing.clear();
-    this.say({ kind: 'start', match: ++this.matchNumber, seed, speed, against });
+    this.say({ kind: 'start', match: ++this.matchNumber, seed, speed, against, factions });
   }
 
   order(order: Order): void {

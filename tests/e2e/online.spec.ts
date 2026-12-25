@@ -74,13 +74,16 @@ test('two players meet through an invite, play, give up and play again', async (
     const banner = document.querySelector<HTMLElement>('.banner')!;
     new MutationObserver(() => banner.textContent && (banner.dataset.seen ??= banner.textContent)).observe(banner, { childList: true, characterData: true, subtree: true });
   });
+  await ben.getByRole('radio', { name: 'Assembly' }).dispatchEvent('click');
+  await expect(anna.locator('.seats')).toContainText('Assembly, not ready');
   await begin(people);
   await expect(anna.locator('.banner')).toHaveAttribute('data-seen', /^Against Ben/, { timeout: 30_000 });
   for (const page of people) await reach(page, 10);
   const [a, b] = [await state(anna), await state(ben)];
   expect(a.player + b.player).toBe(1);
   // Each sees the own base and nothing of the other one.
-  expect([a.own, a.enemy, b.own, b.enemy]).toEqual([4, 0, 4, 0]);
+  expect([a.own, a.enemy, b.own, b.enemy]).toEqual([4, 0, 5, 0]);
+  for (const [page, faction] of [[anna, 'consortium'], [ben, 'assembly']] as const) expect(await page.evaluate(() => window.sungrid.game.faction)).toBe(faction);
   // An order works for the one who gave it, and the menu stops nobody.
   await ben.evaluate(() => window.sungrid.game.train('hauler'));
   await ben.waitForFunction(() => window.sungrid.game.ownBuildings.some((o) => o.queue.includes('hauler')));
