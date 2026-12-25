@@ -104,8 +104,13 @@ def ground(x0, x1, px):
     for sx, sy in both([s['at'] for s in SCRAP]): img = blend(img, col(118, 90, 66), step(19, 6, np.hypot(x - sx, y - sy) + 10 * (mid_ - .5)) * .8)
     rock = step(.38, .75, sl + (mid_ - .5) * .3); band = .82 + .3 * fbm(x * .4, z * 1.6, .55, 3); img = blend(img, col(196, 178, 146) * band[..., None], rock); img *= (.8 + .4 * fine)[..., None]; img *= (.9 + .2 * fbm(x, y, .15, 2))[..., None]
     k = int(7 / g); around = (np.roll(z, k, 0) + np.roll(z, -k, 0) + np.roll(z, k, 1) + np.roll(z, -k, 1)) / 4; img *= np.clip(1 - (around - z) * .16, .68, 1.12)[..., None]
-    return Image.fromarray((np.clip(img, 0, 1) * 255).astype('uint8'))
-ground(-64, 576, 2048).save(os.path.join(out, 'italy-near.jpg'), quality=84); ground(-224, 736, 1024).save(os.path.join(out, 'italy-far.jpg'), quality=84)
+    # What grows or lies there, for the close-up surfaces: green grass, earth, rock. The rest is dry grass.
+    green = np.clip(step(.45, .66, big) * .8 + step(.52, .72, mid_) * .55, 0, 1); earth = np.maximum(step(8, 3.5, rd), step(74, 40, np.min([np.hypot(x - b[0], y - b[1]) for b in both([BASE])], axis=0) + 26 * (mid_ - .5)) * .22)
+    for vx, vy, rx, ry in both(VINEYARDS): earth = np.maximum(earth, .95 * step(3, -1, np.maximum(np.abs(x - vx) - rx, np.abs(y - vy) - ry)))
+    for px_, py_, r in both([(*o, 15) for o in OIL] + [(*s['at'], 16) for s in SCRAP]): earth = np.maximum(earth, step(r, r * .35, np.hypot(x - px_, y - py_) + 9 * (mid_ - .5)))
+    cover = np.dstack([green * (1 - earth), earth, rock])
+    return [Image.fromarray((np.clip(a, 0, 1) * 255).astype('uint8')) for a in (img, cover)]
+near_, cover_ = ground(-64, 576, 2048); near_.save(os.path.join(out, 'italy-near.jpg'), quality=84); cover_.resize((640, 640), Image.BOX).save(os.path.join(out, 'italy-cover.webp'), quality=88, method=6); ground(-224, 736, 1024)[0].save(os.path.join(out, 'italy-far.jpg'), quality=84)
 
 props, r = {}, np.random.default_rng(3)
 def put(kind, x, y, s=1., turn=None, sink=0.): props.setdefault(kind, []).append([round(float(x), 1), round(float(y), 1), round(float(height(x, y)) - sink, 2), round(float(r.random() * 6.28 if turn is None else turn), 2), round(float(s), 2)])

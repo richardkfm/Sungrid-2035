@@ -7,11 +7,12 @@ const MOST_BEAMS = 160;
 interface Puff {
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
+  /** Below 0 it has yet to appear. */
   age: number; life: number;
   from: number; to: number;
   r: number; g: number; b: number;
   alpha: number;
-  /** 0 covers what is behind it, 1 only adds light. */
+  /** 0 covers what is behind it, 1 only adds light. In between it does some of both. */
   light: number;
   drag: number;
   fall: number;
@@ -114,22 +115,40 @@ export class Effects {
     this.puff({ x: x + spread(size * 0.3), y, z: z + spread(size * 0.3), vy: 2.5 + Math.random() * 2, from: size, to: size * 0.35, life: 0.45 + Math.random() * 0.35, r: 2.6, g: 0.9, b: 0.18, alpha: 0.7, light: 1 });
   }
 
-  boom(x: number, y: number, z: number, size: number): void {
-    this.puff({ x, y: y + size * 0.4, z, from: size * 2.4, to: size * 3, life: 0.14, r: 6, g: 4, b: 2, light: 1, alpha: 0.8 });
-    for (let i = 0; i < 5 + size; i++) {
-      const v = size * (0.8 + Math.random() * 1.2);
-      const a = Math.random() * 6.28;
-      this.puff({ x, y: y + size * 0.3, z, vx: Math.cos(a) * v, vy: size * Math.random() * 1.6, vz: Math.sin(a) * v, from: size * 0.7, to: size * 1.3, life: 0.35 + Math.random() * 0.35, r: 3.4, g: 1.1, b: 0.22, alpha: 0.75, light: 1, drag: 3 });
-    }
+  /** A short flash, then fire that turns into smoke. The flash stays small, so what was hit can still be seen. */
+  boom(x: number, y: number, z: number, size: number, delay = 0): void {
+    const age = -delay;
+    this.puff({ x, y: y + size * 0.4, z, age, from: size * 1.3, to: size * 1.7, life: 0.1, r: 1.6, g: 1.1, b: 0.6, light: 1, alpha: 0.6 });
     for (let i = 0; i < (3 + size * 0.8) * this.amount; i++) {
       const a = Math.random() * 6.28;
       const v = size * Math.random();
-      this.puff({ x, y: y + size * 0.3, z, vx: Math.cos(a) * v, vy: 1.5 + Math.random() * size * 0.7, vz: Math.sin(a) * v, from: size * 0.8, to: size * (2.2 + Math.random()), life: 1.6 + Math.random() * 2, r: 0.07, g: 0.065, b: 0.06, alpha: 0.6, drag: 1.4 });
+      const dark = 0.05 + Math.random() * 0.06;
+      this.puff({ x, y: y + size * 0.3, z, age: age - 0.12, vx: Math.cos(a) * v, vy: 1.5 + Math.random() * size * 0.7, vz: Math.sin(a) * v, from: size * 0.6, to: size * (1.8 + Math.random()), life: 1.6 + Math.random() * 2, r: dark * 1.15, g: dark, b: dark * 0.9, alpha: 0.5, drag: 1.4 });
+    }
+    for (let i = 0; i < 3 + size * 0.7; i++) {
+      const v = size * (1 + Math.random() * 2.2);
+      const a = Math.random() * 6.28;
+      this.puff({ x, y: y + size * 0.3, z, age, vx: Math.cos(a) * v, vy: size * Math.random() * 1.6, vz: Math.sin(a) * v, from: size * 0.5, to: size * 1.1, life: 0.35 + Math.random() * 0.4, r: 0.95, g: 0.27, b: 0.045, alpha: 0.6, light: 0.45, drag: 3 });
     }
     for (let i = 0; i < 4 + size * 1.5; i++) {
       const a = Math.random() * 6.28;
       const v = 5 + Math.random() * size * 2.5;
-      this.puff({ x, y, z, vx: Math.cos(a) * v, vy: 6 + Math.random() * 10, vz: Math.sin(a) * v, from: 0.45, to: 0.2, life: 0.7 + Math.random() * 0.6, r: 4, g: 1.9, b: 0.5, light: 1, fall: 18, drag: 0.3 });
+      this.puff({ x, y, z, age, vx: Math.cos(a) * v, vy: 6 + Math.random() * 10, vz: Math.sin(a) * v, from: 0.4, to: 0.15, life: 0.7 + Math.random() * 0.6, r: 4, g: 1.9, b: 0.5, light: 1, fall: 18, drag: 0.3 });
+    }
+  }
+
+  /** Dark pieces thrown out of a building, and the dust it leaves. */
+  debris(x: number, y: number, z: number, size: number): void {
+    for (let i = 0; i < 22 * this.amount; i++) {
+      const a = Math.random() * 6.28;
+      const v = 4 + Math.random() * size * 1.8;
+      const grey = 0.03 + Math.random() * 0.12;
+      const big = 0.3 + Math.random() * 0.6;
+      this.puff({ x: x + spread(size * 0.5), y, z: z + spread(size * 0.5), vx: Math.cos(a) * v, vy: 9 + Math.random() * 11, vz: Math.sin(a) * v, from: big, to: big * 0.8, life: 1 + Math.random() * 0.6, r: grey, g: grey * 0.95, b: grey * 0.88, fall: 20, drag: 0.2 });
+    }
+    for (let i = 0; i < 14 * this.amount; i++) {
+      const a = (i / 14) * 6.28;
+      this.puff({ x, y: y + 0.5, z, age: -0.1, vx: Math.cos(a) * size * 2.2, vy: 0.8, vz: Math.sin(a) * size * 2.2, from: size * 0.5, to: size * 1.7, life: 2 + Math.random(), r: 0.4, g: 0.34, b: 0.26, alpha: 0.3, drag: 1.8 });
     }
   }
 
@@ -157,9 +176,14 @@ export class Effects {
     const colour = attribute(this.puffMesh, 'iColour');
     const look = attribute(this.puffMesh, 'iLook');
     let n = 0;
+    const waiting: Puff[] = [];
     for (const p of this.puffs) {
       p.age += seconds;
       if (p.age >= p.life) continue;
+      if (p.age < 0) {
+        waiting.push(p);
+        continue;
+      }
       const slow = Math.exp(-p.drag * seconds);
       p.vx *= slow;
       p.vz *= slow;
@@ -170,11 +194,12 @@ export class Effects {
       this.puffs[n] = p;
       const t = p.age / p.life;
       place.setXYZW(n, p.x, p.y, p.z, p.from + (p.to - p.from) * Math.sqrt(t));
-      colour.setXYZW(n, p.r, p.g, p.b, p.alpha * (1 - t) * Math.min(1, p.light === 1 ? 1 : t * 8));
+      colour.setXYZW(n, p.r, p.g, p.b, p.alpha * (1 - t) * Math.min(1, p.light > 0 ? 1 : t * 8));
       look.setXYZW(n, p.spin + t * 0.5, p.light, p.spin, 0);
       n++;
     }
     this.puffs.length = n;
+    this.puffs.push(...waiting);
     this.puffMesh.instanceCount = n;
     for (const a of [place, colour, look]) upload(a, n);
 

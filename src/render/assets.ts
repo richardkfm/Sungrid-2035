@@ -25,12 +25,16 @@ export interface Ground {
   nearRange: [number, number];
   near: THREE.Texture;
   far: THREE.Texture;
+  /** What covers the ground of the near picture: green grass, earth, rock. */
+  cover: THREE.Texture;
   props: Record<string, [number, number, number, number, number][]>;
 }
 
 export interface Assets {
   models: Map<string, Model>;
   ground: Ground;
+  /** Close-up surfaces, in the order of `SURFACE` in materials.ts. */
+  surfaces: THREE.Texture;
 }
 
 const fetchOk = async (url: string): Promise<Response> => {
@@ -42,32 +46,50 @@ const fetchOk = async (url: string): Promise<Response> => {
 export async function loadAssets(base: string, map: string, progress: (share: number) => void): Promise<Assets> {
   let finished = 0;
   const count = <T>(work: Promise<T>): Promise<T> => work.then((result) => {
-    progress(++finished / 6);
+    progress(++finished / 8);
     return result;
   });
-  const [index, bytes, place, heights, near, far] = await Promise.all([
+  const [index, bytes, place, heights, near, far, cover, surfaces] = await Promise.all([
     count(fetchOk(`${base}models.json`).then((r) => r.json() as Promise<{ unit: number; stride: number; models: Record<string, ModelEntry> }>)),
     count(fetchOk(`${base}models.bin`).then((r) => r.arrayBuffer())),
     count(fetchOk(`${base}${map}.json`).then((r) => r.json() as Promise<{ extent: number; origin: number; samples: number; near: [number, number]; props: Ground['props'] }>)),
     count(fetchOk(`${base}${map}-height.bin`).then((r) => r.arrayBuffer())),
     count(loadPicture(`${base}${map}-near.jpg`)),
     count(loadPicture(`${base}${map}-far.jpg`)),
+    count(loadPicture(`${base}${map}-cover.webp`, THREE.NoColorSpace)),
+    count(loadSurfaces(`${base}surfaces.webp`)),
   ]);
   const models = new Map<string, Model>();
   for (const [name, entry] of Object.entries(index.models)) models.set(name, unpack(bytes, entry, index.unit, index.stride));
   return {
     models,
+    surfaces,
     ground: {
-      extent: place.extent, origin: place.origin, samples: place.samples, nearRange: place.near, props: place.props, near, far,
+      extent: place.extent, origin: place.origin, samples: place.samples, nearRange: place.near, props: place.props, near, far, cover,
       heights: Float32Array.from(new Int16Array(heights), (cm) => cm / 100),
     },
   };
 }
 
-async function loadPicture(url: string): Promise<THREE.Texture> {
+async function loadPicture(url: string, colours: string = THREE.SRGBColorSpace): Promise<THREE.Texture> {
   const texture = await new THREE.TextureLoader().loadAsync(url);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = colours;
   texture.anisotropy = 4;
+  return texture;
+}
+
+/** A tall picture of squares becomes one texture with a layer per square. */
+async function loadSurfaces(url: string): Promise<THREE.Texture> {
+  const picture = await new THREE.ImageLoader().loadAsync(url);
+  const side = picture.width;
+  // WebGL reads the rows of a picture straight into the layers. The types of three.js only know arrays.
+  const texture = new THREE.DataArrayTexture(picture as unknown as Uint8Array<ArrayBuffer>, side, side, picture.height / side);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
   return texture;
 }
 
