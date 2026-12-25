@@ -8,7 +8,8 @@
  * their upper parts: not used, how far the gun is raised, recoil, where the camera looks
  * hauler bed: turn of the loading crane, how far it is unfolded, load, how far the tailgate is open
  * drone: angle of the rotors, their tilt, missiles left, where the camera looks
- * buildings: clock that runs while there is power, not used, store or load or recoil, door or tilt of the panels
+ * buildings: clock that runs while there is power, how busy they are (0 to 1) or which way a wind turbine faces,
+ *   store, door or tilt of the panels. Their guns are like the upper parts of vehicles, but keep the clock.
  * infantry: phase of the walk, how much of a walk it is, how far down on one knee, weapon raised or arms at work
  *   (above 1: kicked back by a shot)
  */
@@ -79,6 +80,67 @@ void crane(inout vec3 at, inout vec3 facing, int kind, float boom, float fore) {
   at = aPivot + turnY(arm, yaw); facing = turnY(facing, yaw);
 }
 
+/** Chance that is the same every time, for the jobs of cranes and robots. The clock holds a whole number of rounds. */
+vec3 job(float number, float round) { return fract(sin(mod(number, round) * vec3(12.99, 78.23, 37.72) + aPivot.x * 3.1 + aPivot.z * 1.7) * 43758.5); }
+/** Goes from one job to the next and stays there for a while. part is the share of the time that is spent on this one. */
+vec3 jobs(float round, float moving, out float part) {
+  float t = iPose.x * round / 628.3185, now = floor(t);
+  part = fract(t);
+  return mix(job(now, round), job(now + 1.0, round), smoothstep(0.0, moving, part));
+}
+/** An arm with a turning foot, a shoulder and an elbow. Lengths over two metres make it a crane that fills the shredder. */
+void robot(inout vec3 at, inout vec3 facing, int kind, float rest, float upper, float fore) {
+  float part, yaw, shoulder, elbow, grip = 1.0, busy = iPose.y;
+  if (upper > 2.0) {
+    float t = iPose.x * 24.0 / 628.3185, there = mod(floor(t), 2.0);
+    part = fract(t);
+    // There and back: down to the piles, up, round to the shredder.
+    float lift = smoothstep(0.0, 0.3, part), swing = smoothstep(0.12, 0.6, part), drop = smoothstep(0.55, 0.8, part);
+    vec3 pile = vec3(-0.95 + 0.25 * sin(floor(t * 0.5) * 2.4), 0.95, 1.0), above = vec3(0.0, 0.5, 0.15), shredder = vec3(-2.75, 0.75, 0.05);
+    vec3 from = there < 0.5 ? pile : shredder, to = there < 0.5 ? shredder : pile;
+    if (there > 0.5 && part > 0.05) to.x = -0.95 + 0.25 * sin(mod(floor(t * 0.5) + 1.0, 12.0) * 2.4);
+    yaw = mix(from.x, to.x, swing);
+    shoulder = mix(mix(from.y, above.y, lift), to.y, drop); elbow = mix(mix(from.z, above.z, lift), to.z, drop);
+    grip = mix(0.65, 1.35, there < 0.5 ? smoothstep(0.85, 0.95, part) : smoothstep(1.0, 0.9, part));
+  } else {
+    vec3 way = jobs(80.0, 0.45, part);
+    yaw = rest + busy * (way.x - 0.5) * 1.5;
+    // Small moves while it welds.
+    shoulder = mix(-0.5, 0.05 + 0.6 * way.y, busy); elbow = mix(0.7, 0.1 + 0.6 * way.z + 0.03 * sin(iPose.x * 3.0) * step(0.45, part), busy);
+  }
+  vec3 arm = at - aPivot, joint = turnX(vec3(0.0, upper, 0.0), shoulder);
+  if (kind == 31) { arm = turnX(arm, shoulder); facing = turnX(facing, shoulder); }
+  else if (kind == 32) { arm = turnX(arm - vec3(0.0, upper, 0.0), elbow) + joint; facing = turnX(facing, elbow); }
+  else if (kind == 33) arm = (arm - vec3(0.0, upper, fore)) * vec3(grip, 1.0, grip) + joint + turnX(vec3(0.0, 0.0, fore), elbow);
+  at = aPivot + turnY(arm, yaw); facing = turnY(facing, yaw);
+}
+/** The other machines of buildings that have more than one motion. far is a length over the whole range of the byte in decimetres. */
+void machine(inout vec3 at, inout vec3 facing, int kind, float phase, float reach, float far) {
+  vec3 arm = at - aPivot;
+  float part;
+  if (kind == 34 || kind == 35) { // trolley of a portal crane, and the hook below it
+    at.x += far * (2.0 * jobs(40.0, 0.5, part).x - 1.0) * iPose.y;
+    if (kind == 35 && arm.y < -0.1) at.y -= reach * iPose.y * smoothstep(0.5, 0.7, part) * smoothstep(1.0, 0.85, part);
+  } else if (kind == 36) { // target that pops up
+    float t = iPose.x * 80.0 / 628.3185 + phase, up = smoothstep(0.0, 0.12, fract(t));
+    float a = 1.5 * (1.0 - iPose.y * mix(step(0.45, job(floor(t), 80.0).x), step(0.45, job(floor(t) + 1.0, 80.0).x), up));
+    at = aPivot + turnX(arm, -a); facing = turnX(facing, -a);
+  } else if (kind == 37) { // dish that points somewhere else now and then
+    float a = 2.4 * jobs(24.0, 0.3, part).x - 1.2; at = aPivot + turnY(arm, a); facing = turnY(facing, a);
+  } else if (kind == 38) { // flag
+    float d = abs(arm.x), way = 0.4 * sin(uTime * 0.37 + aPivot.x), roll = d * 3.2 - uTime * 6.0 + aPivot.x;
+    arm.z += min(d, 0.8) * 0.24 * sin(roll); arm.y -= 0.05 * d * d * (1.0 + 0.5 * sin(uTime * 1.1));
+    facing = turnY(turnY(facing, -0.6 * cos(roll) * min(d, 0.8) * sign(arm.x)), way); at = aPivot + turnY(arm, way);
+  } else if (kind == 39) { float a = iPose.x * aMotion.y / 100.0; at = aPivot + turnX(arm, a); facing = turnX(facing, a); } // shaft from side to side
+  else if (kind == 40) { float a = -reach * iPose.y; at = aPivot + turnZ(arm, a); facing = turnZ(facing, a); } // louvre
+  else if (kind == 41) { float a = -reach * (1.0 - iPose.y); at = aPivot + turnX(arm, a); facing = turnX(facing, a); } // disconnector
+  else if (kind == 42) { // on a belt, or a bubble that rises
+    float from = aMotion.y / 10.0, s = mod(from + iPose.x * far * 7.0 / 628.3185, far);
+    arm *= smoothstep(0.0, 0.25, s) * smoothstep(far, far - 0.25, s);
+    at = aPivot + arm + (reach > 0.5 ? vec3(0.0, s - from, 0.0) : vec3(s - from, 0.0, 0.0));
+  } else { at = turnY(at, iPose.y); facing = turnY(facing, iPose.y); } // machine house of a wind turbine
+}
+
 void pose(inout vec3 at, inout vec3 facing) {
   int kind = int(aMotion.x + 0.5);
   if (kind == 0) return;
@@ -93,9 +155,10 @@ void pose(inout vec3 at, inout vec3 facing) {
     // The hull rocks, the wheel stays on the ground, and it rides over small stones.
     at.y += clamp(aPivot.z * iPose.z - aPivot.x * iPose.w, -0.2, 0.2) + 0.022 * sin(iPose.x * 1.9 + aPivot.z * 2.3 + aPivot.x);
   } else if (kind == 8) at.y += clamp(at.z * iPose.z - at.x * iPose.w, -0.2, 0.2); // tracks: the links move in the picture, see vLink in materials.ts
-  else if (kind == 3) { // rotor. Those of a drone tilt with it.
+  else if (kind == 3) { // rotor. Those of a drone tilt, too.
     float a = aMotion.y > 0.5 ? -iPose.x : iPose.x;
-    at = aPivot + turnX(turnY(arm, a), iPose.y); facing = turnX(turnY(facing, a), iPose.y);
+    float tilt = extra > 0.0 ? iPose.y : 0.0;
+    at = aPivot + turnX(turnY(arm, a), tilt); facing = turnX(turnY(facing, a), tilt);
   } else if (kind == 4 || kind == 5 || kind == 20) leg(at, facing, kind, phase, reach, extra); // thigh, shin, foot
   else if (kind == 21) chest(at, facing, aPivot.y, aMotion.y / 100.0);
   else if (kind == 22) { // head: straight ahead when aiming, otherwise it looks around
@@ -123,17 +186,26 @@ void pose(inout vec3 at, inout vec3 facing) {
     at.xz += bend * (pull + 0.025 * vec2(sin(uTime * 5.3 + aPivot.x * 9.0), sin(uTime * 4.1)));
   } else if (kind >= 25 && kind <= 28) crane(at, facing, kind, reach, extra);
   else if (kind == 29) { at = aPivot + turnX(arm, iPose.w); facing = turnX(facing, iPose.w); } // tailgate
+  else if (kind >= 30 && kind <= 33) robot(at, facing, kind, phase, reach * 10.0, extra * 10.0);
+  else if (kind >= 34) machine(at, facing, kind, phase, reach, extra * 10.0);
   else { // buildings: the phase byte is a speed in hundredths, or degrees for a nodding beam
     float a = iPose.x * aMotion.y / 100.0;
     if (kind == 11) { at = aPivot + turnY(arm, a); facing = turnY(facing, a); } // turns all the way round
     else if (kind == 12) at.x += reach * sin(a); // slides to and fro
     else if (kind == 13) { at = aPivot + turnY(arm, reach * sin(a)); facing = turnY(facing, reach * sin(a)); } // swings
     else if (kind == 14) at.y = aPivot.y + arm.y * (1.0 - 0.9 * iPose.w); // door that rolls up
-    else if (kind == 15) { at = aPivot + turnX(arm, iPose.w); facing = turnX(facing, iPose.w); } // solar rows
+    else if (kind == 15) { // solar rows, and the robot that cleans them
+      float t = abs(fract(iPose.x * 5.0 / 628.3185 + aMotion.y / 256.0) * 2.0 - 1.0);
+      arm.x += extra * 10.0 * (2.0 * smoothstep(0.04, 0.96, t) - 1.0);
+      at = aPivot + turnX(arm, iPose.w); facing = turnX(facing, iPose.w);
+    }
     else if (kind == 16) { float n = radians(aMotion.y) * sin(iPose.x * 0.2); at = aPivot + turnX(arm, n); facing = turnX(facing, n); } // nods
-    else if (kind == 17) at.y -= reach * sin(iPose.x * 0.2); // goes up and down with it
+    else if (kind == 17) { // goes up and down, or down slowly with the drill and up again quickly
+      float t = fract(iPose.x * 6.0 / 628.3185);
+      at.y -= reach * (extra > 0.0 ? 2.0 * min(t / 0.85, 1.0 - smoothstep(0.85, 1.0, t)) - 1.0 : sin(iPose.x * 0.2 + phase));
+    }
     else if (kind == 18) at.y = aPivot.y + arm.y * iPose.z; // how full the store is
-    else if (kind == 19) { at = aPivot + turnZ(arm, a); facing = turnZ(facing, a); } // wind rotor, facing the front
+    else if (kind == 19) { at = aPivot + turnZ(arm, a); facing = turnZ(facing, a); machine(at, facing, 43, 0.0, 0.0, 0.0); } // wind rotor
   }
 }`;
 

@@ -57,8 +57,9 @@ interface Actor {
   /** Slope of the ground under the hull: nose down, left side up. */
   slopeX: number;
   slopeZ: number;
-  /** How fast the machines of a building run, 0 to 1. */
+  /** How fast the machines of a building run, and how busy its cranes and robots are, 0 to 1. */
   power: number;
+  busy: number;
   firedAt: number;
   /** How far the bed of a hauler is tipped, or a door is open, 0 to 1. */
   tipped: number;
@@ -108,7 +109,7 @@ const STEP_MS = 1000 / rules.match.ticksPerSecond;
 const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.72, -0.17], carrier: [2.62, -0.83], buggy: [2.52, -0.34], raider: [1.5, -1.12], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
 
 /** Where shots leave the weapon: metres in front of the unit and above the ground. */
-const MUZZLES: Record<string, [reach: number, lift: number]> = { tank: [7.05, 2.2], carrier: [2.8, 3], buggy: [1.4, 2.8], raider: [1.2, 2.9], rifle: [1.6, 2.2], missile: [1.3, 2.4] };
+const MUZZLES: Record<string, [reach: number, lift: number, hinge?: number]> = { tank: [7.05, 2.2, 1.5], carrier: [2.8, 3], buggy: [1.4, 2.8], raider: [1.2, 2.9], rifle: [1.6, 2.2], missile: [1.3, 2.4] };
 /** How long the barrel takes to come home, and how hard the shot shakes the hull. */
 const KICKS: Record<string, [homeMs: number, shake: number]> = { tank: [900, 0.75], carrier: [260, 0.12], buggy: [130, 0.1], raider: [700, 0.35] };
 /** Half the distance between the tracks, for turning on the spot. */
@@ -116,6 +117,7 @@ const TRACK_HALF = 1.7;
 /** A Raider lifts its launcher to fire over its cabin. */
 const LAUNCHER_UP = 0.3;
 const BODY_MS = 3200;
+const COLLAPSE_MS = 1500;
 
 export const toScene = (cm: number): number => cm / METRE - HALF;
 export const toMap = (metres: number): number => Math.round((metres + HALF) * METRE);
@@ -139,6 +141,7 @@ export class GameScene {
   private readonly fog: { texture: THREE.DataTexture; goal: Uint8Array };
   private readonly actors = new Map<number, Actor>();
   private readonly fallen: { type: string; x: number; y: number; z: number; turn: number; phase: number; team: number; at: number }[] = [];
+  private readonly ruins: { type: string; x: number; y: number; z: number; team: number; leanX: number; leanZ: number; at: number }[] = [];
   private before: PlayerView | undefined;
   private view: PlayerView | undefined;
   private readonly spot = new THREE.Vector3();
@@ -217,7 +220,7 @@ export class GameScene {
       camera.lookAt(0, tall * 0.36, 0);
       camera.updateMatrixWorld();
       crowd.begin(camera);
-      const pose: Pose = [0.6, 0, squad ? 0 : rules.units[name]?.ammo ?? 0.7, squad ? 1 : name === 'solarField' ? 0.5 : 0];
+      const pose: Pose = [0.6, name in rules.buildings && !rules.buildings[name]!.windKw ? 1 : 0, squad ? 0 : rules.units[name]?.ammo ?? 0.7, squad ? 1 : name === 'solarField' ? 0.5 : 0];
       if (squad) for (const [x, z] of squad) crowd.add(name, x, 0, z, 0.3, [1, 1, 0, 1000], 1, 0, 0, pose);
       else crowd.add(name, 0, 0, 0, name in rules.units ? 0.35 : 0, [1, 1, 0, 1000], 1, 0, 0, name === 'drone' || name in rules.buildings ? pose : undefined);
       const turret = TURRETS[name];
@@ -245,7 +248,7 @@ export class GameScene {
   reset(): void {
     this.actors.clear();
     this.effects.clear();
-    this.fallen.length = 0;
+    this.fallen.length = this.ruins.length = 0;
     this.wear.clear();
     this.earlier.clear();
     this.before = this.view = undefined;
@@ -396,6 +399,7 @@ export class GameScene {
       }
     }
     for (const b of view.buildings) this.drawBuilding(b, view, now, seconds, highlights);
+    this.drawRuins(now);
     this.drawFallen(now);
     for (const u of view.units) this.drawUnit(u, view, share, now, seconds, highlights);
     for (const p of highlights.pings) {
@@ -422,7 +426,11 @@ export class GameScene {
     a.left = (a.left + seconds * 9 * a.power * pace) % CLOCK;
     const inside = this.crowd.inView(x, y, z, 24);
     if (inside && works) this.exhaust(b, x, y, z, seconds);
-    this.crowd.add(b.type, x, y, z, 0, info, 1, 0, 0, [a.left, 0, this.storeOf(b), b.type === 'solarField' ? this.sunTilt(b) : this.doorOf(b, a, now, seconds)]);
+    a.busy += ((works && this.hasWork(b, view) ? 1 : 0) - a.busy) * ease(seconds, 1);
+    // A wind turbine has nobody to serve. It looks for the wind.
+    const second = type.windKw ? 0.3 + 0.35 * Math.sin(this.shared.uTime.value * 0.05 + b.id) : a.busy;
+    if (inside && !b.remembered) this.sparks(b, a, x, y, z, height, seconds);
+    this.crowd.add(b.type, x, y, z, 0, info, 1, 0, 0, [a.left, second, this.storeOf(b), b.type === 'solarField' ? this.sunTilt(b) : this.doorOf(b, a, now, seconds)]);
     const turret = TURRETS[b.type];
     if (turret && b.done) {
       const awake = b.lit || !type.load;
@@ -431,7 +439,7 @@ export class GameScene {
       if (aiming) followTurn(a.turret, a.aim, 16, seconds);
       else if (awake) followTurn(a.turret, a.aim + 1.3 * Math.sin(1.6 * Math.sin(this.shared.uTime.value * 0.3 + b.id)), 2, seconds);
       a.raised += ((aiming ? a.aimHigh : 0) - a.raised) * ease(seconds, 8);
-      this.crowd.add(`${b.type}Top`, x, y + turret[0], z, a.turret.at, info, 1, 0, 0, [a.left, b.type === 'gunTurret' ? a.raised : 0, recoil(now - a.firedAt, 220), 0]);
+      this.crowd.add(`${b.type}Top`, x, y + turret[0], z, a.turret.at, info, 1, 0, 0, [a.left, a.raised, recoil(now - a.firedAt, 220), 0]);
     }
     if (hurt > 0.35 && !b.remembered && this.crowd.inView(x, y, z, 14)) {
       const fire = hurt > 0.6;
@@ -447,6 +455,35 @@ export class GameScene {
     const top = y + Math.min(model.height, 12) + 1.5;
     if (!b.done && !b.remembered) this.markers.bar(x, top, z, w * 3, b.progress / 1000, [0.98, 0.68, 0.16]);
     else if (selected || highlights.hovered === b.id || (health < 1 && !b.remembered && b.owner !== view.player)) this.markers.bar(x, top, z, w * 3, health, healthColour(health));
+  }
+
+  /** Whether cranes, robots and turbines have something to do. What the enemy trains is not known, so theirs rest. */
+  private hasWork(b: BuildingView, view: PlayerView): boolean {
+    const { production, rearms, fuelKw } = rules.buildings[b.type]!;
+    if (rearms && view.units.some((u) => u.task === 'rearm' && u.owner === b.owner && Math.hypot(toScene(u.x) - this.placeOf(b).x, toScene(u.y) - this.placeOf(b).z) < 9)) return true;
+    if (production) return b.queue.length > 0;
+    return !fuelKw || b.owner !== view.player || b.outputKw > 0;
+  }
+
+  /** Welding: along the edge of a building that goes up, and on the hull in front of the Vehicle Works. */
+  private sparks(b: BuildingView, a: Actor, x: number, y: number, z: number, height: number, seconds: number): void {
+    const [w, d] = rules.buildings[b.type]!.size;
+    if (!b.done && Math.random() < seconds * 9) {
+      const [px, pz] = [x + spread(w * 1.8), z + spread(d * 1.8)];
+      this.effects.weld(px, y + height, pz);
+      if (Math.random() < 0.3) this.effects.dust(px, y, pz, 2.5);
+    } else if (b.type === 'vehicleWorks' && a.busy > 0.7 && Math.random() < seconds * 5) this.effects.weld(x + spread(2), y + 1.6, z + 6.8 + spread(4));
+  }
+
+  /** Buildings that were destroyed lean over and sink into their own dust. */
+  private drawRuins(now: number): void {
+    while (this.ruins.length > 0 && now - this.ruins[0]!.at > COLLAPSE_MS) this.ruins.shift();
+    for (const r of this.ruins) {
+      const share = (now - r.at) / COLLAPSE_MS;
+      const { height } = this.crowd.model(r.type);
+      const lean = 0.16 * share * share;
+      this.crowd.add(r.type, r.x, r.y - Math.min(height, 24) * share ** 2.4 - 0.12 * Math.sin(share * 60) * (1 - share), r.z, 0, [r.team, 0, 1, 1000], 1, lean * r.leanX, lean * r.leanZ);
+    }
   }
 
   /** How full a store is, 0 to 1. The enemy's is not known, and stays dark. */
@@ -712,6 +749,8 @@ export class GameScene {
       }
       else if (e.what === 'unit') this.effects.debris(x, y + high + 1, z, 2.5);
       if (e.what === 'building') {
+        const lost = this.before?.buildings.find((b) => b.type === e.type && b.done && Math.hypot(this.placeOf(b).x - x, this.placeOf(b).z - z) < 3);
+        if (lost) this.ruins.push({ ...this.placeOf(lost), type: lost.type, team: lost.owner === this.view?.player ? 1 : 2, leanX: spread(2), leanZ: spread(2), at: performance.now() });
         for (let i = 0; i < 5; i++) this.effects.boom(x + spread(size), y + Math.random() * 3, z + spread(size), size * 0.5, i * 0.16 + Math.random() * 0.1);
         this.effects.debris(x, y + 1, z, size);
         this.wear.burn(x + HALF, z + HALF, size * 1.5);
@@ -739,8 +778,11 @@ export class GameScene {
       shooter.springs.speedZ += shake * Math.sin(shooter.aim - shooter.hull.at);
     }
     if (near === 0) return;
-    const [reach, lift] = e.high ? [1, FLIGHT - 0.5] : MUZZLES[kind] ?? (e.weapon === 'laser' ? [1.6, 3.2] : [4.4, 2.4]);
-    const from = new THREE.Vector3(fromX + Math.sin(angle) * reach, y + lift - (man ? man.kneel * 0.6 : 0), fromZ + Math.cos(angle) * reach);
+    const [reach, lift, hinge = 0] = e.high ? [1, FLIGHT - 0.5] : MUZZLES[kind] ?? (e.weapon === 'laser' ? [1.6, 3.2] : [4.4, 2.2, 1.4]);
+    // The mouth of a raised gun is higher and closer. It turns on a hinge that far in front of the centre. Soldiers and drones keep theirs level.
+    const raised = shooter && !man && !e.high ? shooter.aimHigh : 0;
+    const out = hinge + (reach - hinge) * Math.cos(raised);
+    const from = new THREE.Vector3(fromX + Math.sin(angle) * out, y + lift + (reach - hinge) * Math.sin(raised) - (man ? man.kneel * 0.6 : 0), fromZ + Math.cos(angle) * out);
     const blur = e.weapon === 'laser' ? 0.3 : 1.1;
     const to = new THREE.Vector3(tx + spread(blur), this.heightAt(tx, tz) + (e.toHigh ? FLIGHT : 1.4), tz + spread(blur));
     const hit = (size: number) => () => this.effects.boom(to.x, to.y - 0.5, to.z, size);
@@ -763,7 +805,7 @@ export class GameScene {
       const turn = Math.atan2(-x, -z);
       a = {
         x: { at: x, speed: 0 }, y, z: { at: z, speed: 0 }, hull: { at: turn, speed: 0 }, turret: { at: turn, speed: 0 }, aim: turn, aimHigh: 0, aimUntil: 0, raised: 0,
-        moving: false, pace: 0, left: id % 7, right: id % 7, steer: 0, slopeX: 0, slopeZ: 0, power: 0, firedAt: -1e6, tipped: 0, tipUntil: 0, load: 0,
+        moving: false, pace: 0, left: id % 7, right: id % 7, steer: 0, slopeX: 0, slopeZ: 0, power: 0, busy: 0, firedAt: -1e6, tipped: 0, tipUntil: 0, load: 0,
         crane: 0, craneTurn: Math.PI, loadUntil: 0, springs: { x: 0, z: 0, speedX: 0, speedZ: 0 }, soldiers: undefined, standing: 0,
       };
       this.actors.set(id, a);
