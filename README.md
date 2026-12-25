@@ -4,9 +4,11 @@ A real-time strategy game that runs in your browser. You build a base in an Ital
 
 **[Play it now](https://richardkfm.github.io/Sungrid-2035/)**: nothing to install, no account. Against the computer or online against a friend.
 
-[![Tanks and infantry destroy an enemy Switchyard](docs/images/battle.webp)](https://richardkfm.github.io/Sungrid-2035/media/sungrid-2035.mp4)
+![Tanks fight their way into an Assembly base and destroy a Grid Node](docs/images/battle.webp)
 
-**[Watch the video](https://richardkfm.github.io/Sungrid-2035/media/sungrid-2035.mp4)** (57 seconds, no sound). It shows a real match, played by two computer players and filmed from the blue side.
+There is also [a video of a match](https://richardkfm.github.io/Sungrid-2035/media/sungrid-2035.mp4) (57 seconds, no sound). It was filmed before the buildings, units and interface got their present look.
+
+**Jump to:** [Play against the computer](#one-player-against-the-computer) · [Play against a friend](#one-against-one-with-a-friend) · [Controls](#controls) · [Roadmap](#roadmap)
 
 ## What makes it different
 
@@ -19,18 +21,24 @@ A real-time strategy game that runs in your browser. You build a base in an Ital
 
 | | |
 | --- | --- |
-| ![A base with solar fields, factories and two Switchyards](docs/images/base.jpg) | ![The power view with cables between the buildings](docs/images/power.jpg) |
-| A base after four minutes | The power view: cables, supply and use |
-| ![An oil outpost with a pipeline to the base](docs/images/gas.jpg) | ![The start screen with the Italian hill town](docs/images/start.jpg) |
-| An oil outpost and its pipeline | The start screen |
+| ![A Consortium base with solar fields, a gas plant, factories and two Switchyards](docs/images/base.jpg) | ![An Assembly base with a wind turbine and small Grid Nodes](docs/images/assembly.jpg) |
+| A Consortium base after eight minutes | An Assembly base: wind turbine and small Grid Nodes |
+| ![The power view with cables between the buildings](docs/images/power.jpg) | ![An oil outpost outside the base, with a tanker and Haulers beside it](docs/images/gas.jpg) |
+| The power view: cables, supply and use | An oil outpost outside the base |
 
 ## How to play
 
-You need a browser with WebGL 2, which current browsers have. The game is made for a computer with a mouse and keyboard, and can be played by touch on a phone. If it runs slowly, set "Picture" on the start screen to "Low". Map and cards are in a sidebar on the right; the setting "Panels" moves them into the corners.
+Open **[the game](https://richardkfm.github.io/Sungrid-2035/)** in a browser with WebGL 2, which current browsers have. It is made for a computer with a mouse and keyboard, and can be played by touch on a phone. If it runs slowly, set "Picture" under "Settings" on the start screen to "Low".
 
-### Your first match
+### One player: against the computer
 
-Choose "Consortium" and "Easy", then press "Start match". You begin with a Headquarters, a Switchyard, a Solar Field, a Salvage Yard and a few units. A list in the corner of the screen leads you through the first minutes:
+![The start screen: choose your faction and the opponent, then press Start match](docs/images/start.jpg)
+
+1. **Choose who you lead.** For a first match, take the Consortium. The computer leads the other faction.
+2. **Choose the opponent:** Easy, Normal or Hard. Take Easy for your first match.
+3. **Press "Start match".** `Esc` pauses at any time.
+
+You begin with a Headquarters, a hub for the cables, a Solar Field, a Salvage Yard and a few units. A list in the corner of the screen leads you through the first minutes:
 
 1. **Build a second Solar Field.** Click it in the build panel, then click a place near your base. A line shows the cable that will connect it.
 2. **Build a Barracks** and train a few squads to protect yourself.
@@ -38,9 +46,29 @@ Choose "Consortium" and "Easy", then press "Start match". You begin with a Headq
 4. **Build a Vehicle Works** for tanks. It stands still without 24 MW of power.
 5. **Add a Battery Hall** to get through cloudy spells.
 6. **Send the Scout Buggy** to find the enemy base in the opposite corner.
-7. **Attack.** Look for the Switchyard first.
+7. **Attack.** Look for the hubs first: a Switchyard, or the Grid Nodes of the Assembly.
 
 ![Placing a Solar Field: a yellow line shows its cable to the Switchyard](docs/images/place.jpg)
+
+### One against one: with a friend
+
+You need no account and install nothing. Each of you opens the game on their own device.
+
+| Invite | Get ready |
+| --- | --- |
+| ![The invite screen with a link to copy and a code](docs/images/online-invite.jpg) | ![The lobby with both players, one of them ready](docs/images/online-ready.jpg) |
+
+1. **Open a game.** Press "Play online", enter your name and press "Open a game".
+2. **Invite your friend.** Press "Copy link" and send it. Leave the page open, because the invite works only as long as it is.
+3. **Your friend joins.** They open the link and press "Join game". Or they press "Play online" on the start screen and type in the six-letter code.
+4. **Each of you chooses a faction.** Both may take the same one.
+5. **Both press "Ready".** The match starts, and chance decides who begins in which corner.
+
+Good to know:
+
+- An online match cannot be paused. It goes on while you have the menu open.
+- If the connection breaks, the match waits and goes on when it is back. After a minute you can choose to end it without a result. Leaving on purpose loses the match.
+- The two browsers connect directly, so the other player can see your internet address. Play with people you know. The public [PeerJS](https://peerjs.com) service introduces the browsers to each other and relays when a network allows nothing else.
 
 ### Winning
 
@@ -49,9 +77,11 @@ Choose "Consortium" and "Easy", then press "Start match". You begin with a Headq
 
 ### Keeping the power on
 
+![Clouds cut the solar supply: the scale shows 24 MW missing, and the Vehicle Works has no power](docs/images/shortage.jpg)
+
 - Watch the power scale at the top. The coloured bars are your supply, the white line is what your buildings want, and the dial shows the frequency. Red means that something is about to be switched off, or already is.
 - Press `G` for the power view. It shows what each building supplies or uses.
-- Build a second Switchyard early, so that one lost building does not black out the whole base.
+- Build a second hub early, so that one lost building does not black out the whole base.
 - The game announces clouds 45 seconds ahead. Batteries, hydrogen or gas carry you through them.
 - Gun Turrets work without power. Lasers are stronger, but useless in a blackout.
 
@@ -79,6 +109,8 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 
 ### Controls
 
+On a computer, map and cards are in a sidebar on the right. The setting "Panels" moves them into the corners.
+
 | Input | What it does |
 | --- | --- |
 | Left click, drag | Select. Double click takes all of that type on screen, `Shift` adds |
@@ -92,7 +124,11 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 | Arrows, screen edge | Move the camera. The mouse wheel zooms; comma, full stop or the middle button turn it |
 | `Esc` | Cancel, or open the menu |
 
-On a phone:
+On a phone, map and buttons are at the bottom:
+
+| | | |
+| --- | --- | --- |
+| ![The start screen on a phone](docs/images/phone-start.jpg) | ![A base on a phone](docs/images/phone-match.jpg) | ![The build cards on a phone](docs/images/phone-build.jpg) |
 
 | Input | What it does |
 | --- | --- |
@@ -101,14 +137,6 @@ On a phone:
 | Hold, then drag | Draw a frame around units |
 | Build | Tap a card, then "Build". Move the building with your finger, then "Build here" |
 | Army | Select the fighters on screen. Again: all of them |
-
-### Playing against a friend
-
-1. Press "Play online", then "Open a game", and send the link to your friend.
-2. Your friend opens it in their browser and presses "Join game".
-3. You both press "Ready", and the match starts.
-
-Keep the page open while you wait, because the invite works only as long as it is. The two browsers connect directly, so the other player can see your internet address. Play with people you know. The public [PeerJS](https://peerjs.com) service introduces the browsers to each other and relays when a network allows nothing else.
 
 ## Roadmap
 
