@@ -57,6 +57,9 @@ export class Menu {
   /** The game has stopped for good; only a reload helps. */
   failed = false;
 
+  /** What the open menu of an online match says about the connection. */
+  private saysWaiting: boolean | undefined;
+
   get open(): boolean {
     return !this.root.hidden;
   }
@@ -97,6 +100,12 @@ export class Menu {
         waiting ? this.button('End the match without a result', () => this.onAbandon?.()) : this.button('Give up', () => this.onGiveUp?.()),
         this.button(online ? 'Give up and leave' : 'Leave to start screen', () => this.onQuit?.())),
       this.settingsRow(true));
+    if (online) this.saysWaiting = waiting;
+  }
+
+  /** The connection may come and go while the menu is open. */
+  followConnection(waiting: boolean): void {
+    if (this.open && this.saysWaiting !== undefined && this.saysWaiting !== waiting) this.showPause(true, waiting);
   }
 
   /** The other player has been unreachable for a while. */
@@ -207,6 +216,7 @@ export class Menu {
   }
 
   show(look: string, ...children: Node[]): void {
+    this.saysWaiting = undefined;
     this.root.hidden = false;
     this.root.className = `menu ${look}`;
     this.root.replaceChildren(el('div.sheet', { role: 'dialog' }, ...children));
