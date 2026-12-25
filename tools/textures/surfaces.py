@@ -4,7 +4,8 @@
 
 Every layer is a seamless square of colour around a middle grey, so it can tint any ground or paint below it.
 Light from the side of the game's sun is painted in. Alpha is the height, which decides where layers meet.
-Layers from top to bottom: dry grass, green grass, earth with stones, rock, concrete, sheet metal.
+Layers from top to bottom: dry grass, green grass, earth with stones, rock, concrete, sheet metal, cladding,
+asphalt, solar cells, vehicle paint, bare patches with weeds.
 """
 import os
 import numpy as np
@@ -164,6 +165,125 @@ def metal():
     return colour * (1 - worn[..., None] * (1 - rgb(.72, .58, .46))), .2 + .6 * rib - .15 * lap
 
 
+def lines(pen, count, length, tone, width=1, wander=0.):
+    """Scattered thin lines. Drawn again beyond each edge, so the square repeats without a seam."""
+    for _ in range(count):
+        x, y = rng.random(2) * FINE
+        angle, points = rng.random() * 6.283, [(x, y)]
+        for _ in range(8 if wander else 1):
+            angle += rng.normal(0, wander) if wander else 0
+            step = length * rng.uniform(.4, 1.3) / (8 if wander else 1)
+            points.append((points[-1][0] + np.cos(angle) * step, points[-1][1] + np.sin(angle) * step))
+        strength = int(tone * rng.uniform(.4, 1))
+        for ox in (-FINE, 0, FINE):
+            for oy in (-FINE, 0, FINE):
+                pen.line([(a + ox, b + oy) for a, b in points], strength, width)
+
+
+def drawn(paint, blur=.8):
+    picture = Image.new('L', (FINE, FINE), 0)
+    paint(ImageDraw.Draw(picture))
+    return np.asarray(picture.filter(ImageFilter.GaussianBlur(blur))) / 255
+
+
+def cladding():
+    """9.6 m of wall: eight sheets side by side, two on top of each other, with screws and rain marks."""
+    x, y = np.arange(FINE), np.arange(FINE)
+    beside = np.minimum(x % 128, 128 - x % 128)[None] * np.ones((FINE, 1))
+    above = np.minimum(y % 512, 512 - y % 512)[:, None] * np.ones((1, FINE))
+    joint = np.maximum(smooth(4.5, 1.5, beside), smooth(5, 2, above))
+    edge = np.maximum(smooth(9, 5, beside) * (1 - smooth(4.5, 3, beside)), smooth(10, 6, above) * (1 - smooth(5, 3, above)))
+    screws = drawn(lambda pen: [pen.ellipse((i - 2.5, j - 2.5, i + 2.5, j + 2.5), fill=255) for i in range(12, FINE, 26) for k in (0, 512) for j in (k + 13, k + 499)], .6)
+    sheet = (rng.random((2, 8)) - .5)[(y // 512)[:, None], (x // 128)[None]]
+    # Rain runs down from each joint and fades on its way.
+    down = (y % 512 / 512)[:, None]
+    runs = smooth(.5, .85, noise(2, 3, .6, (20, 1))) * (1 - down) ** 1.4
+    dust = smooth(.45, .95, down) * (.4 + .6 * noise(10, 4)) + .35 * smooth(24, 4, beside) * noise(16, 3)
+    value = .60 + .07 * sheet + .05 * (noise(5, 4) - .5) + .10 * edge
+    colour = tint(value, rgb(.30, .31, .32), rgb(.80, .80, .80)) * (1 - .62 * joint - .30 * screws - .26 * runs)[..., None]
+    colour *= 1 - (.24 * dust)[..., None] * rgb(.75, 1, 1.35)
+    return colour, .6 - .5 * joint + .15 * edge + .2 * screws
+
+
+def asphalt():
+    """12 m of yard: crushed stone in tar, sealed cracks, a repaired trench, tyre marks and oil."""
+    chips, _, which = stones(9000)
+    chip = smooth(6.5, 2.5, chips) * (.25 + .75 * rng.random(9000))[which]
+    cloud, worn = noise(5, 5, .6), noise(11, 4)
+    seal = drawn(lambda pen: lines(pen, 9, 520, 255, 7, .5), 1.2)
+    crack = drawn(lambda pen: lines(pen, 34, 190, 230, 2, .7), .6)
+    x, y = np.arange(FINE)[None], np.arange(FINE)[:, None]
+    trench = smooth(3, -3, np.abs(x - 300 + 3 * (worn - .5)) - 46) * np.ones((FINE, 1))
+    rim = smooth(5, 1, np.abs(np.abs(x - 300) - 46)) * np.ones((FINE, 1))
+    tracks = sum(smooth(34, 8, np.abs(y - at + 60 * (np.sin(x / FINE * 6.283) * .5))) for at in (610, 760)) * smooth(.3, .7, worn)
+    oil = smooth(.70, .84, noise(7, 4, .45))
+    value = .44 + .26 * (cloud - .5) + .17 * (chip - .2)
+    colour = tint(value, rgb(.22, .22, .23), rgb(.80, .79, .76))
+    colour *= (1 - .22 * trench - .30 * rim - .20 * tracks - .55 * seal - .5 * crack - .34 * oil)[..., None]
+    dust = smooth(.55, .8, noise(6, 4))[..., None]
+    return colour * (1 + .30 * dust * rgb(1.15, 1, .75)), .4 + .14 * chip - .3 * crack + .15 * seal
+
+
+def solar_cells():
+    """2.4 m of solar glass: twelve by twelve cells with their fine wires, a little dust and dried drops."""
+    step = FINE / 12
+    x, y = (np.arange(FINE) % step)[None], (np.arange(FINE) % step)[:, None]
+    ax, ay = np.minimum(x, step - x), np.minimum(y, step - y)
+    gap = np.maximum(smooth(3.4, 1.4, np.minimum(ax, ay)), smooth(13, 10, ax + ay))
+    wires = smooth(1.9, .5, np.abs(x % (step / 4) - step / 8)) * np.ones((FINE, 1))
+    cell = np.array(rng.random((12, 12)))[(np.arange(FINE) // step).astype(int)[:, None], (np.arange(FINE) // step).astype(int)[None]]
+    dust, drops = noise(5, 5, .6), smooth(5, 2, np.abs(stones(260)[0] - 9))
+    value = .34 + .12 * (cell - .5)
+    colour = tint(value * np.ones((FINE, FINE)), rgb(.20, .24, .36), rgb(.70, .80, 1))
+    colour = colour + (.34 * gap + .20 * wires * (1 - gap))[..., None] * rgb(.9, .95, 1)
+    return colour + (.13 * smooth(.45, .85, dust) + .05 * drops)[..., None] * rgb(1, .9, .72), .5 * np.ones((FINE, FINE)) - .2 * gap
+
+
+def paint():
+    """4 m of painted armour: plates with bolts, scratches, chipped spots and dust in the corners."""
+    def plates(pen):
+        for a, b, c, d in ((0, 0, 0, 1024), (0, 0, 620, 0), (620, 0, 620, 420), (0, 420, 1024, 420), (330, 420, 330, 1024), (330, 730, 1024, 730), (780, 730, 780, 1024)):
+            pen.line((a, b, c, d), 255, 6)
+    plate = drawn(plates, 1)
+    bolts = drawn(lambda pen: [pen.ellipse((i - 5, j - 5, i + 5, j + 5), fill=255) for i, j in [(k, 438) for k in range(30, FINE, 90)] + [(348, k) for k in range(470, FINE, 90)] + [(602, k) for k in range(30, 400, 90)]], .8)
+    scratch = drawn(lambda pen: lines(pen, 150, 95, 255, 1), .5)
+    grain, cloud, spots = noise(90, 2, .6), noise(6, 5, .6), noise(26, 4, .6)
+    near = np.asarray(Image.fromarray((plate * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(14))) / 255
+    chips = smooth(.80, .86, spots + .8 * near)
+    value = .50 + .16 * (cloud - .5) + .12 * (grain - .5)
+    colour = tint(value, rgb(.30, .30, .30), rgb(.74, .74, .74)) * (1 - .55 * plate - .3 * chips)[..., None]
+    colour += (.20 * scratch + .12 * bolts)[..., None]
+    dust = (smooth(.5, .85, cloud) * .5 + near * 1.3)[..., None]
+    return colour * (1 + .22 * dust * rgb(1.2, 1, .65)), .5 - .4 * plate + .3 * bolts - .1 * chips
+
+
+def scrub():
+    """Bare ground between the grass: cracked soil, small stones, weeds and a few flowers."""
+    colour, height = earth()
+    near, second, _ = stones(170)
+    crack = smooth(5, 0, second - near + 10 * np.abs(noise(30) - .5)) * smooth(.4, .6, noise(5, 4))
+    colour, height = colour * (1 - .45 * crack)[..., None], height - .2 * crack
+    picture = Image.fromarray((np.clip(colour, 0, 1) * 255).astype('uint8'))
+    relief = Image.fromarray((np.clip(height, 0, 1) * 200).astype('uint8'))
+    pen, up = ImageDraw.Draw(picture), ImageDraw.Draw(relief)
+    for _ in range(190):
+        x, y, size, flower = *(rng.random(2) * FINE), rng.uniform(9, 26), rng.random()
+        leaf = np.array((.42, .45, .28)) * rng.uniform(.7, 1.25)
+        leaves = [(a + rng.normal(0, .2), size * rng.uniform(.6, 1.1), rng.uniform(.75, 1.2)) for a in np.linspace(0, 6.283, rng.integers(7, 13), endpoint=False)]
+        for ox in (-FINE, 0, FINE):
+            for oy in (-FINE, 0, FINE):
+                for a, long, k in leaves:
+                    end = (x + ox + np.cos(a) * long, y + oy + np.sin(a) * long)
+                    pen.line([(x + ox, y + oy), end], tuple(int(min(255, c * 255 * k)) for c in leaf), 4)
+                    up.line([(x + ox, y + oy), end], 235, 4)
+                if flower < .3:
+                    tone = ((235, 205, 90), (225, 120, 70), (225, 220, 210))[int(flower * 10)]
+                    for a, long, _ in leaves[::3]:
+                        cx, cy = x + ox + np.cos(a) * long * .6, y + oy + np.sin(a) * long * .6
+                        pen.ellipse((cx - 3, cy - 3, cx + 3, cy + 3), fill=tone)
+    return np.asarray(picture) / 255, np.asarray(relief) / 255
+
+
 def finish(colour, height, steep, even):
     """Down to the final size, lit from the upper left like the game, with colour pulled to a middle grey."""
     h = np.asarray(Image.fromarray(height.astype('f4')).resize((SIDE, SIDE), Image.BOX))
@@ -183,7 +303,8 @@ def finish(colour, height, steep, even):
 
 
 if __name__ == '__main__':
-    layers = [(dry_grass, .5, True), (green_grass, .5, True), (earth, 1.6, True), (rock, 3.5, True), (concrete, .8, False), (metal, .8, False)]
+    layers = [(dry_grass, .5, True), (green_grass, .5, True), (earth, 1.6, True), (rock, 3.5, True), (concrete, .8, False), (metal, .8, False),
+              (cladding, .5, False), (asphalt, .9, False), (solar_cells, .3, False), (paint, .7, False), (scrub, 1.4, True)]
     sheet = np.concatenate([finish(*make(), steep, even) for make, steep, even in layers])
     Image.fromarray(sheet).save(OUT, quality=80, alpha_quality=50, method=6, exact=True)
     print('bytes', os.path.getsize(OUT))

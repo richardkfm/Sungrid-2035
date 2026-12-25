@@ -2,7 +2,7 @@
 
 x to the right, front towards -y, z up, in metres. The numbers of the motions are those in src/render/rig.ts.
 """
-import math
+import math, random
 from contextlib import contextmanager
 from mathutils import Matrix, Vector, Vector as V
 from kit import pi
@@ -137,11 +137,55 @@ def ribbon(p, x, y, z, w, d, h, r=.4, m='pane'):
     loft(p, [rr(w + .04, d + .04, r + .02, z, x, y), rr(w + .04, d + .04, r + .02, z + h, x, y)], m, caps=(False, False))
 
 
-def sun(p, x, y, z, w, d, u=1.7, v=1.1, gap=.07):
-    """Solar modules lying flat on a roof."""
-    a, b = max(1, round(w / u)), max(1, round(d / v)); u, v = w / a, d / b; p.box(x, y, z, w, d, .06, 'gun')
-    for i in range(a):
-        for j in range(b): x0, y0 = x - w / 2 + u * i, y - d / 2 + v * j; p._add([(x0 + gap, y0 + gap, z + .075), (x0 + u - gap, y0 + gap, z + .075), (x0 + u - gap, y0 + v - gap, z + .075), (x0 + gap, y0 + v - gap, z + .075)], [(0, 1, 2, 3)], 'pvb')
+def ballast(p, x, y, z, w, d, m='gravelR'):
+    """Gravel on a flat roof, held by a metal edge, with a walkway of slabs across it."""
+    p.box(x, y, z, w, d, .05, 'alloy'); p.box(x, y, z + .05, w - .16, d - .16, .02, m); n = max(2, round(w / .95)); [p.box(x - w / 2 + w * (i + .5) / n, y - d * .18, z + .07, w / n * .82, .75, .05, 'conc') for i in range(n)]
+
+
+def green(p, x, y, z, w, d, seed=1):
+    """A planted roof: low sedum in a metal frame, with grasses and a few bushes that sway in the wind."""
+    r = random.Random(seed); p.box(x, y, z, w, d, .24, 'alloy'); p.box(x, y, z + .2, w - .2, d - .2, .08, 'sedum'); p.sway = z + .28
+    for i in range(round(w * d * 1.5)):
+        a, b, high = x + r.uniform(-.5, .5) * (w - .7), y + r.uniform(-.5, .5) * (d - .7), r.uniform(.35, .85); p.leaf.append((Vector((a, b, z + .1)), high))
+        for k in range(4): # four broad blades that lean outwards
+            q = r.uniform(0, TAU); c, t = math.cos(q), math.sin(q); f = r.uniform(.16, .3); e = r.uniform(.2, .5) * high
+            p._add([(a - t * f * .5, b + c * f * .5, z + .26), (a + t * f * .5, b - c * f * .5, z + .26), (a + c * e + t * f * .6, b + t * e - c * f * .6, z + .26 + high * .7), (a + c * e * 1.7, b + t * e * 1.7, z + .26 + high)], [(0, 1, 2, 3)], r.choice(('leafA', 'leafA', 'leafO', 'dry')))
+    for i in range(round(w * d / 9)): # bushes
+        a, b, R = x + r.uniform(-.5, .5) * (w - 1.8), y + r.uniform(-.5, .5) * (d - 1.8), r.uniform(.45, .75); c = Vector((a, b, z + .28 + R * .7)); p.leaf.append((c, R)); m = r.choice(('leafA', 'leafP', 'leafA')); flower = r.choice(('lav', 'dry', m)); f = R * .36
+        for k in range(26):
+            v = Vector((r.gauss(0, 1), r.gauss(0, 1), r.gauss(.35, .9))).normalized(); o = c + v * R * r.uniform(.6, 1); o.z = max(o.z, z + .3); M = (v + Vector((r.gauss(0, .4), r.gauss(0, .4), .3))).normalized().to_track_quat('Z', 'Y').to_matrix()
+            g = f if k % 4 or flower != 'lav' else f * .5 # blossoms are smaller than leaves
+            p._add([o + M @ Vector(q) * (g / f) for q in ((-f, -f * .6, 0), (f * .5, -f, .05), (f, f * .3, -.05), (-f * .3, f, .04))], [(0, 1, 2, 3)], m if k % 4 else flower)
+
+
+def whirl(p, x, y, z, r=.42, phase=20):
+    """A round ventilator with curved blades that turns while there is power."""
+    tube(p, (x, y, z), (x, y, z + r), r * .62, 'gun', n=10)
+    with moving(p, TURN, (x, y, z), phase):
+        turned(p, (x, y, z + r), UP, [(r * .7, 0), (r * .98, r * .4), (r * .98, r * .9), (r * .55, r * 1.35), (.03, r * 1.45)], 'alloy', 12, False)
+        for k in range(8): a = TAU * k / 8; p.box(x + math.cos(a) * r * .98, y + math.sin(a) * r * .98, z + r * 1.3, r * .3, r * .1, r * .72, 'dark' if k % 4 else 'clad', a + .7)
+
+
+def lantern(p, x, y, z, w, d, h=.75, step=1.3):
+    """A raised skylight along y: glass on its long sides, so light falls in from above without looking like a solar panel."""
+    vol(p, x, y, z, w, d, .14, 'gun', .08, 2); vol(p, x, y, z + .14, w - .2, d - .2, h, 'pane', .06, 2); n = max(1, round(d / step))
+    for s in (-1, 1): [p.box(x + s * (w / 2 - .08), y - d / 2 + .12 + (d - .24) * i / n, z + .14, .07, .08, h, 'alloy') for i in range(n + 1)]
+    ridge = z + .14 + h; loft(p, [[(x - w / 2 - .12, y - d / 2 - .08, ridge), (x + w / 2 + .12, y - d / 2 - .08, ridge), (x + w / 2 + .12, y + d / 2 + .08, ridge), (x - w / 2 - .12, y + d / 2 + .08, ridge)], [(x - .12, y - d / 2 - .08, ridge + w * .16), (x + .12, y - d / 2 - .08, ridge + w * .16), (x + .12, y + d / 2 + .08, ridge + w * .16), (x - .12, y + d / 2 + .08, ridge + w * .16)]], 'clad')
+
+
+def duct(p, x0, y0, x1, y1, z, w=.6):
+    """A square air duct on short feet, with a flange every two metres."""
+    L = math.dist((x0, y0), (x1, y1)); n = max(1, round(L / 2)); along = abs(x1 - x0) > abs(y1 - y0); a, b = (L, w) if along else (w, L); p.box((x0 + x1) / 2, (y0 + y1) / 2, z + .18, a, b, w * .7, 'alloy')
+    for i in range(n + 1): x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n; p.box(x, y, z, *((.09, w + .1) if along else (w + .1, .09)), .22 + w * .7, 'gun')
+
+
+def hatch(p, x, y, z): vol(p, x, y, z, 1.1, 1.1, .28, 'gun', .08, 2); vol(p, x, y, z + .28, 1.2, 1.2, .1, 'clad', .1, 2); p.box(x, y - .5, z + .38, .3, .07, .07, 'pipeY')
+
+
+def vent(p, x, y, z, h=.9, r=.2): turned(p, (x, y, z), UP, [(r, 0), (r, h), (r * 1.7, h), (r * 1.7, h + .12), (r * .3, h + .28)], 'alloy', 10, False)
+
+
+def dish(p, x, y, z, r=.8): tube(p, (x, y, z), (x, y, z + r), .07, 'gun', n=6); turned(p, (x, y, z + r), (.35, -.75, .6), [(r * .12, 0), (r * .7, r * .16), (r, r * .42), (r * .95, r * .42), (r * .6, r * .2), (.02, r * .1)], 'ceram', 14)
 
 
 def roof(p, x, y, z, w, d, r=.6, t=.28, m='clad', team=True):
