@@ -342,7 +342,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .menu input[type='text'] { background: var(--well); border: 0; border-radius: 8px; padding: 8px 11px; font-size: 18px; width: 100%; user-select: text }
 .field { display: grid; gap: 5px; width: 100%; color: var(--dim) }
 .beside { display: flex; gap: 8px; width: 100% }
-.beside button { white-space: nowrap }
+.beside button { flex: none; white-space: nowrap }
 .seats { list-style: none; width: 100%; display: grid; gap: 7px }
 .seats li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 13px; background: var(--card); border: 2px solid transparent; border-radius: 8px; font-size: 18px }
 .seats li span { color: var(--dim) }
