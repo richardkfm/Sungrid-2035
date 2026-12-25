@@ -1,13 +1,12 @@
 """The buildings of the game in metres, x to the right, front towards -y, z up. One map cell is 4 m.
 
 What an energy company could build in 2035: straight metal walls, glass, thin roofs with solar panels, and one
-machine in plain view that says what the place does. Moving parts work as in units.py: a part added inside
+machine in plain view that says what the place does. Moving parts work as in pieces.py: a part added inside
 `with moving(p, ...)` is turned or slid by the shader.
 """
 import math, random
 from mathutils import Matrix
 from kit import Part, pi
-from units import RECOIL, limb, loft, moving, plate as slab, tube, turned
 from pieces import *
 
 
@@ -277,9 +276,9 @@ def laser_base():
 
 def laser_gun():
     p = Part(); turned(p, (0, 0, -.45), UP, [(1.4, 0), (1.4, .45), (1.25, .55)], 'mil', 24, False)
-    for s in (-1, 1): slab(p, [(-.7, .1), (.8, .1), (.55, 1.75), (-.4, 1.75)], *sorted((s * 1.05, s * 1.4)), 'mil', .06); turned(p, (s * 1.38, .05, 1.3), (s, 0, 0), [(.36, 0), (.36, .1), (.3, .12)], 'gun', 16, False); p.box(s * 1.42, .05, .35, .03, 1.0, .18, 'blue')
+    for s in (-1, 1): plate(p, [(-.7, .1), (.8, .1), (.55, 1.75), (-.4, 1.75)], *sorted((s * 1.05, s * 1.4)), 'mil', .06); turned(p, (s * 1.38, .05, 1.3), (s, 0, 0), [(.36, 0), (.36, .1), (.3, .12)], 'gun', 16, False); p.box(s * 1.42, .05, .35, .03, 1.0, .18, 'blue')
     # one box with a big window and a small camera
-    slab(p, [(-1.35, .62), (1.2, .62), (1.5, .9), (1.5, 1.8), (1.2, 2.1), (-1.35, 2.1)], -1.0, 1.0, 'ceram', .1); slab(p, [(-1.42, .66), (-1.3, .66), (-1.3, 2.06), (-1.42, 2.06)], -.96, .96, 'gun', .02)
+    plate(p, [(-1.35, .62), (1.2, .62), (1.5, .9), (1.5, 1.8), (1.2, 2.1), (-1.35, 2.1)], -1.0, 1.0, 'ceram', .1); plate(p, [(-1.42, .66), (-1.3, .66), (-1.3, 2.06), (-1.42, 2.06)], -.96, .96, 'gun', .02)
     turned(p, (-.22, -1.38, 1.36), (0, -1, 0), [(.62, 0), (.62, .22), (.54, .22), (.52, .1)], 'gun', 24, False, (False, False)); turned(p, (-.22, -1.4, 1.36), (0, -1, 0), [(.53, 0), (.3, .08), (.02, .1)], 'beam', 20, True, (False, False)); turned(p, (.62, -1.38, 1.7), (0, -1, 0), [(.19, 0), (.19, .14)], 'gun', 14, False); turned(p, (.62, -1.5, 1.7), (0, -1, 0), [(.14, 0), (.14, .03)], 'lens', 12, False); p.box(.62, -1.44, 1.05, .4, .05, .3, 'lens')
     for i in range(8): p.box(0, .1 + i * .16, 2.08, 1.5, .05, .2, 'gun')
     p.box(0, -.65, 2.1, 1.2, .8, .02, 'blue'); [pipe(p, [(s * .5, 1.45, 1.2), (s * .5, 1.75, .9), (s * .5, 1.0, .1)], .07, 'dark', 6) for s in (-1, 1)]; return p

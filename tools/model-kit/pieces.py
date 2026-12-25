@@ -3,16 +3,70 @@
 x to the right, front towards -y, z up, in metres. The numbers of the motions are those in src/render/rig.ts.
 """
 import math
-from mathutils import Matrix, Vector as V
+from contextlib import contextmanager
+from mathutils import Matrix, Vector, Vector as V
 from kit import pi
-from units import ROTOR, loft, moving, tube, turned
 
-TURN, SLIDE, SWING, DOOR, TILT, NOD, LIFT, LEVEL = range(11, 19) # 1 to 10 are in units.py
+WHEEL, STEERED, ROTOR, THIGH, SHIN, ARMS, RECOIL, TRACK, HEAP, ROUND = range(1, 11)
+TURN, SLIDE, SWING, DOOR, TILT, NOD, LIFT, LEVEL = range(11, 19)
 UP = (0, 0, 1)
 TAU = 2 * pi
 
 
-# ---------------------------------------------------------------- basic shapes
+@contextmanager
+def moving(p, kind, pivot=(0, 0, 0), phase=0, reach=0.):
+    """phase: 0..255, meaning depends on the kind. reach: metres, up to 2.55."""
+    before, p.move = p.move, (kind, tuple(pivot), phase, reach)
+    yield
+    p.move = before
+
+
+def loft(p, rings, m, smooth=False, caps=(True, True), M=None):
+    """Skin over rings of equally many points, listed counter-clockwise when seen from the last ring."""
+    n = len(rings[0]); vs = [q for r in rings for q in r]
+    p._add(vs, [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(rings) - 1) for i in range(n)], m, M, smooth)
+    ends = ([tuple(range(n - 1, -1, -1))] if caps[0] else []) + ([tuple(range(len(vs) - n, len(vs)))] if caps[1] else [])
+    if ends: p._add(vs, ends, m, M)
+
+
+def block(p, x, y, z, w, d, h, m, c=.06, tx=0., ty=0., shift=0., M=None):
+    """A box standing on z with cut edges at the corners and the top. tx, ty taper the top, shift slides it."""
+    def ring(a, b, k, sy, at):
+        return [(x + i, y + j + sy, at) for i, j in ((-a + k, -b), (a - k, -b), (a, -b + k), (a, b - k), (a - k, b), (-a + k, b), (-a, b - k), (-a, -b + k))]
+    a, b, t = w / 2, d / 2, 1 - c / h
+    loft(p, [ring(a, b, c, 0, z), ring(a - tx * t, b - ty * t, c, shift * t, z + h - c), ring(a - tx - c, b - ty - c, c * .6, shift, z + h)], m, M=M)
+
+
+def plate(p, profile, x0, x1, m, c=.05):
+    """A convex side view of (y, z) points drawn out from x0 to x1, with cut edges on both sides."""
+    cy, cz = (sum(q[i] for q in profile) / len(profile) for i in (0, 1))
+    def ring(x, k):
+        out = []
+        for y, z in profile:
+            far = math.hypot(y - cy, z - cz) or 1; out.append((x, y - (y - cy) / far * k, z - (z - cz) / far * k))
+        return out
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(profile, profile[1:] + profile[:1]))
+    rings = [ring(x0, c), ring(x0 + c, 0), ring(x1 - c, 0), ring(x1, c)]
+    loft(p, [r if area > 0 else r[::-1] for r in rings], m)
+
+
+def tube(p, a, b, r0, m, r1=None, n=6, smooth=True, caps=(True, True)):
+    turned(p, a, Vector(b) - Vector(a), [(r0, 0), (r0 if r1 is None else r1, (Vector(b) - Vector(a)).length)], m, n, smooth, caps)
+
+
+def turned(p, at, axis, outline, m, n=12, smooth=True, caps=(True, True)):
+    """A lathe: outline is (radius, distance along the axis)."""
+    M = Matrix.Translation(Vector(at)) @ Vector(axis).to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    loft(p, [[(r * math.cos(2 * pi * (i + .5) / n), r * math.sin(2 * pi * (i + .5) / n), t) for i in range(n)] for r, t in outline], m, smooth, caps, M)
+
+
+def limb(p, a, b, w0, d0, w1, d1, m):
+    """A flattened, tapered limb between two points: w across x, d along y."""
+    a, b = Vector(a), Vector(b)
+    ring = lambda c, w, d: [tuple(c + Vector((i * w / 2, j * d / 2, 0))) for i, j in ((-.6, -1), (.6, -1), (1, -.4), (1, .4), (.6, 1), (-.6, 1), (-1, .4), (-1, -.4))]
+    loft(p, [ring(a, w0, d0), ring(b, w1, d1)] if b.z > a.z else [ring(b, w1, d1), ring(a, w0, d0)], m, True)
+
+
 def sweep(p, pts, w, h, m, up=None, closed=False, smooth=False):
     """A beam with a square section along points. up: function of a point giving the direction of its height."""
     pts = [V(q) for q in pts]; n = len(pts); rings = []
