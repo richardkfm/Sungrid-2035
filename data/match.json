@@ -21,12 +21,6 @@
   "highGroundDm": 40,
   "highGroundRangePermille": 1150,
   "lockdown": { "storedKwTicks": 360000000, "holdPermille": 900, "ticks": 1500 },
-  "weather": { "clearSunPermille": 1000, "cloudSunPermille": 300, "clearTicks": [1700, 2700], "warningTicks": 450, "cloudTicks": [800, 1200], "fadeTicks": 80 },
-  "startBuildings": [
-    { "type": "headquarters", "x": 0, "y": 0 },
-    { "type": "switchyard", "x": 8, "y": 0 },
-    { "type": "solarField", "x": 0, "y": -8 },
-    { "type": "salvageYard", "x": 9, "y": 6 }
-  ],
+  "weather": { "clearSunPermille": 1000, "cloudSunPermille": 300, "clearWindPermille": 600, "cloudWindPermille": 1000, "clearTicks": [1700, 2700], "warningTicks": 450, "cloudTicks": [800, 1200], "fadeTicks": 80 },
   "startUnits": ["rifle", "rifle", "buggy", "hauler"]
 }

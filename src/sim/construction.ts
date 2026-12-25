@@ -2,7 +2,7 @@
 import { ceilDiv, distance, floorDiv, permille } from './int.ts';
 import { OPEN, cellMiddle, type GameMap } from './map.ts';
 import { fieldTo, formation } from './movement.ts';
-import { CELL_CM, type BuildingType, type PlayerId, type Rules } from './types.ts';
+import { CELL_CM, type BuildingType, type FactionId, type PlayerId, type Rules } from './types.ts';
 import type { Building, World } from './world.ts';
 
 /** What a building looks like to somebody who only plans. The interface has these too. */
@@ -39,6 +39,10 @@ export function cornerFor(rules: Rules, type: string, cx: number, cy: number): [
   return [cx - floorDiv(w, 2), cy - floorDiv(d, 2)];
 }
 
+/** Whether a faction may build this at all. Nobody builds what belongs to another one. */
+export const builds = (rules: Rules, faction: FactionId, type: string): boolean =>
+  Object.entries(rules.factions).every(([id, f]) => id === faction || !f.own.includes(type));
+
 /** Why a building cannot stand here, in words for the player. Undefined when it can. */
 export function placementProblem(plan: Plan, type: string, cx: number, cy: number): string | undefined {
   const { rules, map } = plan;
@@ -65,11 +69,13 @@ export function placementProblem(plan: Plan, type: string, cx: number, cy: numbe
     if (plan.oil.some((o) => o.x >= left - 3 && o.x <= left + w + 2 && o.y >= top - 3 && o.y <= top + d + 2)) return 'Would block the oil seep';
     if (plan.scrap.some((s) => s.x >= left - 4 && s.x <= left + w + 3 && s.y >= top - 4 && s.y <= top + d + 3)) return 'Would block the scrap';
     const [mx, my] = middle(rules, { type, x: left, y: top });
+    const gapTo = (b: Site) => distance(mx, my, ...middle(rules, b));
     let near = false;
     for (const b of plan.buildings) {
-      if (b.owner !== plan.player || !b.done) continue;
-      const [bx, by] = middle(rules, b);
-      if (distance(mx, my, bx, by) <= rules.match.buildReachCm) near = true;
+      if (b.owner !== plan.player) continue;
+      if (kind.apartCm && b.type === type && gapTo(b) < kind.apartCm) return `Needs ${floorDiv(kind.apartCm, 100)} m to the next ${kind.name}`;
+      if (!b.done) continue;
+      if (gapTo(b) <= rules.match.buildReachCm) near = true;
     }
     if (!near) return 'Too far from your buildings';
   }
@@ -77,26 +83,26 @@ export function placementProblem(plan: Plan, type: string, cx: number, cy: numbe
 }
 
 /**
- * The cables a new building gets. A hub joins everything in reach. Anything else joins the two nearest hubs,
- * or its nearest neighbour when there is no hub.
+ * The cables a new building gets. A hub joins everything in its reach. Anything else joins the two nearest hubs
+ * that reach it, or its nearest neighbour when there is no hub.
  */
 export function cablesFor(rules: Rules, buildings: Iterable<Site>, player: PlayerId, type: string, left: number, top: number): number[] {
   const kind = rules.buildings[type]!;
   if (!usesGrid(kind)) return [];
   const [x, y] = middle(rules, { type, x: left, y: top });
-  const near: { id: number; gap: number; hub: boolean }[] = [];
+  const near: { id: number; gap: number; reachCm: number }[] = [];
   for (const b of buildings) {
     const other = rules.buildings[b.type]!;
     if (b.owner !== player || !b.done || !usesGrid(other)) continue;
     const [bx, by] = middle(rules, b);
-    near.push({ id: b.id, gap: distance(x, y, bx, by), hub: other.hub === true });
+    near.push({ id: b.id, gap: distance(x, y, bx, by), reachCm: other.hubReachCm ?? 0 });
   }
   near.sort((a, b) => a.gap - b.gap || a.id - b.id);
-  const { hubReachCm, neighbourReachCm } = rules.grid;
-  if (kind.hub) return near.filter((n) => n.gap <= hubReachCm).map((n) => n.id);
-  const hubs = near.filter((n) => n.hub && n.gap <= hubReachCm).slice(0, 2);
+  const { hubReachCm } = kind;
+  if (hubReachCm) return near.filter((n) => n.gap <= hubReachCm).map((n) => n.id);
+  const hubs = near.filter((n) => n.gap <= n.reachCm).slice(0, 2);
   if (hubs.length > 0) return hubs.map((n) => n.id);
-  return near.filter((n) => n.gap <= neighbourReachCm).slice(0, 1).map((n) => n.id);
+  return near.filter((n) => n.gap <= rules.grid.neighbourReachCm).slice(0, 1).map((n) => n.id);
 }
 
 export function planFor(world: World, player: PlayerId): Plan {
@@ -111,7 +117,7 @@ export function planFor(world: World, player: PlayerId): Plan {
 /** Whether the player has what a building needs, apart from Credits and ground. */
 export function unlocked(world: World, player: PlayerId, type: string): boolean {
   const kind = world.rules.buildings[type];
-  if (!kind || !world.owns(player, 'headquarters')) return false;
+  if (!kind || !builds(world.rules, world.players[player].faction, type) || !world.owns(player, 'headquarters')) return false;
   if (kind.needs && !world.owns(player, kind.needs)) return false;
   return kind.limit === undefined || world.buildingsOf(player, (_, b) => b.type === type).length < kind.limit;
 }
@@ -189,7 +195,7 @@ export const pipelineOf = (world: World, outpost: number): Building | undefined 
 
 /** Turrets, wells and pumps work without any connection. */
 export const usesGrid = (type: BuildingType): boolean =>
-  type.hub === true || [type.load, type.store, type.steadyKw, type.solarKw, type.fuelKw].some((x) => x !== undefined);
+  [type.hubReachCm, type.load, type.store, type.steadyKw, type.solarKw, type.windKw, type.fuelKw].some((x) => x !== undefined);
 
 /** A finished building starts working: it joins the grid and brings its free unit. */
 export function finish(world: World, b: Building): void {

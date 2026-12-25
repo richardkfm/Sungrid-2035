@@ -21,10 +21,10 @@ function thinkBlind(computer: Computer, { world }: Match): Order[] {
   return orders;
 }
 
-test('the computer decides the same whatever happens out of its sight', () => {
+test.each(['consortium', 'assembly'] as const)('the computer decides the same whatever happens out of its sight (%s)', (faction) => {
   const orders = [false, true].map((blind) => {
-    const match = new Match(rules, italy, 5);
-    const computer = new Computer(1, levels.hard, 99);
+    const match = new Match(rules, italy, 5, ['consortium', faction]);
+    const computer = new Computer(1, levels.hard, 99, faction);
     const out: string[] = [];
     for (let i = 0; i < 4000; i++) {
       for (const order of blind ? thinkBlind(computer, match) : computer.think(match.world)) {
@@ -39,11 +39,11 @@ test('the computer decides the same whatever happens out of its sight', () => {
   expect(orders[1]).toEqual(orders[0]);
 });
 
-test('every level builds a working base and an army', () => {
+test.each(['consortium', 'assembly'] as const)('every level builds a working base and an army (%s)', (faction) => {
   for (const level of Object.values(levels)) {
-    const match = new Match(rules, italy, 2);
+    const match = new Match(rules, italy, 2, ['consortium', faction]);
     const { world } = match;
-    const computer = new Computer(1, level, 3);
+    const computer = new Computer(1, level, 3, faction);
     for (let i = 0; i < 4200; i++) {
       for (const order of computer.think(world)) match.order(1, order);
       match.step();

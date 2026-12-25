@@ -284,3 +284,87 @@ def laser_gun():
     turned(p, (-.22, -1.38, 1.36), (0, -1, 0), [(.62, 0), (.62, .22), (.54, .22), (.52, .1)], 'gun', 24, False, (False, False)); turned(p, (-.22, -1.4, 1.36), (0, -1, 0), [(.53, 0), (.3, .08), (.02, .1)], 'beam', 20, True, (False, False)); turned(p, (.62, -1.38, 1.7), (0, -1, 0), [(.19, 0), (.19, .14)], 'gun', 14, False); turned(p, (.62, -1.5, 1.7), (0, -1, 0), [(.14, 0), (.14, .03)], 'lens', 12, False); p.box(.62, -1.44, 1.05, .4, .05, .3, 'lens')
     for i in range(8): p.box(0, .1 + i * .16, 2.08, 1.5, .05, .2, 'gun')
     p.box(0, -.65, 2.1, 1.2, .8, .02, 'blue'); [pipe(p, [(s * .5, 1.45, 1.2), (s * .5, 1.75, .9), (s * .5, 1.0, .1)], .07, 'dark', 6) for s in (-1, 1)]; return p
+
+
+# ---------------------------------------------------------------- the Assembly: sand-coloured, on wheels or ballast, nothing dug in
+def mats(p, x0, y0, x1, y1, step=2.2):
+    """Rubber ground mats instead of a concrete yard."""
+    nx, ny = max(1, round((x1 - x0) / step)), max(1, round((y1 - y0) / step)); w, d = (x1 - x0) / nx, (y1 - y0) / ny
+    [block(p, x0 + w * (i + .5), y0 + d * (j + .5), .02, w - .07, d - .07, .09 + .015 * ((i + j) % 2), 'mat', .03) for i in range(nx) for j in range(ny)]
+
+
+def box_of(p, x, y, z, w, d, h, m='cladS', team=True):
+    """A shipping container: frame, corner castings, team stripe."""
+    p.box(x, y, z, w - .12, d - .12, h, m)
+    for s in (-1, 1):
+        for f in (-1, 1): p.box(x + s * (w / 2 - .07), y + f * (d / 2 - .07), z, .16, .16, h, 'sandD'); [p.box(x + s * (w / 2 - .08), y + f * (d / 2 - .08), z + k, .2, .2, .16, 'gun') for k in (0, h - .14)]
+        for k in (.02, h - .12): p.box(x, y + s * (d / 2 - .05), z + k, w - .2, .1, .12, 'sandD'); p.box(x + s * (w / 2 - .05), y, z + k, .1, d - .2, .12, 'sandD')
+    if team:
+        for s in (-1, 1): (p.box(x, y + s * (d / 2 - .03), z + h * .74, w - .34, .03, h * .13, 'blue') if w >= d else p.box(x + s * (w / 2 - .03), y, z + h * .74, .03, d - .34, h * .13, 'blue'))
+
+
+def leg(p, x, y, h=.9, out=.5, sx=0, sy=-1): sweep(p, [(x, y, h), (x + sx * out, y + sy * out, h)], .16, .16, 'gun'); tube(p, (x + sx * out, y + sy * out, .16), (x + sx * out, y + sy * out, h + .12), .07, 'alloy', n=8); turned(p, (x + sx * out, y + sy * out, .1), UP, [(.26, 0), (.26, .06), (.1, .1)], 'gun', 10, False)
+
+
+def reel(p, x, y, z, r=.6, w=.7, m='dark', flange='sandD'):
+    for s in (-1, 1): turned(p, (x + s * w / 2, y, z), (s, 0, 0), [(r, 0), (r, .06), (r * .3, .06), (r * .3, .12)], flange, 18, False)
+    turned(p, (x - w / 2, y, z), (1, 0, 0), [(r * .78, 0), (r * .78, w)], m, 16)
+    [turned(p, (x - w / 2 + w * (i + .5) / 6 - .03, y, z), (1, 0, 0), [(r * .8, 0), (r * .82, .03), (r * .8, .06)], 'gun', 16, True, (False, False)) for i in range(6)]
+
+
+def snake(p, pts, r=.09, m='dark'): [tube(p, a, b, r, m, n=6, caps=(False, False)) for a, b in zip(pts, pts[1:])]
+
+
+def curve(a, b, c, n=7): return [tuple(a[k] * (1 - t) ** 2 + 2 * b[k] * t * (1 - t) + c[k] * t * t for k in range(3)) for t in (i / n for i in range(n + 1))]
+
+
+def grid_node():
+    """A mobile substation: half trailer, half container. 2 x 2 cells."""
+    p = Part(); mats(p, -3.8, -3.8, 3.8, 3.8, 1.9)
+    # trailer with switchgear container
+    for s in (-1, 1): p.box(-.2, 1.7 + s * .8, .62, 6.6, .18, .26, 'gun')
+    for x in (1.5, 2.6):
+        for s in (-1, 1):
+            turned(p, (x, 1.7 + s * 1.02, .5), (0, s, 0), [(.42, 0), (.48, .06), (.48, .28), (.3, .34)], 'rubber', 16); turned(p, (x, 1.7 + s * 1.3, .5), (0, s, 0), [(.28, 0), (.2, .06), (.08, .1)], 'sandD', 10, False)
+    box_of(p, -.3, 1.7, .9, 6.2, 2.5, 2.5)
+    [p.box(-2.5 + i * .95, .42, 1.15, .75, .05, 1.5, 'gun') for i in range(3)]; [p.box(-2.5 + i * .95, .39, 1.25 + k * .2, .66, .03, .05, 'alloy') for i in range(3) for k in range(7)]
+    door(p, 1.7, .46, 1.0, .9, 1.85); [p.box(1.7, -.0 + .3 * -k + .2, .72 - .24 * k, .9, .3, .05, 'alloy') for k in range(3)]
+    chiller(p, -1.9, 1.8, 3.4, 2, True, .4); whirl(p, .3, 1.7, 3.4, .34, 22); hatch(p, 1.7, 2.1, 3.4)
+    leg(p, -3.0, .6, .8, .6); leg(p, -3.0, 2.8, .8, .6, 0, 1); leg(p, 2.4, .6, .8, .0); tube(p, (-3.4, 1.7, .75), (-3.85, 1.7, .55), .08, 'gun', n=6)
+    # transformer on its own skid
+    p.box(-1.5, -1.9, .12, 3.0, 2.2, .22, 'gun'); block(p, -1.5, -1.9, .34, 1.9, 1.3, 1.5, 'sandP', .06); block(p, -1.5, -1.9, 1.84, 2.0, 1.4, .1, 'blue', .03)
+    for s in (-1, 1): [p.box(-2.3 + i * .2, -1.9 + s * .86, .5, .05, .38, 1.15, 'gun') for i in range(9)]
+    for k in (-.62, 0, .62):
+        turned(p, (-1.5 + k, -1.9, 1.94), UP, [(.11, 0), (.07, .05)] + [q for j in range(4) for q in ((.15, .1 + j * .15), (.07, .16 + j * .15))] + [(.04, .8)], 'ceram', 10, False); snake(p, curve((-1.5 + k, -1.9, 2.72), (-1.5 + k, -.6, 3.3), (-1.5 + k, .5, 3.0)), .03, 'copper')
+    turned(p, (-2.75, -1.9, 1.75), (1, 0, 0), [(.22, 0), (.22, .6)], 'sandD', 12)
+    # sockets: every building nearby plugs in here
+    p.box(1.9, -1.7, .12, 2.6, 1.0, .2, 'gun'); block(p, 1.9, -1.7, .32, 2.4, .7, 1.25, 'sandP', .05); p.box(1.9, -2.07, 1.32, 2.1, .03, .1, 'level')
+    for i in range(4):
+        x = 1.0 + i * .6; turned(p, (x, -2.05, .85), (0, -1, 0), [(.21, 0), (.21, .1), (.15, .12), (.15, .3), (.1, .42)], 'pipeY' if i % 2 else 'gun', 12, False); snake(p, curve((x, -2.45, .85), (x, -3.1, .85), (x + (i - 1.5) * .25, -3.6, .12)) + [(x + (i - 1.5) * .5, -3.95, .1)], .085)
+    # mast: radio, lamp, wind
+    tube(p, (3.3, 3.2, .1), (3.3, 3.2, 8.4), .1, 'alloy', .05, 8); [tube(p, (3.3, 3.2, 6.4), (3.3 + a, 3.2 + b, .1), .018, 'dark', n=3, smooth=False, caps=(False, False)) for a, b in ((-.9, .55), (.5, -1.2), (.5, .6))]; p.box(3.3, 3.2, 8.4, .16, .16, .18, 'tail'); vol(p, 3.3, 3.02, 6.9, .34, .14, .9, 'ceram', .04, 2)
+    with moving(p, SWING, (3.3, 3.2, 5.6), 25, .3): p._add([(3.24, 3.2, 5.5), (2.5, 3.26, 5.46), (1.75, 3.14, 5.5), (1.75, 3.14, 6.4), (2.5, 3.26, 6.36), (3.24, 3.2, 6.4)], [(0, 1, 4, 5), (1, 2, 3, 4), (5, 4, 1, 0), (4, 3, 2, 1)], 'blue')
+    reel(p, 3.0, .1, .72, .55, .6); [canister(p, 3.4, -2.6 - i * .26, .12, 'sandD') for i in range(2)]; return p
+
+
+def wind_turbine():
+    """Stands on ballast, so nothing is dug in. 3 x 3 cells."""
+    top, span = 21.5, 9.6; c = (0, -1.55, top)
+    p = Part(); vol(p, 0, 0, 0, 11, 11, .08, 'gravel', 1.2)
+    for i, j in ((1, 0), (0, 1), (-1, 0), (0, -1)): # ballast blocks on four arms
+        sweep(p, [(i * .5, j * .5, .45), (i * 4.0, j * 4.0, .35)], .42, .5, 'gun'); tube(p, (i * 2.6, j * 2.6, .5), (i * .4, j * .4, 3.6), .09, 'gun', n=6)
+        [block(p, i * (3.1 + k * .95), j * (3.1 + k * .95), .08, .88 if i else 2.3, 2.3 if i else .88, .95, 'conc', .07) for k in range(2)]; p.box(i * 3.58, j * 3.58, 1.03, 1.9 if i else .16, .16 if i else 1.9, .06, 'pipeY')
+    turned(p, (0, 0, .3), UP, [(.95, 0), (.95, .2), (.62, .3), (.6, 7), (.5, 14), (.4, top - 1.0)], 'blade', 20); [turned(p, (0, 0, z), UP, [(r, 0), (r, .16)], 'gun', 20, False) for z, r in ((7.2, .66), (14.2, .56))]; turned(p, (0, 0, 15.6), UP, [(.5, 0), (.485, 1.0)], 'blue', 20, True, (False, False))
+    p.box(0, -.68, .6, .62, .12, 1.7, 'gun'); p.box(0, -.75, 2.3, .4, .06, .07, 'lit')
+    # machine house and lamp
+    vol(p, 0, .35, top - .95, 1.35, 3.0, 1.6, 'sandP', .3, 3, .1); p.box(0, 1.3, top + .65, .9, .9, .3, 'gun'); p.box(0, 1.86, top - .5, .9, .04, .8, 'gun'); [p.box(s * .685, .4, top - .25, .02, 2.0, .3, 'blue') for s in (-1, 1)]; p.box(.3, .3, top + .65, .14, .14, .22, 'tail'); tube(p, (0, 1.7, top + .9), (0, 1.7, top + 1.7), .03, 'dark', n=4)
+    with moving(p, WIND, c, 22):
+        turned(p, (0, -1.1, top), (0, -1, 0), [(.62, 0), (.66, .25), (.6, .75), (.4, 1.15), (.05, 1.35)], 'blade', 18)
+        for k in range(3):
+            M = Matrix.Translation(V(c)) @ Matrix.Rotation(TAU * k / 3, 4, 'Y'); rings = []
+            for t, chord, thick, twist in ((0, .5, .5, 0), (.06, .55, .5, .1), (.2, 1.25, .34, .5), (.45, .95, .2, .3), (.75, .62, .11, .14), (.97, .36, .05, .05), (1, .1, .03, .05)):
+                q = Matrix.Rotation(twist + .12, 3, 'Z'); at = V((0, -.25 * t * t, .55 + (span - .55) * t))
+                rings.append([tuple(q @ V((-y * chord, x * thick, 0)) + at) for x, y in ((0, -.35), (.5, -.12), (.42, .2), (0, .65), (-.3, .2), (-.5, -.12))])
+            loft(p, rings[:5], 'blade', True, (True, False), M); loft(p, rings[4:], 'blue', True, (False, True), M)
+    # converter box and cable
+    p.box(3.2, -3.2, .08, 2.6, 1.7, .2, 'gun'); box_of(p, 3.2, -3.2, .28, 2.4, 1.5, 1.7); p.box(3.2, -3.96, 1.15, 1.2, .03, .08, 'level'); fan(p, 3.2, -3.2, 1.98, .5); snake(p, curve((2.0, -3.2, .9), (1.0, -3.0, .1), (.3, -.7, .6)), .08); return p

@@ -1,7 +1,7 @@
 // What nobody controls: sight, sun and clouds, burning wells, and the flow of power and fuel.
 import { ceilDiv, clamp, floorDiv, nextRandom } from './int.ts';
 import { pipelineOf } from './construction.ts';
-import { CELL_CM } from './types.ts';
+import { CELL_CM, type MatchRules } from './types.ts';
 import type { Player, World } from './world.ts';
 
 /** Cell offsets inside a circle, by radius in cells. */
@@ -77,6 +77,11 @@ export function stepWeather(world: World): void {
   for (const seep of world.oil) if (seep.burning > 0) seep.burning--;
 }
 
+/** Wind follows the clouds: it picks up as the sun goes and drops when the sky clears. */
+export function windPermille({ weather: w }: MatchRules, sunPermille: number): number {
+  return w.cloudWindPermille + floorDiv((w.clearWindPermille - w.cloudWindPermille) * (sunPermille - w.cloudSunPermille), w.clearSunPermille - w.cloudSunPermille);
+}
+
 /** Wrecks nobody collects crumble away. */
 export function rustWrecks(world: World): void {
   if (world.tick % world.rules.match.ticksPerSecond !== 0) return;
@@ -110,7 +115,7 @@ export function stepPower(world: World, player: Player): void {
   }
   const wasDark = player.grid.nodes.filter((n) => n.dark).length;
   const wasShed = player.grid.nodes.some((n) => n.shed);
-  player.grid.step({ sunPermille: world.weather.sunPermille, fuelPermille });
+  player.grid.step({ sunPermille: world.weather.sunPermille, windPermille: windPermille(rules, world.weather.sunPermille), fuelPermille });
   const dark = player.grid.nodes.filter((n) => n.dark);
   if (dark.length > wasDark) alertAt('blackout', dark[0]!.id);
   const shed = player.grid.nodes.find((n) => n.shed);

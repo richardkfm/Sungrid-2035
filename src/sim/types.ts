@@ -2,6 +2,8 @@
 // positions in cm, time in ticks, power in kW, stored energy in kW x ticks, frequency in mHz, shares in permille.
 
 export type PlayerId = 0 | 1;
+/** Who a player leads. Each faction has a few buildings of its own and shares the rest. */
+export type FactionId = 'consortium' | 'assembly';
 export type Armour = 'infantry' | 'light' | 'heavy' | 'building' | 'air';
 export type WeaponKind = 'rifle' | 'cannon' | 'shell' | 'missile' | 'laser';
 
@@ -36,15 +38,19 @@ export interface BuildingType {
   limit?: number;
   /** Must own a finished building of this type first. */
   needs?: string;
-  /** Joins every building in reach, not only its neighbours. */
-  hub?: boolean;
+  /** Makes it a hub: it joins every building this close, not only its neighbours. */
+  hubReachCm?: number;
   steadyKw?: number;
   /** Output in full sun. */
   solarKw?: number;
+  /** Output in full wind, which blows under clouds. */
+  windKw?: number;
   /** Output at full fuel flow. */
   fuelKw?: number;
   /** Priority 0 is never switched off. The highest number is switched off first. */
   load?: { kw: number; priority: number };
+  /** Least distance to the next one of the same type. */
+  apartCm?: number;
   /** Speed at which it works without power. */
   unpoweredPermille?: number;
   store?: Store;
@@ -95,7 +101,6 @@ export interface GridRules {
   recoveryPermillePerTick: number;
   storeRejoinPermille: number;
   storeRestoreLoadsPermille: number;
-  hubReachCm: number;
   neighbourReachCm: number;
 }
 
@@ -128,14 +133,23 @@ export interface MatchRules {
   weather: {
     clearSunPermille: number;
     cloudSunPermille: number;
+    clearWindPermille: number;
+    cloudWindPermille: number;
     clearTicks: [number, number];
     warningTicks: number;
     cloudTicks: [number, number];
     fadeTicks: number;
   };
+  startUnits: string[];
+}
+
+export interface Faction {
+  name: string;
+  about: string;
+  /** Building types that nobody else can build. */
+  own: string[];
   /** Cells relative to the start position. Mirrored for the second player. */
   startBuildings: { type: string; x: number; y: number }[];
-  startUnits: string[];
 }
 
 export interface MapData {
@@ -152,6 +166,7 @@ export interface MapData {
 }
 
 export interface Rules {
+  factions: Record<FactionId, Faction>;
   grid: GridRules;
   match: MatchRules;
   buildings: Record<string, BuildingType>;

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CodeTaken, NoConnection, type Exchange, type Link } from '../../src/net/exchange.ts';
+import type { FactionId } from '../../src/sim/types.ts';
 import { PATIENCE_SECONDS, readCode, Room, type OnlineStart } from '../../src/net/room.ts';
 
 /** Connects rooms inside this test, 20 ms apart. */
@@ -56,10 +57,10 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
-function player(wire: Wire, name: string, host: boolean, build = 'v1') {
+function player(wire: Wire, name: string, host: boolean, build = 'v1', faction: FactionId = 'consortium') {
   const starts: OnlineStart[] = [];
   const news: string[] = [];
-  const room = new Room(wire.exchange(), { host, name, build });
+  const room = new Room(wire.exchange(), { host, name, faction, build });
   room.onStart = (s) => starts.push(s);
   room.onGone = (why) => news.push(why);
   room.onSilent = () => news.push('silent');
@@ -94,6 +95,26 @@ test('both see each other and start the same match on opposite sides', async () 
   expect([a.match, a.seed]).toEqual([b.match, b.seed]);
   expect(a.player + b.player).toBe(1);
   expect(a.roundTrip).toBe(40);
+});
+
+test('both play with the factions they saw in the lobby', async () => {
+  const wire = new Wire();
+  const anna = player(wire, 'Anna', true, 'v1', 'assembly');
+  await anna.room.open();
+  const ben = player(wire, 'Ben', false);
+  await ben.room.join(anna.room.code);
+  await pass(100);
+  expect([anna.room.them?.faction, ben.room.them?.faction]).toEqual(['consortium', 'assembly']);
+  anna.room.setFaction('consortium');
+  ben.room.setFaction('assembly');
+  await pass(100);
+  expect([anna.room.them?.faction, ben.room.them?.faction]).toEqual(['assembly', 'consortium']);
+  anna.room.setReady(true);
+  ben.room.setReady(true);
+  await pass(100);
+  const [a, b] = [anna.starts[0]!, ben.starts[0]!];
+  expect(a.factions).toEqual(b.factions);
+  expect([a.factions[a.player], b.factions[b.player]]).toEqual(['consortium', 'assembly']);
 });
 
 test('after a match both can play again', async () => {

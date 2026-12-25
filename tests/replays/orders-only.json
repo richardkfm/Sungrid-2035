@@ -1,8 +1,8 @@
 {
   "hashes": [
-    "c818a61a",
-    "dffc3b67",
-    "dffc3b67"
+    "77a05646",
+    "ff914c8b",
+    "ff914c8b"
   ],
   "result": null,
   "timeline": [
@@ -70,5 +70,9 @@
     null,
     null
   ],
-  "ticks": 1200
+  "ticks": 1200,
+  "factions": [
+    "consortium",
+    "consortium"
+  ]
 }

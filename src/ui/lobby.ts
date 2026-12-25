@@ -1,6 +1,8 @@
 // The screens around an online match: open or join a game, wait for the other player, get ready.
 import { NAME_LENGTH } from '../net/wire.ts';
-import { readCode, type Room } from '../net/room.ts';
+import { readCode, type Room, type Seat } from '../net/room.ts';
+import { rules } from '../data/index.ts';
+import type { FactionId } from '../sim/types.ts';
 import { el, setText } from './dom.ts';
 import type { Menu } from './menu.ts';
 
@@ -10,6 +12,7 @@ export class Lobby {
   onOpen: ((name: string) => void) | undefined;
   onJoin: ((name: string, code: string) => void) | undefined;
   onReady: ((ready: boolean) => void) | undefined;
+  onFaction: ((faction: FactionId) => void) | undefined;
   onLeave: (() => void) | undefined;
   private readonly menu: Menu;
   private readonly inviteFor: (code: string) => string;
@@ -70,12 +73,13 @@ export class Lobby {
     const leave = menu.button(state === 'closed' ? 'Back' : 'Leave', () => this.onLeave?.());
     if (state === 'closed') return menu.show('online', el('h1', {}, 'No game'), el('p.lead', {}, problem ?? 'The game was closed.'), leave);
     if (state === 'connecting') return menu.show('online', el('h1', {}, room.host ? 'Opening the game' : 'Joining'), el('p.lead', { role: 'status' }, 'This takes a few seconds.'), leave);
-    const seat = (name: string, ready: boolean, own: boolean) => el('li', { class: ready ? 'ready' : '' }, own ? `${name} (you)` : name, el('span', {}, !them ? '' : ready ? 'Ready' : 'Not ready'));
+    const seat = ({ name, ready, faction }: Seat, own: boolean) => el('li', { class: ready ? 'ready' : '' }, own ? `${name} (you)` : name, el('span', {}, rules.factions[faction].name, !them ? '' : ready ? ', ready' : ', not ready'));
     const children: Node[] = [el('h1', {}, them ? 'Get ready' : 'Invite a friend')];
     if (note) children.push(el('p.note', { role: 'status' }, note));
     if (them && !connected) children.push(el('p.note', { role: 'status' }, `The connection to ${them.name} broke. Trying again.`));
     if (!them) children.push(...this.invite(code));
-    children.push(el('ul.seats', {}, seat(me.name, me.ready, true), them ? seat(them.name, them.ready, false) : el('li.empty', {}, 'Waiting for the other player')));
+    children.push(el('ul.seats', {}, seat(me, true), them ? seat(them, false) : el('li.empty', {}, 'Waiting for the other player')));
+    children.push(menu.factionChoice(me.faction, (faction) => this.onFaction?.(faction)));
     if (them) children.push(el('p.facts-note', {}, me.ready ? `The match starts when ${them.name} is ready.` : 'The match starts when both are ready. Chance decides who starts where.', ' ', this.ping));
     const ready = menu.button(me.ready ? 'Not ready' : 'Ready', () => this.onReady?.(!me.ready), me.ready ? '' : 'primary');
     menu.show('online', ...children, el('div.row', {}, ...(them ? [ready] : []), leave));

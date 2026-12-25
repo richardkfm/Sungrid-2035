@@ -4,7 +4,7 @@ import { Grid } from './grid.ts';
 import { clamp, distance, floorDiv, permille } from './int.ts';
 import { GameMap, cellMiddle } from './map.ts';
 import { Paths } from './path.ts';
-import { CELL_CM, type BuildingType, type MapData, type PlayerId, type Rules, type UnitType, type WeaponKind } from './types.ts';
+import { CELL_CM, type BuildingType, type FactionId, type MapData, type PlayerId, type Rules, type UnitType, type WeaponKind } from './types.ts';
 
 export type Task = 'idle' | 'move' | 'attackMove' | 'attack' | 'harvest' | 'mend' | 'rearm' | 'fuel';
 
@@ -84,6 +84,7 @@ export interface OilSeep {
 
 export interface Player {
   id: PlayerId;
+  faction: FactionId;
   /** Thousandths of a Credit. */
   milliCredits: number;
   grid: Grid;
@@ -134,13 +135,14 @@ export class World {
   weather: Weather;
   events: GameEvent[] = [];
 
-  constructor(rules: Rules, data: MapData, seed: number) {
+  constructor(rules: Rules, data: MapData, seed: number, factions: [FactionId, FactionId]) {
     this.rules = rules;
     this.rng = seed | 0;
     this.map = new GameMap(data);
     this.paths = new Paths(this.map);
     const player = (id: PlayerId): Player => ({
       id,
+      faction: factions[id],
       milliCredits: rules.match.startCredits * 1000,
       grid: new Grid(rules.grid, rules.buildings),
       visible: new Uint8Array(data.size * data.size),

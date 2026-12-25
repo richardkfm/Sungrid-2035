@@ -2,8 +2,8 @@ import { expect, test } from 'vitest';
 import { rules } from '../../src/data/index.ts';
 import { Grid, type GridInput } from '../../src/sim/grid.ts';
 
-const SUN: GridInput = { sunPermille: 1000, fuelPermille: new Map() };
-const NIGHT: GridInput = { sunPermille: 0, fuelPermille: new Map() };
+const SUN: GridInput = { sunPermille: 1000, windPermille: 600, fuelPermille: new Map() };
+const NIGHT: GridInput = { sunPermille: 0, windPermille: 0, fuelPermille: new Map() };
 /** Builds a grid from types in order. Each entry names the earlier buildings it is joined to. */
 const make = (...parts: [type: string, joined: number[]][]): Grid => {
   const grid = new Grid(rules.grid, rules.buildings);

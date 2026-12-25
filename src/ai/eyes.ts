@@ -1,8 +1,9 @@
 // What the computer opponent is allowed to know: its own side, what its units see, and what a player remembers.
 // It never touches the world directly, so it cannot cheat by accident.
-import { distance, floorDiv } from '../sim/int.ts';
+import { distance, floorDiv, permille } from '../sim/int.ts';
 import { cellMiddle } from '../sim/map.ts';
-import { cablesFor, pipelineOf, placementProblem, planFor, unlocked } from '../sim/construction.ts';
+import { windPermille } from '../sim/surroundings.ts';
+import { cablesFor, pipelineOf, placementProblem, planFor, unlocked, usesGrid } from '../sim/construction.ts';
 import type { BuildingType, PlayerId, Rules, UnitType } from '../sim/types.ts';
 import type { Building, OilSeep, Unit, World } from '../sim/world.ts';
 
@@ -88,22 +89,38 @@ export class Eyes {
     }));
   }
 
-  power(): { supplyKw: number; wantedKw: number; solarKw: number; storesKw: number } {
+  /** The middle of the building that the fewest own hubs reach. Among equals, the oldest one. */
+  leastJoined(): Point | undefined {
+    const hubs = this.buildings((t) => t.hubReachCm !== undefined);
+    let least: Point | undefined;
+    let fewest = Infinity;
+    for (const b of this.buildings((t) => usesGrid(t) && !t.hubReachCm)) {
+      const at = this.middle(b);
+      const near = hubs.filter((h) => distance(at.x, at.y, this.middle(h).x, this.middle(h).y) <= this.rules.buildings[h.type]!.hubReachCm!).length;
+      if (near < fewest) [least, fewest] = [at, near];
+    }
+    return least;
+  }
+
+  /** `clearKw`: what sun and wind give in clear weather. */
+  power(): { supplyKw: number; wantedKw: number; clearKw: number; storesKw: number } {
     let supplyKw = 0;
     let wantedKw = 0;
     for (const i of this.world.players[this.player].grid.islands) {
       supplyKw += i.supplyKw;
       wantedKw += i.wantedKw;
     }
-    let solarKw = 0;
+    const { clearSunPermille } = this.rules.match.weather;
+    const wind = windPermille(this.rules.match, clearSunPermille);
+    let clearKw = 0;
     let storesKw = 0;
     for (const b of this.buildings()) {
       const type = this.rules.buildings[b.type]!;
-      solarKw += type.solarKw ?? 0;
+      clearKw += permille(type.solarKw ?? 0, clearSunPermille) + permille(type.windKw ?? 0, wind);
       storesKw += type.store?.dischargeKw ?? 0;
       if (!b.done) wantedKw += type.load?.kw ?? 0;
     }
-    return { supplyKw, wantedKw, solarKw, storesKw };
+    return { supplyKw, wantedKw, clearKw, storesKw };
   }
 
   scrapSites(): Point[] {

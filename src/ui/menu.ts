@@ -3,12 +3,15 @@ import { levels, rules } from '../data/index.ts';
 import type { LevelId } from '../data/validate.ts';
 import { NAME_LENGTH } from '../net/wire.ts';
 import type { Quality } from '../render/scene.ts';
+import type { FactionId } from '../sim/types.ts';
 import type { PlayerView } from '../sim/view.ts';
 import { el, storage } from './dom.ts';
 import { clock } from './words.ts';
 
 export interface Settings {
   level: LevelId;
+  /** Who the player leads. */
+  faction: FactionId;
   quality: Quality;
   volume: number;
   edgeScroll: boolean;
@@ -21,13 +24,17 @@ export interface Settings {
 
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
-const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, name: '' };
+const DEFAULTS: Settings = { level: 'easy', faction: 'consortium', quality: 'medium', volume: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, name: '' };
+
+/** Against the computer, every match shows both. */
+export const otherFaction = (faction: FactionId): FactionId => (faction === 'assembly' ? 'consortium' : 'assembly');
 
 export function loadSettings(): Settings {
   try {
     const saved = { ...DEFAULTS, ...(JSON.parse(storage.read(KEY) ?? '{}') as Partial<Settings>) };
     return {
       level: saved.level in levels ? saved.level : DEFAULTS.level,
+      faction: Object.hasOwn(rules.factions, saved.faction) ? saved.faction : DEFAULTS.faction,
       quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
       volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
       edgeScroll: saved.edgeScroll !== false,
@@ -75,8 +82,23 @@ export class Menu {
   }
 
   showStart(): void {
-    const list = el('div.levels', { role: 'radiogroup', 'aria-label': 'Opponent' });
-    const about = el('p.about', { role: 'status' }, levels[this.settings.level].about);
+    const [own, about] = [el('p.about', { role: 'status' }), el('p.about', { role: 'status' })];
+    const tell = () => {
+      const { faction, level } = this.settings;
+      own.textContent = rules.factions[faction].about;
+      about.textContent = `Leads the ${rules.factions[otherFaction(faction)].name}. ${levels[level].about}`;
+    };
+    tell();
+    const factions = this.factionChoice(this.settings.faction, (faction) => {
+      this.settings.faction = faction;
+      this.save();
+      tell();
+    });
+    const list = choice('levels', 'Opponent', Object.keys(levels) as LevelId[], (id) => levels[id].name, this.settings.level, (id) => {
+      this.settings.level = id;
+      this.save();
+      tell();
+    });
     const settings = el('div.more', {}, this.settingsRow(false), el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
     settings.hidden = !this.settingsOpen;
     const toggle = this.button('Settings', () => {
@@ -85,20 +107,10 @@ export class Menu {
       toggle.setAttribute('aria-expanded', String(this.settingsOpen));
     });
     toggle.setAttribute('aria-expanded', String(this.settingsOpen));
-    for (const id of Object.keys(levels) as LevelId[]) {
-      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(this.settings.level === id) }, levels[id].name);
-      b.onclick = () => {
-        this.settings.level = id;
-        this.save();
-        for (const other of list.children) other.setAttribute('aria-checked', String(other === b));
-        about.textContent = levels[id].about;
-      };
-      list.append(b);
-    }
     this.show('start',
       el('div.title', {}, el('h1', {}, 'Sungrid 2035'), el('p.lead', {}, 'Two companies, one valley. Keep your grid alive and take the other one apart.')),
       el('div.begin', {},
-        list, about,
+        factions, own, list, about,
         this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'),
         el('div.row', {}, this.button('Play online', () => this.onOnline?.()), this.button('How to play', () => this.showHelp(() => this.showStart())), toggle),
         settings));
@@ -188,9 +200,9 @@ export class Menu {
           el('h2', {}, 'Winning'),
           el('p', {}, `Destroy every enemy building that makes units: Headquarters, Barracks, Vehicle Works and Drone Pads. Or charge six Battery Halls and hold them for ${LOCKDOWN_SECONDS} seconds, which is a Grid Lockdown. The enemy sees it coming from half charge on.`),
           el('h2', {}, 'The grid'),
-          el('p', {}, 'Every building joins the grid through underground cables, best through a Switchyard. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only Switchyard and everything it joined goes dark, then falls apart into islands. Factories stand still without power.'),
+          el('p', {}, 'Every building joins the grid through underground cables, best through a hub: the large Switchyard of the Consortium, or the small Grid Nodes of the Assembly. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only hub and everything it joined goes dark, then falls apart into islands. Factories stand still without power.'),
           el('h2', {}, 'Sources'),
-          el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`),
+          el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. The Assembly's Wind Turbines give less, but most of it under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`),
           el('h2', {}, 'Credits'),
           el('p', {}, 'Haulers collect scrap by themselves. Wrecks can be collected too. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.')),
         el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
@@ -235,6 +247,10 @@ export class Menu {
       el('label', { for: 'quality' }, 'Picture', quality), el('label.panels', { for: 'panels' }, 'Panels', panels), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
   }
 
+  factionChoice(chosen: FactionId, pick: (faction: FactionId) => void): HTMLElement {
+    return choice('factions', 'You lead', Object.keys(rules.factions) as FactionId[], (id) => rules.factions[id].name, chosen, pick);
+  }
+
   save(): void {
     storage.write(KEY, JSON.stringify(this.settings));
     this.onSettings?.();
@@ -252,4 +268,18 @@ export class Menu {
     this.root.className = `menu ${look}`;
     this.root.replaceChildren(el('div.sheet', { role: 'dialog' }, ...children));
   }
+}
+
+/** A row of buttons of which one is pressed. */
+function choice<T extends string>(look: string, label: string, ids: T[], name: (id: T) => string, chosen: T, pick: (id: T) => void): HTMLElement {
+  const row = el(`div.choice.${look}`, { role: 'radiogroup', 'aria-label': label }, el('span', {}, label));
+  for (const id of ids) {
+    const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(id === chosen) }, name(id));
+    b.onclick = () => {
+      for (const other of row.querySelectorAll('button')) other.setAttribute('aria-checked', String(other === b));
+      pick(id);
+    };
+    row.append(b);
+  }
+  return row;
 }

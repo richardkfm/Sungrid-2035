@@ -1,6 +1,7 @@
 // Checks game data when it loads, so a typo in a JSON file fails with its path instead of breaking a match.
 import type { ComputerLevel } from '../ai/computer.ts';
-import type { MapData, Rules } from '../sim/types.ts';
+import { builds } from '../sim/construction.ts';
+import type { FactionId, MapData, Rules } from '../sim/types.ts';
 
 export type LevelId = 'easy' | 'normal' | 'hard';
 
@@ -63,9 +64,9 @@ const weapon = object({
 
 const building = object({
   name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), size: list(whole(1), 2), sightCm: whole(1),
-  'limit?': whole(), 'needs?': text, 'hub?': flag, 'steadyKw?': whole(), 'solarKw?': whole(), 'fuelKw?': whole(),
+  'limit?': whole(), 'needs?': text, 'hubReachCm?': whole(1), 'steadyKw?': whole(), 'solarKw?': whole(), 'windKw?': whole(), 'fuelKw?': whole(),
   'load?': object({ kw: whole(1), priority: whole() }),
-  'unpoweredPermille?': whole(),
+  'apartCm?': whole(1), 'unpoweredPermille?': whole(),
   'store?': object({ dischargeKw: whole(1), chargeKw: whole(1), capacityKwTicks: whole(1), startKwTicks: whole(), keptPermille: whole(1) }),
   'lockdown?': flag, 'offGrid?': oneOf('well', 'pipeline'), 'trains?': list(text), 'freeUnit?': text, 'production?': flag, 'dropOff?': flag,
   'rearms?': flag, 'weapon?': weapon,
@@ -81,7 +82,7 @@ const grid = object({
   nominalMilliHz: whole(1), restartMilliHz: whole(1), restoreAboveMilliHz: whole(1), shedBelowMilliHz: whole(1), blackoutBelowMilliHz: whole(1),
   shedEveryTicks: whole(1), restoreEveryTicks: whole(1), restartTicks: whole(1), noSupplyFallMilliHzPerTick: whole(1),
   shortageMilliHzPerTick: whole(1), shortageMinLoadKw: whole(1), recoveryPermillePerTick: whole(1), storeRejoinPermille: whole(),
-  storeRestoreLoadsPermille: whole(), hubReachCm: whole(1), neighbourReachCm: whole(1),
+  storeRestoreLoadsPermille: whole(), neighbourReachCm: whole(1),
 });
 
 const match = object({
@@ -90,12 +91,14 @@ const match = object({
   fuelCreditsPerMinute: whole(), pipelineFuelPermille: whole(), tankerFuelPermille: whole(), tankerReplaceTicks: whole(1), wellBurnTicks: whole(),
   engineerDousesTicks: whole(1), highGroundDm: whole(1), highGroundRangePermille: whole(1000),
   lockdown: object({ storedKwTicks: whole(1), holdPermille: whole(1), ticks: whole(1) }),
-  weather: object({ clearSunPermille: whole(1), cloudSunPermille: whole(), clearTicks: range, warningTicks: whole(1), cloudTicks: range, fadeTicks: whole(1) }),
-  startBuildings: list(object({ type: text, x: integer, y: integer })),
+  weather: object({ clearSunPermille: whole(1), cloudSunPermille: whole(), clearWindPermille: whole(), cloudWindPermille: whole(), clearTicks: range, warningTicks: whole(1), cloudTicks: range, fadeTicks: whole(1) }),
   startUnits: list(text),
 });
 
-export function validateRules(input: { grid: unknown; match: unknown; buildings: unknown; units: unknown }): Rules {
+const faction = object({ name: text, about: text, own: list(text), startBuildings: list(object({ type: text, x: integer, y: integer })) });
+
+export function validateRules(input: { factions: unknown; grid: unknown; match: unknown; buildings: unknown; units: unknown }): Rules {
+  object({ consortium: faction, assembly: faction })(input.factions, 'factions');
   grid(input.grid, 'grid');
   match(input.match, 'match');
   record(building)(input.buildings, 'buildings');
@@ -105,6 +108,8 @@ export function validateRules(input: { grid: unknown; match: unknown; buildings:
   if (!(g.blackoutBelowMilliHz < g.shedBelowMilliHz && g.shedBelowMilliHz < g.restartMilliHz && g.restartMilliHz < g.nominalMilliHz)) {
     fail('grid', 'needs blackout < shed < restart < nominal frequency');
   }
+  const { clearSunPermille, cloudSunPermille } = rules.match.weather;
+  if (clearSunPermille <= cloudSunPermille) fail('match.weather', 'needs more sun in clear weather than under clouds');
   const known = (kind: 'buildings' | 'units', name: string, path: string) => {
     if (!Object.hasOwn(rules[kind], name)) fail(path, `names "${name}", which is not in ${kind}.json`);
   };
@@ -115,7 +120,13 @@ export function validateRules(input: { grid: unknown; match: unknown; buildings:
     if (b.store && b.store.startKwTicks > b.store.capacityKwTicks) fail(`buildings.${id}.store.startKwTicks`, 'is more than it can hold');
   }
   for (const [id, u] of Object.entries(rules.units)) if (u.cargo && !u.loadPerTick) fail(`units.${id}.loadPerTick`, 'is missing');
-  rules.match.startBuildings.forEach((b, i) => known('buildings', b.type, `match.startBuildings[${i}].type`));
+  for (const [id, f] of Object.entries(rules.factions) as [FactionId, Rules['factions'][FactionId]][]) {
+    f.own.forEach((b, i) => known('buildings', b, `factions.${id}.own[${i}]`));
+    f.startBuildings.forEach((b, i) => {
+      known('buildings', b.type, `factions.${id}.startBuildings[${i}].type`);
+      if (!builds(rules, id, b.type)) fail(`factions.${id}.startBuildings[${i}].type`, `names "${b.type}", which belongs to another faction`);
+    });
+  }
   rules.match.startUnits.forEach((u, i) => known('units', u, `match.startUnits[${i}]`));
   for (const type of ['headquarters', 'pipeline']) known('buildings', type, 'the simulation');
   known('units', 'tanker', 'the simulation');

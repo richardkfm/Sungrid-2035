@@ -13,6 +13,7 @@ test('unknown fields, fractions, gaps and wrong names are refused with their pat
   expect(broken((r) => Object.assign(r.units.tank!, { colour: 'red' }))).toThrow('units.tank.colour');
   expect(broken((r) => (r.units.tank!.hp = 1.5))).toThrow('units.tank.hp');
   expect(broken((r) => delete (r.buildings.laser as Partial<typeof r.buildings.laser>)!.hp)).toThrow('buildings.laser.hp');
+  expect(broken((r) => (r.factions.assembly.startBuildings[1]!.type = 'switchyard'))).toThrow('another faction');
   expect(broken((r) => (r.buildings.barracks!.trains = ['wizard']))).toThrow('wizard');
 });
 

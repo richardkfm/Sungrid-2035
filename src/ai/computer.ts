@@ -1,7 +1,7 @@
 // The computer opponent. It sees what a player sees and answers with the same orders a player gives.
 import { distance, floorDiv, mixHash, nextRandom } from '../sim/int.ts';
 import { usesGrid } from '../sim/construction.ts';
-import { CELL_CM, type Order, type PlayerId } from '../sim/types.ts';
+import { CELL_CM, type FactionId, type Order, type PlayerId } from '../sim/types.ts';
 import type { Unit, World } from '../sim/world.ts';
 import { Eyes, type KnownBuilding, type Point } from './eyes.ts';
 
@@ -40,10 +40,28 @@ const FOSSIL: Plan = [
   ['gasPlant', 2], ['gunTurret', 3], ['laser', 2], ['batteryHall', 1], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
 ];
 
+// Turbines carry it through clouds, so batteries and further Solar Fields can wait.
+const ASSEMBLY_CLEAN: Plan = [
+  ['gridNode', 3], ['windTurbine', 1], ['vehicleWorks', 2], ['windTurbine', 3], ['laser', 1], ['salvageYard', 2], ['gridNode', 4], ['dronePad', 1], ['batteryHall', 1],
+  ['windTurbine', 5], ['gunTurret', 2], ['gridNode', 6], ['laser', 2], ['solarField', 3], ['vehicleWorks', 3], ['laser', 4], ['gridNode', 8], ['dronePad', 2], ['solarField', 6], ['batteryHall', 7], ['solarField', 9],
+];
+const ASSEMBLY_FOSSIL: Plan = [
+  ['gridNode', 3], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['vehicleWorks', 2], ['gridNode', 4], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
+  ['gasPlant', 2], ['gridNode', 6], ['gunTurret', 3], ['laser', 2], ['windTurbine', 3], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['gridNode', 8], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
+];
+
+/** How each faction holds its base together, and what it builds after the opening. */
+const WAYS: Record<FactionId, { hub: string; mostHubs: number; clean: Plan; fossil: Plan }> = {
+  consortium: { hub: 'switchyard', mostHubs: 5, clean: CLEAN, fossil: FOSSIL },
+  assembly: { hub: 'gridNode', mostHubs: 12, clean: ASSEMBLY_CLEAN, fossil: ASSEMBLY_FOSSIL },
+};
+/** Beyond this it stores power for cloudy spells instead of adding turbines. */
+const MOST_TURBINES = 8;
+
 /** How much a loss would hurt: the reason this game is about choosing the right building. */
 const TARGET_WORTH: Record<string, number> = {
   switchyard: 100, gasPlant: 80, batteryHall: 60, pipeline: 70, fuelOutpost: 75, hydrogenPlant: 55, solarField: 45, vehicleWorks: 70, headquarters: 40,
-  barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
+  gridNode: 50, windTurbine: 30, barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
 };
 
 /** Attacks never need to be larger than this. */
@@ -54,6 +72,7 @@ export class Computer {
   /** Seeded like the match, so its choices can be replayed. */
   rng: number;
   private readonly level: ComputerLevel;
+  private readonly way: (typeof WAYS)[FactionId];
   private readonly plan: Plan;
   private readonly wave = new Set<number>();
   private waveGoal: KnownBuilding | undefined;
@@ -69,11 +88,12 @@ export class Computer {
   private flight = 0;
   private nextFlight = 0;
 
-  constructor(player: PlayerId, level: ComputerLevel, seed: number) {
+  constructor(player: PlayerId, level: ComputerLevel, seed: number, faction: FactionId = 'consortium') {
     this.player = player;
     this.level = level;
     this.rng = seed | 0;
-    this.plan = [...OPENING, ...(nextRandom(this, 2) === 0 ? CLEAN : FOSSIL)];
+    this.way = WAYS[faction];
+    this.plan = [...OPENING, ...(nextRandom(this, 2) === 0 ? this.way.clean : this.way.fossil)];
     this.nextAttack = level.firstAttackTicks;
   }
 
@@ -106,18 +126,20 @@ export class Computer {
     const spot = type === 'fuelOutpost' ? this.oilSpot(eyes) : this.place(eyes, type);
     if (spot) return [{ kind: 'build', type, ...spot }];
     // No room left where cables reach. Another hub opens up new ground.
-    const hub = type !== 'fuelOutpost' && eyes.count('switchyard') < 5 ? this.place(eyes, 'switchyard') : undefined;
-    return hub ? [{ kind: 'build', type: 'switchyard', ...hub }] : [];
+    const { hub, mostHubs } = this.way;
+    const more = type !== 'fuelOutpost' && eyes.count(hub) < mostHubs ? this.place(eyes, hub) : undefined;
+    return more ? [{ kind: 'build', type: hub, ...more }] : [];
   }
 
   private nextBuilding(eyes: Eyes): string | undefined {
-    const { supplyKw, wantedKw, solarKw, storesKw } = eyes.power();
-    if (eyes.count('switchyard') === 0) return 'switchyard';
+    const { supplyKw, wantedKw, clearKw, storesKw } = eyes.power();
+    if (eyes.count(this.way.hub) === 0) return this.way.hub;
     if (eyes.count('salvageYard') === 0) return 'salvageYard';
     // Short of power, or about to be when the clouds come.
     if (wantedKw > supplyKw && eyes.count('solarField') < 9) {
-      const night = solarKw >= wantedKw;
-      if (!night) return 'solarField';
+      const cloudy = clearKw >= wantedKw;
+      if (!cloudy) return 'solarField';
+      if (eyes.unlocked('windTurbine') && eyes.count('windTurbine') < MOST_TURBINES) return 'windTurbine';
       if (storesKw < 52000 && eyes.tick > 2400) return 'batteryHall';
     }
     for (const [type, count] of this.plan) {
@@ -145,7 +167,7 @@ export class Computer {
     } else if (kind.dropOff && eyes.count(type) > 0) {
       // A second yard belongs beside the next scrap, as far out as the base reaches.
       from = eyes.scrapSites().sort((a, b) => gap(a, home) - gap(b, home))[1] ?? home;
-    } else if (kind.hub) from = towards(home, enemy, 2000);
+    } else if (kind.hubReachCm) from = (type === 'gridNode' && eyes.leastJoined()) || towards(home, enemy, 2000);
     const cx = floorDiv(from.x, CELL_CM) + nextRandom(this, 5) - 2;
     const cy = floorDiv(from.y, CELL_CM) + nextRandom(this, 5) - 2;
     for (let r = 0; r < 22; r++) {

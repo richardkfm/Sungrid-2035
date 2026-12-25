@@ -8,7 +8,7 @@ from mathutils import Matrix, Vector, Vector as V
 from kit import pi
 
 WHEEL, STEERED, ROTOR, THIGH, SHIN, ARMS, RECOIL, TRACK, HEAP, ROUND = range(1, 11)
-TURN, SLIDE, SWING, DOOR, TILT, NOD, LIFT, LEVEL = range(11, 19)
+TURN, SLIDE, SWING, DOOR, TILT, NOD, LIFT, LEVEL, WIND = range(11, 20)
 UP = (0, 0, 1)
 TAU = 2 * pi
 
@@ -249,3 +249,7 @@ def sym(half, z, k=1., dy=0.): return [(x * k, y * k + dy, z) for x, y in half +
 
 
 def optic(p, x, y, z, s=1.): turned(p, (x, y, z), UP, [(.24 * s, 0), (.24 * s, .1 * s)], 'gun', 12, False); vol(p, x, y, z + .1 * s, .44 * s, .4 * s, .34 * s, 'gun', .1 * s, 2); p.box(x, y - .21 * s, z + .17 * s, .28 * s, .03, .18 * s, 'lens')
+
+
+def canister(p, x, y, z, m='milD', w=.2, d=.38, h=.46):
+    block(p, x, y, z, w, d, h, m, .04); p.box(x, y, z + h, w * .3, d * .55, .04, 'gun'); p.box(x, y - d * .5, z + h * .15, w * .5, .015, h * .6, 'gun')

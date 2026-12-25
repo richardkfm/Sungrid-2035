@@ -7,7 +7,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 - `npm run check`: types, tests, build. Run it before every commit.
 - `npx vitest run tests/sim/grid.test.ts`: one test file.
 - `npm run test:e2e`: the game and the art scene in a real browser. Slow without a graphics card, so run `game.spec.ts` when `src/app/`, `src/render/` or `src/ui/` changes, `online.spec.ts` when `src/net/`, `src/app/` or the lobby changes, and `art-scene.spec.ts` when `public/art-scene/` changes.
-- `node scripts/duel.ts 4 normal hard 1`: matches between two computer players (count, levels, first seed). Use it to check balance after changing `data/`.
+- `node scripts/duel.ts 4 normal hard 1`: matches between two computer players (count, levels, first seed, then the factions if they are not both the Consortium). Use it to check balance after changing `data/`, with each faction once as player 1.
 - `npm run replay:record`: save new fingerprints for the recorded matches.
 
 ## Structure
@@ -23,6 +23,8 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 ## Simulation
 
 - Whole numbers only: kW, kW x ticks, mHz, permille. Divide with `floorDiv`, `ceilDiv` or `permille` from `src/sim/int.ts`. Convert to MW and Hz for display only.
+- `data/factions.json` says which buildings only one faction builds (`own`) and what each starts with. Everything else is shared. `builds` in `construction.ts` decides, `BUILD_ORDER` in `words.ts` needs a slot for each building, and `WAYS` in `src/ai/computer.ts` a plan for each faction.
+- Wind is not in the state: `windPermille` in `surroundings.ts` derives it from the sun.
 - No clock, no `Math.random`, no `Math.sin` and similar. When chance is needed, add a seeded whole-number generator to the match state.
 - Everything that affects the outcome lives in the state that `Match.hash()` covers. Break ties by a fixed order, never by chance.
 - Players, the network and the computer opponent all act through `Order` in `src/sim/match.ts`. The computer opponent gets no shortcuts.
@@ -50,8 +52,9 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 ## Known gaps
 
 - Frame rate has only been measured without a graphics card. The drawing budget is a stand-in until someone reads `?stats` on a laptop.
-- Only Italy, one faction and two players. No saved games.
+- Only Italy and two players. No saved games.
+- The Assembly has only its Grid Node and Wind Turbine. Its Mobile Rig, Raider, Swarm Truck and Battery Truck are designed but not built, so it still uses the tank, Laser, Drone Pad and Oil Outpost.
 - Online, each computer holds the whole match, so a changed game could look through the fog of war. Preventing that needs a server that runs the match.
 - Online relies on the free public PeerJS service. A server of our own would be another `Exchange`.
-- From the concept and not built: Battery Truck, carriers transporting infantry, sun and light moving with the time of day.
+- From the concept and not built: carriers transporting infantry, sun and light moving with the time of day.
 - Matches between equal computer players sometimes have no winner after 35 minutes.

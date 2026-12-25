@@ -20,7 +20,13 @@ test('anything that could upset the simulation is refused', () => {
     expect(readMessage(packet([order]))).toBeUndefined();
   }
   expect(readMessage(packet(Array(21).fill({ kind: 'surrender' })))).toBeUndefined();
-  for (const text of ['', '[]', '{"kind":"start","match":1,"seed":-1,"guest":0,"speed":1}', '{"kind":"start","match":1,"seed":1,"guest":2,"speed":1}', 'x'.repeat(70_000), new ArrayBuffer(8)]) expect(readMessage(text)).toBeUndefined();
+  for (const text of ['', '[]', '{"kind":"start","match":1,"seed":-1,"guest":0,"factions":["assembly","consortium"],"speed":1}', '{"kind":"start","match":1,"seed":1,"guest":2,"factions":["assembly","consortium"],"speed":1}',
+    '{"kind":"start","match":1,"seed":1,"guest":0,"factions":["assembly","constructor"],"speed":1}', '{"kind":"start","match":1,"seed":1,"guest":0,"factions":["assembly"],"speed":1}', '{"kind":"ready","ready":true,"faction":"toString"}', 'x'.repeat(70_000), new ArrayBuffer(8)]) expect(readMessage(text)).toBeUndefined();
+});
+
+test('a start with two factions passes', () => {
+  const start = { kind: 'start', match: 1, seed: 1, guest: 0, factions: ['assembly', 'consortium'], speed: 1 };
+  expect(readMessage(JSON.stringify(start))).toEqual(start);
 });
 
 test('extra fields are dropped', () => {

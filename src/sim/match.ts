@@ -6,7 +6,7 @@ import { floorDiv, mixHash } from './int.ts';
 import { cellMiddle } from './map.ts';
 import { formation, keepApart, startMoving } from './movement.ts';
 import { stepLockdown, stepPower, rustWrecks, stepWeather, updateSight } from './surroundings.ts';
-import { CELL_CM, type MapData, type Order, type PlayerId, type Rules } from './types.ts';
+import { CELL_CM, type FactionId, type MapData, type Order, type PlayerId, type Rules } from './types.ts';
 import { World, type Building, type Unit } from './world.ts';
 
 export interface Result {
@@ -18,8 +18,8 @@ export class Match {
   readonly world: World;
   result: Result | undefined;
 
-  constructor(rules: Rules, map: MapData, seed: number) {
-    this.world = new World(rules, map, seed);
+  constructor(rules: Rules, map: MapData, seed: number, factions: [FactionId, FactionId] = ['consortium', 'consortium']) {
+    this.world = new World(rules, map, seed, factions);
     for (const player of [0, 1] as const) this.setUp(map, player);
     for (const p of this.world.players) updateSight(this.world, p);
   }
@@ -155,7 +155,7 @@ export class Match {
     for (const s of world.scrap.values()) h = mixHash(h, s);
     for (const p of world.players) {
       const { nodes, cables, switchTimers, defenceFirst } = p.grid;
-      h = mixHash(h, [p.milliCredits, p.lockdownTicks, p.exposed, nodes, cables, switchTimers, defenceFirst, [...p.known.values()]]);
+      h = mixHash(h, [p.faction, p.milliCredits, p.lockdownTicks, p.exposed, nodes, cables, switchTimers, defenceFirst, [...p.known.values()]]);
       for (let c = 0, bits = 0; c < p.explored.length; c++) {
         bits = (bits << 1) | p.explored[c]!;
         if (c % 32 === 31) h = mixHash(h, bits);
@@ -166,7 +166,8 @@ export class Match {
 
   private setUp(map: MapData, player: PlayerId): void {
     const { world } = this;
-    const { startBuildings, startUnits } = world.rules.match;
+    const { startUnits } = world.rules.match;
+    const { startBuildings } = world.rules.factions[world.players[player].faction];
     // Both sides are laid out from the first start position; the second one is turned by half a circle.
     const [cx, cy] = map.starts[0]!;
     for (const s of startBuildings) {
