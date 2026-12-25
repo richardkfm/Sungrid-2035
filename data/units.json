@@ -7,7 +7,7 @@
   "missile": {
     "name": "Missile Team", "about": "Stops tanks and drones. Helpless against infantry. Can enter groves.",
     "credits": 300, "buildTicks": 90, "hp": 210, "armour": "infantry", "speedCm": 38, "radiusCm": 170, "sightCm": 3600, "move": "foot",
-    "weapon": { "kind": "missile", "damage": 78, "rangeCm": 3200, "cooldownTicks": 28, "vs": { "infantry": 250, "light": 1000, "heavy": 1000, "building": 600, "air": 1300 } }
+    "weapon": { "kind": "missile", "damage": 78, "rangeCm": 3200, "cooldownTicks": 28, "vs": { "infantry": 250, "light": 1000, "heavy": 1000, "building": 800, "air": 1300 } }
   },
   "engineer": {
     "name": "Engineer", "about": "Repairs buildings and vehicles nearby for free and puts out burning wells.",
@@ -21,17 +21,17 @@
   "carrier": {
     "name": "Wheeled Carrier", "about": "Fast autocannon. Strong against infantry and light vehicles, and can hit drones.",
     "credits": 450, "buildTicks": 100, "hp": 520, "armour": "light", "speedCm": 115, "radiusCm": 320, "sightCm": 3800, "move": "wheels",
-    "weapon": { "kind": "cannon", "damage": 30, "rangeCm": 2800, "cooldownTicks": 6, "vs": { "infantry": 1000, "light": 1000, "heavy": 450, "building": 450, "air": 900 } }
+    "weapon": { "kind": "cannon", "damage": 30, "rangeCm": 2800, "cooldownTicks": 6, "vs": { "infantry": 1000, "light": 1000, "heavy": 450, "building": 650, "air": 900 } }
   },
   "tank": {
     "name": "Hybrid Tank", "about": "The main battle unit. Breaks armour and buildings.",
     "credits": 800, "buildTicks": 130, "hp": 1150, "armour": "heavy", "speedCm": 80, "radiusCm": 360, "sightCm": 3600, "move": "wheels",
-    "weapon": { "kind": "shell", "damage": 105, "rangeCm": 3000, "cooldownTicks": 24, "vs": { "infantry": 550, "light": 1100, "heavy": 1000, "building": 1100, "air": 0 } }
+    "weapon": { "kind": "shell", "damage": 105, "rangeCm": 3000, "cooldownTicks": 24, "vs": { "infantry": 550, "light": 1100, "heavy": 1000, "building": 1400, "air": 0 } }
   },
   "raider": {
     "name": "Raider", "about": "Fast missile car. Hits armour and buildings from afar. Thin skin, and helpless against infantry.",
     "credits": 550, "buildTicks": 100, "hp": 480, "armour": "light", "speedCm": 140, "radiusCm": 290, "sightCm": 4000, "move": "wheels",
-    "weapon": { "kind": "missile", "damage": 130, "rangeCm": 3400, "cooldownTicks": 26, "vs": { "infantry": 250, "light": 900, "heavy": 1000, "building": 800, "air": 0 } }
+    "weapon": { "kind": "missile", "damage": 130, "rangeCm": 3400, "cooldownTicks": 26, "vs": { "infantry": 250, "light": 900, "heavy": 1000, "building": 1000, "air": 0 } }
   },
   "hauler": {
     "name": "Hauler", "about": "Collects scrap and brings it to a Salvage Yard on its own.",

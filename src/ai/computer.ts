@@ -289,7 +289,9 @@ export class Computer {
     const waiting = army.filter((u) => !this.wave.has(u.id));
     if (this.wave.size === 0 && !threat) {
       const worth = this.worth(eyes, waiting);
-      const wanted = Math.min(this.level.attackCredits + this.waves * this.level.attackGrowth, MOST_ATTACK_CREDITS);
+      // It wants more after every attack, and settles for less the longer it has waited. Otherwise two worn out sides never meet again.
+      const steps = Math.max(0, this.waves - floorDiv(Math.max(0, eyes.tick - this.nextAttack), this.level.attackEveryTicks));
+      const wanted = Math.min(this.level.attackCredits + steps * this.level.attackGrowth, MOST_ATTACK_CREDITS);
       const full = eyes.unitCount >= eyes.rules.match.unitLimit - 3;
       if (eyes.enemyLockdown || (eyes.tick >= this.nextAttack && (worth >= wanted || full))) {
         for (const u of waiting) this.wave.add(u.id);
