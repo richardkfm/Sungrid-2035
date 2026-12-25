@@ -58,7 +58,7 @@ def palette():
     mat('lampW', emit=(1, .62, .27), power=9); mat('lampC', emit=(.55, .85, 1), power=9); mat('live', emit=(1, .5, .07), power=14); mat('red', emit=(1, .035, .015), power=20); mat('green', emit=(.2, 1, .25), power=5); mat('fire', emit=(1, .24, .03), power=60); mat('laser', emit=(1, .1, .04), power=140)
 
 class Part:
-    def __init__(s): s.v = []; s.f = []; s.m = []; s.mi = {}; s.smooth = []; s.mv = []; s.move = None
+    def __init__(s): s.v = []; s.f = []; s.m = []; s.mi = {}; s.smooth = []; s.mv = []; s.move = None; s.leaf = []; s.sway = 0
     def _add(s, vs, fs, m, M=None, sm=False):
         o = len(s.v); s.v += [tuple(M @ Vector(v)) if M else tuple(v) for v in vs]; k = s.mi.setdefault(m, len(s.mi))
         for f in fs: s.f.append(tuple(i + o for i in f)); s.m.append(k); s.smooth.append(sm); s.mv.append(s.move)

@@ -14,8 +14,8 @@ from mathutils.bvhtree import BVHTree
 import buildings, land, units
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
-KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13, 'seam': 14, 'clad': 15, 'pane': 16}
-GRAIN = {'gravel', 'gravelR', 'sedum', 'soil', 'sand', 'asphalt', 'canvas'}
+KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13, 'seam': 14, 'clad': 15, 'pane': 16, 'asphalt': 17}
+GRAIN = {'gravel', 'gravelR', 'sedum', 'soil', 'sand', 'canvas'}
 UNIT = 500  # position steps per metre
 
 bpy.ops.wm.read_factory_settings(use_empty=True); palette(); greenery(); land.landmats('it'); mat('track', (.05, .05, .05), .7, .5, kind='track'); mat('skin', (.42, .26, .18), .7)
@@ -94,7 +94,7 @@ def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
         for q in split_large(p.v, f, limit / scale if slab else 1e9): polys.append((q, n, sm, mv))
     allv, allf = [], []
     for q, n, _, _ in polys:
-        if n.startswith('leaf') or n == 'vine': continue
+        if MATS[n].get('kind') == 'leaf': continue
         o = len(allv); allv += q; allf.append(tuple(range(o, o + len(q))))
     tree = BVHTree.FromPolygons(allv, allf) if allf else None
     smooth, parts = {}, {} # the different motions, numbered from 1
@@ -111,6 +111,7 @@ def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
         nn.normalize(); m = MATS[n]; ids = []; leafy = m.get('kind') == 'leaf'
         if n == 'blue': kind = 10
         elif n in GRAIN: kind = 8
+        elif n == 'asphalt': kind = KIND[n]
         else: kind = KIND.get(m.get('kind', ''), 0)
         if smooth_paint and not m.get('emit'): kind = {0: 12, 1: 12, 10: 13}.get(kind, kind)
         glow = min(255, int(m.get('emit', 0) * 12)) if m.get('emit') else 0
@@ -134,7 +135,7 @@ def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
                     shade = seen[key] = .25 + .75 * open_ / max(tot, 1e-6)
             c = [int(255 * math.sqrt(max(0, min(1, x))) + .5) for x in m.diffuse_color[:3]]; s = [v.x * scale, v.y * scale, v.z * scale]
             part = 0 if mv is None else parts.setdefault(motion(mv, v, scale), len(parts) + 1)
-            rec = struct.pack('<hhhBB', *[max(-32767, min(32767, round(x * UNIT))) for x in s], min(255, int(max(0, s[2] - .8) * 18)) if leafy else 0, part) + struct.pack('<bbbB', *[round(max(-1, min(1, x)) * 127) for x in vn_], 0) + bytes((*c, int(shade * 255), int(m.get('rough', .6) * 255), int(m.get('metal', 0) * 255), kind, glow))
+            rec = struct.pack('<hhhBB', *[max(-32767, min(32767, round(x * UNIT))) for x in s], min(255, int(max(0, v.z - p.sway) * 230 if p.sway else max(0, s[2] - .8) * 18)) if leafy else 0, part) + struct.pack('<bbbB', *[round(max(-1, min(1, x)) * 127) for x in vn_], 0) + bytes((*c, int(shade * 255), int(m.get('rough', .6) * 255), int(m.get('metal', 0) * 255), kind, glow))
             ids.append(rec); lo = [min(a, b) for a, b in zip(lo, s)]; hi = [max(a, b) for a, b in zip(hi, s)]
         idx.append(ids)
     # shared vertices once, then triangles
