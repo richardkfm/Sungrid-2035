@@ -9,14 +9,15 @@ from kit import pi
 
 WHEEL, STEERED, ROTOR, THIGH, SHIN, ARMS, RECOIL, TRACK, HEAP, ROUND = range(1, 11)
 TURN, SLIDE, SWING, DOOR, TILT, NOD, LIFT, LEVEL, WIND = range(11, 20)
+FOOT, TORSO, HEAD, LOOK, WHIP, CRANE, BOOM, FOREARM, CLAW, GATE = range(20, 30)
 UP = (0, 0, 1)
 TAU = 2 * pi
 
 
 @contextmanager
-def moving(p, kind, pivot=(0, 0, 0), phase=0, reach=0.):
-    """phase: 0..255, meaning depends on the kind. reach: metres, up to 2.55."""
-    before, p.move = p.move, (kind, tuple(pivot), phase, reach)
+def moving(p, kind, pivot=(0, 0, 0), phase=0, reach=0., extra=0.):
+    """phase: 0..255, meaning depends on the kind. reach and extra: metres, up to 2.55."""
+    before, p.move = p.move, (kind, tuple(pivot), phase, reach, extra)
     yield
     p.move = before
 

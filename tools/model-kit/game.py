@@ -82,9 +82,9 @@ def split_large(verts, face, limit):
 
 blob = bytearray(); index = {}
 def motion(mv, v, scale):
-    """12 bytes: pivot int16 x3, spare, kind, phase, reach in cm, spare. Tracks have their way along the loop as pivot."""
-    kind, pivot, phase, reach = mv; at = pivot(v) if callable(pivot) else pivot
-    return struct.pack('<hhhhBBBB', *[round(x * scale * UNIT) for x in at], 0, kind, phase, min(255, round(reach * scale * 100)), 0)
+    """12 bytes: pivot int16 x3, spare, kind, phase, reach in cm, extra in cm. Tracks have their way along the loop as pivot."""
+    kind, pivot, phase, reach, extra = mv; at = pivot(v) if callable(pivot) else pivot
+    return struct.pack('<hhhhBBBB', *[round(x * scale * UNIT) for x in at], 0, kind, phase, min(255, round(reach * scale * 100)), min(255, round(extra * scale * 100)))
 def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
     """smooth_paint: painted plates, without the folds of the sheet metal on the houses."""
     names = list(p.mi); polys = []
