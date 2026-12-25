@@ -29,6 +29,12 @@ def roll(p, x, y, z, long, r=.13, m='cloth'):
     tube(p, (x - long / 2, y, z + r), (x + long / 2, y, z + r), r, m, n=8); [tube(p, (x + k * long * .28 - .025, y, z + r), (x + k * long * .28 + .025, y, z + r), r * 1.08, 'dark', n=8) for k in (-1, 1)]
 
 
+def antenna(p, a, b, r=.014, hull=True):
+    """A whip that bends. hull: it follows the rocking of the hull, on a turret only shots and wind move it."""
+    a, b = Vector(a), Vector(b); n = 4
+    with moving(p, WHIP, a, int(hull), b.z - a.z): [tube(p, a.lerp(b, i / n), a.lerp(b, (i + 1) / n), r, 'dark', n=4, caps=(False, False)) for i in range(n)]
+
+
 # ---------------------------------------------------------------- running gear
 def wheel(p, side, x, y, r, width, steered=False, hub='grey', tyre='rubber', n=14):
     """x is the middle of the tyre."""
@@ -63,12 +69,17 @@ def track(p, side, x0, x1, circles):
         ia, ib = (min(inner, key=lambda q: math.dist(q, e)) for e in (a, b))
         at = ((a, run), (ia, run), (b, run + long), (ib, run + long))
         along = lambda v, at=at: (min(at, key=lambda q: math.dist(q[0], v[1:3]))[1], 0, 0)
-        p.move = (TRACK, along, 0 if side < 0 else 1, 0.)
+        p.move = (TRACK, along, 0 if side < 0 else 1, 0., 0.)
         p._add([(x0, *a), (x1, *a), (x1, *b), (x0, *b)], [(0, 1, 2, 3)], 'track')
         for x, flip in ((x0, False), (x1, True)):
             f = (0, 1, 2, 3) if flip else (3, 2, 1, 0); p._add([(x, *a), (x, *b), (x, *ib), (x, *ia)], [f], 'track')
         run += long
     p.move = None
+
+
+def scout(p, x, y, z, s=1.):
+    """A camera head that looks around on its own."""
+    with moving(p, LOOK, (x, y, z)): optic(p, x, y, z, s)
 
 
 # ---------------------------------------------------------------- tank
@@ -103,11 +114,12 @@ def tank_gun():
     for s in (-1, 1):
         p._add([(s * .5, -1.92, .24), (s * .95, -1.34, .24), (s * .9, -1.22, .42), (s * .48, -1.8, .42)][::s], [(0, 1, 2, 3)], 'gun'); p.box(s * 1.285, .9, .23, .015, 1.2, .14, 'blue')
         vol(p, s * .98, 1.35, .5, .34, .8, .2, 'milD', .05, 2); [turned(p, (s * 1.0, -.35 + i * .22, .5), (s * .8, -.25, .6), [(.065, 0), (.065, .2)], 'dark', 6, False) for i in range(3)]
-    with moving(p, RECOIL, (0, 0, 0), 0, .55):
+    with moving(p, RECOIL, (0, -1.7, .34), 0, .55):
         plate(p, [(-3.9, .24), (-1.7, .16), (-1.7, .52), (-3.9, .5)], -.17, .17, 'mil', .05); tube(p, (0, -3.8, .37), (0, -5.9, .43), .095, 'gun', .09, 12); plate(p, [(-6.3, .3), (-5.8, .3), (-5.8, .57), (-6.3, .57)], -.17, .17, 'gun', .04); [p.box(s * .165, -6.05, .36, .02, .3, .14, 'dark') for s in (-1, 1)]
-    vol(p, 0, -1.75, .1, .7, .7, .5, 'milD', .1, 2); optic(p, .5, -.5, .64, 1.15); p.box(0, 1.3, .655, 1.5, 1.3, .02, 'blue')
+    vol(p, 0, -1.75, .1, .7, .7, .5, 'milD', .1, 2); scout(p, .5, -.5, .64, 1.15); p.box(0, 1.3, .655, 1.5, 1.3, .02, 'blue')
     # remote cannon against drones
-    turned(p, (-.35, .35, .64), UP, [(.26, 0), (.2, .16)], 'gun', 12, False); vol(p, -.35, .35, .8, .42, .62, .28, 'milD', .06, 2); tube(p, (-.35, .1, .94), (-.35, -1.15, 1.0), .04, 'gun', n=8); vol(p, -.06, .4, .82, .14, .36, .26, 'gun', .04, 2); tube(p, (.85, 1.8, .55), (.9, 1.95, 1.7), .014, 'dark', n=4)
+    turned(p, (-.35, .35, .64), UP, [(.26, 0), (.2, .16)], 'gun', 12, False); antenna(p, (.85, 1.8, .55), (.9, 1.95, 1.9), hull=False)
+    with moving(p, LOOK, (-.35, .35, .64)): vol(p, -.35, .35, .8, .42, .62, .28, 'milD', .06, 2); tube(p, (-.35, .1, .94), (-.35, -1.15, 1.0), .04, 'gun', n=8); vol(p, -.06, .4, .82, .14, .36, .26, 'gun', .04, 2)
     # basket at the back with the crew's gear, sensors against incoming rockets, handles and lids
     for z in (.16, .5): tube(p, (-.98, 2.62, z), (.98, 2.62, z), .025, 'gun', n=4); [tube(p, (s * .98, 2.05, z), (s * .98, 2.62, z), .025, 'gun', n=4) for s in (-1, 1)]
     [tube(p, (-.98 + i * .49, 2.62, .16), (-.98 + i * .49, 2.62, .5), .02, 'gun', n=4) for i in range(5)]; p.box(0, 2.35, .13, 1.96, .55, .03, 'gun'); roll(p, -.25, 2.38, .16, 1.25, .16); canister(p, .62, 2.36, .16); canister(p, .86, 2.36, .16, 'mil')
@@ -128,7 +140,7 @@ def carrier_hull():
             n = V((s * .76, 0, .33)).normalized() * .05; at = lambda y, t: V((s * (1.45 - .33 * t), y, 1.6 + .76 * t)) + n; q = [at(y0, .1), at(y1, .1), at(y1, .82), at(y0, .82)]; e = [v - n * 1.2 for v in q]; q, e = (q, e) if s > 0 else (q[::-1], e[::-1]); p._add(q + e, [(0, 1, 2, 3)] + [(k, k + 4, (k + 1) % 4 + 4, (k + 1) % 4) for k in range(4)], 'mil' if y0 != .16 else 'blue')
         p.box(s * 1.46, .6, 1.4, .02, 4.4, .14, 'blue'); p.box(s * .95, -3.92, 1.4, .8, .04, .07, 'lampC'); p.box(s * 1.1, 3.78, 1.42, .4, .04, .08, 'tail'); vol(p, s * .8, 2.9, 2.36, .5, 1.1, .16, 'milD', .06, 2)
     p.box(0, 2.75, 2.36, 1.0, 1.4, .02, 'blue')
-    plate(p, [(3.6, .95), (3.82, .95), (3.72, 2.2), (3.5, 2.2)], -.7, .7, 'milD', .03); [turned(p, (x, y, 2.35), UP, [(.3, 0), (.3, .07), (.24, .1)], 'milD', 14, False) for x, y in ((0, 2.75),)]; [p.box(0, -1.5 + i * .16, 2.36, 1.1, .09, .04, 'gun') for i in range(4)]; tube(p, (-1, 3.3, 2.3), (-1.04, 3.5, 3.9), .015, 'dark', n=4)
+    plate(p, [(3.6, .95), (3.82, .95), (3.72, 2.2), (3.5, 2.2)], -.7, .7, 'milD', .03); [turned(p, (x, y, 2.35), UP, [(.3, 0), (.3, .07), (.24, .1)], 'milD', 14, False) for x, y in ((0, 2.75),)]; [p.box(0, -1.5 + i * .16, 2.36, 1.1, .09, .04, 'gun') for i in range(4)]; antenna(p, (-1, 3.3, 2.3), (-1.04, 3.5, 4.1), .015)
     nose = lambda y: 1.6 + (y + 3.6) * .447 # height of the front slope
     [p.box(x, -3.0, nose(-3.0) - .01, .62, .5, .05, 'milD', rx=.42) for x in (-.55, .55)]; p.box(0, -3.52, nose(-3.52), 2.3, .05, .12, 'mil', rx=.42); [p.box(x, -2.2, 2.2, .26, .16, .14, 'gun') for x in (-.5, 0, .5)]; [p.box(x, -2.285, 2.25, .2, .02, .07, 'lens') for x in (-.5, 0, .5)]
     for s in (-1, 1):
@@ -143,9 +155,9 @@ def carrier_hull():
 
 def carrier_gun():
     p = Part(); half = [(.3, -1.05), (.62, -.6), (.8, .8), (.6, 1.1)]; turned(p, (0, 0, -.05), UP, [(.8, 0), (.8, .1)], 'gun', 18, False); loft(p, [sym(half, .03, .88), sym(half, .2), sym(half, .36, .97), sym(half, .58, .72, .05)], 'mil'); vol(p, 0, -.95, .12, .36, .4, .34, 'milD', .05, 2)
-    with moving(p, RECOIL, (0, 0, 0), 0, .22): p.box(0, -1.5, .22, .16, .9, .18, 'milD'); tube(p, (0, -1.9, .31), (0, -3.1, .35), .05, 'gun', n=8); turned(p, (0, -3.0, .345), (0, -1, .03), [(.05, 0), (.08, .02), (.08, .3), (.055, .32)], 'dark', 8, False)
+    with moving(p, RECOIL, (0, -1.05, .3), 0, .22): p.box(0, -1.5, .22, .16, .9, .18, 'milD'); tube(p, (0, -1.9, .31), (0, -3.1, .35), .05, 'gun', n=8); turned(p, (0, -3.0, .345), (0, -1, .03), [(.05, 0), (.08, .02), (.08, .3), (.055, .32)], 'dark', 8, False)
     for s in (-1, 1): vol(p, s * .98, .15, .14, .28, 1.25, .34, 'milD', .04, 2); p.box(s * .98, -.485, .2, .2, .03, .22, 'gun'); p.box(s * 1.13, .15, .24, .015, .8, .12, 'blue')
-    optic(p, .3, -.2, .56, .85); [turned(p, (s * .55, -.62 + i * .16, .4), (s * .7, -.5, .5), [(.055, 0), (.055, .18)], 'dark', 6, False) for s in (-1, 1) for i in range(2)]; p.box(-.25, .5, .57, .5, .5, .035, 'milD'); handle(p, (-.4, .8, .58), (-.1, .8, .58), (0, 0, .07)); bolts(p, [(s * 1.12, y, z) for s in (-1, 1) for y in (-.35, .68) for z in (.2, .42)], UP); return p
+    scout(p, .3, -.2, .56, .85); [turned(p, (s * .55, -.62 + i * .16, .4), (s * .7, -.5, .5), [(.055, 0), (.055, .18)], 'dark', 6, False) for s in (-1, 1) for i in range(2)]; p.box(-.25, .5, .57, .5, .5, .035, 'milD'); handle(p, (-.4, .8, .58), (-.1, .8, .58), (0, 0, .07)); bolts(p, [(s * 1.12, y, z) for s in (-1, 1) for y in (-.35, .68) for z in (.2, .42)], UP); return p
 
 
 # ---------------------------------------------------------------- scout car
@@ -158,7 +170,7 @@ def buggy_hull():
     # closed cabin: dark glass in one piece under a flat roof
     loft(p, [[(-.82, -1.0, 1.0), (.82, -1.0, 1.0), (.82, 1.0, 1.0), (-.82, 1.0, 1.0)], [(-.8, -1.02, 1.24), (.8, -1.02, 1.24), (.8, 1.02, 1.24), (-.8, 1.02, 1.24)]], 'mil'); loft(p, [[(-.79, -1.0, 1.24), (.79, -1.0, 1.24), (.79, .95, 1.24), (-.79, .95, 1.24)], [(-.62, -.38, 1.9), (.62, -.38, 1.9), (.62, .85, 1.9), (-.62, .85, 1.9)]], 'glassB'); vol(p, 0, .24, 1.88, 1.36, 1.4, .1, 'blue', .12, 2)
     for s in (-1, 1): [tube(p, (s * .8, y0, 1.24), (s * .635, y1, 1.9), .045, 'milD', n=5) for y0, y1 in ((-1.0, -.38), (.1, .2), (.96, .86))]; p.box(s * .83, 0, 1.05, .015, 1.5, .13, 'blue'); p.box(s * .42, -2.27, .9, .42, .04, .06, 'lampC'); p.box(s * .55, 2.31, .9, .3, .03, .07, 'tail')
-    vol(p, 0, 1.68, 1.08, 1.4, 1.1, .3, 'milD', .1, 2); p.box(0, 1.68, 1.38, 1.1, .85, .04, 'gun'); p.box(0, -1.55, 1.155, .5, .8, .015, 'blue', rx=.2); turned(p, (0, .3, 1.97), UP, [(.32, 0), (.3, .1)], 'gun', 14, False); tube(p, (-.65, 2.1, 1.3), (-.7, 2.25, 2.9), .014, 'dark', n=4)
+    vol(p, 0, 1.68, 1.08, 1.4, 1.1, .3, 'milD', .1, 2); p.box(0, 1.68, 1.38, 1.1, .85, .04, 'gun'); p.box(0, -1.55, 1.155, .5, .8, .015, 'blue', rx=.2); turned(p, (0, .3, 1.97), UP, [(.32, 0), (.3, .1)], 'gun', 14, False); antenna(p, (-.65, 2.1, 1.3), (-.7, 2.25, 3.1))
     # bar in front of the bumper, winch, wipers, spare wheel, cans, roof rails and lamps
     tube(p, (-.6, -2.42, .72), (.6, -2.42, .72), .035, 'gun', n=6); tube(p, (-.45, -2.42, 1.06), (.45, -2.42, 1.06), .03, 'gun', n=6); [tube(p, (s * x, -2.42, .55), (s * x, -2.42, 1.06), .03, 'gun', n=5) for s in (-1, 1) for x in (.45,)]; tube(p, (-.16, -2.36, .62), (.16, -2.36, .62), .07, 'steel', n=8)
     turned(p, (.12, 2.3, .98), (0, 1, 0), [(.4, 0), (.43, .06), (.43, .2), (.4, .26), (.24, .22), (.1, .26)], 'rubber', 14, True); turned(p, (.12, 2.5, .98), (0, 1, 0), [(.23, 0), (.2, .04), (.08, .07)], 'gun', 8, False); canister(p, -.52, 2.42, .8, 'mil', .2, .24, .42)
@@ -171,7 +183,7 @@ def buggy_hull():
 
 def buggy_gun():
     p = Part(); turned(p, (0, 0, -.15), UP, [(.26, 0), (.2, .22)], 'gun', 12, False); vol(p, 0, .05, .06, .36, .7, .3, 'milD', .06, 2); vol(p, .28, .1, .08, .18, .5, .26, 'mil', .04, 2); vol(p, -.27, -.02, .1, .16, .34, .24, 'gun', .04, 2); p.box(-.27, -.2, .16, .11, .03, .12, 'lens'); p.box(.375, .1, .14, .015, .36, .1, 'blue')
-    with moving(p, RECOIL, (0, 0, 0), 0, .12): tube(p, (0, -.28, .2), (0, -1.5, .23), .04, 'gun', n=8); turned(p, (0, -.3, .2), (0, -1, .02), [(.075, 0), (.075, .5)], 'gun', 8, False)
+    with moving(p, RECOIL, (0, -.25, .2), 0, .12): tube(p, (0, -.28, .2), (0, -1.5, .23), .04, 'gun', n=8); turned(p, (0, -.3, .2), (0, -1, .02), [(.075, 0), (.075, .5)], 'gun', 8, False)
     return p
 
 
@@ -190,12 +202,12 @@ def raider_hull():
         pts = [(s * .92, -1.72, 1.3), (s * .78, -1.02, 2.04), (s * .78, .1, 2.04), (s * .95, 2.6, 1.3)]; [tube(p, a, b, .045, 'gun', n=6) for a, b in zip(pts, pts[1:])]; p.box(s * .87, -.8, 1.06, .015, 1.4, .18, 'blue'); p.box(s * .45, -3.09, .88, .4, .04, .07, 'lampC'); p.box(s * .6, 2.96, .9, .3, .03, .07, 'tail'); block(p, s * 1.0, -1.45, 1.4, .13, .1, .17, 'gun', .03)
         [p.box(s * 1.0, .2 + i * .34, 1.32, .04, .06, .4, 'gun') for i in range(7)]; [p.box(s * 1.0, 1.25, z, .035, 2.2, .05, 'gun') for z in (1.36, 1.52, 1.68)]; canister(p, s * .62, 2.62, 1.12, 'sandD')
     [tube(p, (-.78, y, 2.04), (.78, y, 2.04), .045, 'gun', n=6) for y in (-1.02, .1)]; [p.box(x, -1.08, 2.06, .16, .06, .1, 'lampC') for x in (-.5, -.2, .2, .5)]
-    p.box(0, 1.4, 1.1, 1.6, 2.6, .06, 'gun'); turned(p, (0, 1.0, 1.14), UP, [(.5, 0), (.46, .2)], 'gun', 16, False); tube(p, (-.6, -3.25, .75), (.6, -3.25, .75), .04, 'gun', n=6); [tube(p, (s * .5, -3.25, .5), (s * .5, -3.2, 1.05), .035, 'gun', n=5) for s in (-1, 1)]; roll(p, 0, 2.45, 1.45, 1.5, .15, 'net'); tube(p, (.8, 2.5, 1.2), (.9, 2.7, 3.3), .014, 'dark', n=4); return p
+    p.box(0, 1.4, 1.1, 1.6, 2.6, .06, 'gun'); turned(p, (0, 1.0, 1.14), UP, [(.5, 0), (.46, .2)], 'gun', 16, False); tube(p, (-.6, -3.25, .75), (.6, -3.25, .75), .04, 'gun', n=6); [tube(p, (s * .5, -3.25, .5), (s * .5, -3.2, 1.05), .035, 'gun', n=5) for s in (-1, 1)]; roll(p, 0, 2.45, 1.45, 1.5, .15, 'net'); antenna(p, (.8, 2.5, 1.2), (.9, 2.7, 3.35)); return p
 
 
 def raider_top():
-    p = Part(); turned(p, (0, 0, 0), UP, [(.36, 0), (.26, .3), (.26, .62)], 'gun', 14, False); vol(p, 0, .05, .5, .55, .7, .4, 'sandP', .07, 2); optic(p, 0, -.05, .9, .9)
-    with moving(p, RECOIL, (0, 0, 0), 0, .25):
+    p = Part(); turned(p, (0, 0, 0), UP, [(.36, 0), (.26, .3), (.26, .62)], 'gun', 14, False); vol(p, 0, .05, .5, .55, .7, .4, 'sandP', .07, 2); scout(p, 0, -.05, .9, .9)
+    with moving(p, RECOIL, (0, .45, .68), 0, .25):
         for s in (-1, 1):
             plate(p, [(-1.15, .5), (1.0, .42), (1.0, .98), (-1.15, 1.06)], *sorted((s * .34, s * .98)), 'sandP', .04); p.box(s * .985, 0, .66, .02, 1.5, .16, 'blue')
             for k in (-1, 1): turned(p, (s * .66 + k * .15, -1.13, .78), (0, -1, 0), [(.135, 0), (.135, .05), (.11, .05), (.11, .01)], 'gun', 14, False); turned(p, (s * .66 + k * .15, -1.12, .78), (0, -1, 0), [(.1, 0), (.05, .1), (.01, .13)], 'white', 12); turned(p, (s * .66 + k * .15, .98, .7), (0, 1, 0), [(.12, 0), (.12, .06)], 'dark', 10, False)
@@ -231,11 +243,24 @@ def hauler_bed():
     p = Part(); f, b, w = -5.65, .15, 1.24; loft(p, [[(-.95, f + .1, 0), (.95, f + .1, 0), (.95, b, 0), (-.95, b, 0)], [(-w, f, .3), (w, f, .3), (w, b, .3), (-w, b, .3)]], 'gun')
     for s in (-1, 1): plate(p, [(f, .28), (b, .28), (b + .25, 1.4), (f, 1.4)], *sorted((s * (w - .08), s * w)), 'pipeY', .02); p.box(s * w, (f + b) / 2 + .1, 1.38, .14, b - f + .25, .09, 'gun'); plate(p, [(f + .5, .5), (b - .5, .5), (b - .35, 1.15), (f + .5, 1.15)], *sorted((s * (w - .02), s * (w + .05))), 'pipeY', .03); p.box(s * (w + .06), -2.7, .74, .015, 2.6, .16, 'blue')
     for s in (-1, 1): [p.box(s * (w + .035), y, .3, .07, .09, 1.08, 'pipeY') for y in (f + .2, b - .22)]; [p.box(s * (w + .06), f + .55 + i * .95, .42, .02, .5, .07, 'gun') for i in range(5)]; handle(p, (s * w, -.35, .55), (s * w, -.35, 1.2), (s * .09, 0, 0)); p.box(s * .9, b + .3, 1.0, .3, .05, .12, 'tail')
-    plate(p, [(f - .02, .28), (f + .08, .28), (f + .08, 1.7), (f - .02, 1.7)], -w, w, 'pipeY', .02); plate(p, [(b, .28), (b + .1, .28), (b + .32, 1.25), (b + .22, 1.25)], -w + .1, w - .1, 'pipeY', .02); r = random.Random(4)
+    plate(p, [(f - .02, .28), (f + .08, .28), (f + .08, 1.7), (f - .02, 1.7)], -w, w, 'pipeY', .02); r = random.Random(4)
+    with moving(p, GATE, (0, b + .27, 1.25)): plate(p, [(b, .28), (b + .1, .28), (b + .32, 1.25), (b + .22, 1.25)], -w + .1, w - .1, 'pipeY', .02); [p.box(x, b + .22, .5, .1, .1, .62, 'gun', rx=-.22) for x in (-.7, 0, .7)]
+    loading_crane(p, (0, f + .12, 2.05), 2.3, 2.0)
     for i in range(22):
         x, y = r.uniform(-.5, .5), r.uniform(f + .7, b - .5); top = .95 * (1 - (abs(y + 2.75) / 3.4) ** 2)
         with moving(p, HEAP, (x, y, .32)): p.box(x, y, .3 + top * r.uniform(.1, .75), r.uniform(.4, 1.1), r.uniform(.5, 1.05), r.uniform(.25, .55), r.choice(('rust', 'steel', 'dark', 'rust', 'ceram')), r.random() * 3, r.gauss(0, .25), r.gauss(0, .25))
     return p
+
+
+def loading_crane(p, at, long, short):
+    """Folded over the bed: the boom to the rear, the forearm beside it and back again, the claw at its end."""
+    x, y, z = at; side = .24; tip = y + long - short; p.box(x, y, z - .5, .5, .24, .28, 'gun')
+    with moving(p, CRANE, at, 0, long, short): turned(p, (x, y, z - .22), UP, [(.2, 0), (.2, .1), (.13, .14), (.13, .3)], 'gun', 10, False)
+    with moving(p, BOOM, at, 0, long, short): sweep(p, [(x, y, z), (x, y + long, z)], lambda t: .2 - .05 * t, lambda t: .26 - .08 * t, 'pipeY'); tube(p, (x, y + .25, z + .2), (x, y + 1.25, z + .16), .05, 'steel', n=6); tube(p, (x - .12, y + long, z), (x + side + .1, y + long, z), .1, 'gun', n=8)
+    with moving(p, FOREARM, at, 0, long, short): sweep(p, [(x + side, y + long, z), (x + side, tip, z)], lambda t: .16 - .04 * t, lambda t: .2 - .06 * t, 'pipeY'); tube(p, (x + side, y + long - .3, z + .14), (x + side, y + long - 1.1, z + .1), .04, 'steel', n=6)
+    with moving(p, CLAW, at, 0, long, short):
+        q = (x + side, tip); tube(p, (*q, z), (*q, z - .3), .05, 'gun', n=6); turned(p, (*q, z - .42), UP, [(.15, 0), (.15, .14)], 'gun', 8, False)
+        for k in range(4): a = TAU * k / 4 + .4; c, s = math.cos(a), math.sin(a); u = [(q[0] + c * r, q[1] + s * r, z - h) for r, h in ((.12, .36), (.34, .56), (.1, .84))]; tube(p, u[0], u[1], .045, 'steel', n=4); tube(p, u[1], u[2], .045, 'steel', .015, 4)
 
 
 def tanker():
@@ -247,6 +272,10 @@ def tanker():
 
 
 # ---------------------------------------------------------------- strike drone
+def camera_ball(p):
+    with moving(p, LOOK, (0, -1.35, 0)): orb(p, (0, -1.35, .0), .17, 'gun', n=12, k=7); p.box(0, -1.51, -.05, .14, .04, .1, 'lens')
+
+
 def drone():
     """Fixed wing with four lifting rotors on two booms."""
     p = Part(); ring = lambda y, w, z0, z1: [(-w, y, z0 + (z1 - z0) * .4), (-w * .55, y, z0), (w * .55, y, z0), (w, y, z0 + (z1 - z0) * .4), (w * .5, y, z1), (-w * .5, y, z1)]
@@ -257,9 +286,9 @@ def drone():
         sweep(p, [(s * 1.3, -1.5, .42), (s * 1.3, 2.2, .42)], .13, .15, 'gun'); p._add([(s * 1.3, 1.75, .45), (s * 1.3, 2.25, .45), (s * 1.12, 2.4, 1.05), (s * 1.12, 2.1, 1.05)], [(0, 1, 2, 3), (3, 2, 1, 0)], 'milD'); p.box(s * 1.3, 2.26, .4, .1, .05, .1, 'tail' if s < 0 else 'go')
         for i, y in enumerate((-1.35, 1.5)):
             turned(p, (s * 1.3, y, .46), UP, [(.13, 0), (.13, .12), (.07, .16)], 'gun', 10)
-            with moving(p, ROTOR, (s * 1.3, y, .64), (i + (s > 0)) % 2):
+            with moving(p, ROTOR, (s * 1.3, y, .64), (i + (s > 0)) % 2, 0, 1): # these tilt
                 for k in range(2): M = Matrix.Translation((s * 1.3, y, .64)) @ Matrix.Rotation(k * pi, 4, 'Z') @ Matrix.Rotation(.16, 4, 'X'); p._add([(.03, -.05, 0), (.45, -.1, 0), (1.0, -.03, 0), (1.0, .03, 0), (.45, .07, 0), (.03, .05, 0)], [(0, 1, 2, 3, 4, 5), (5, 4, 3, 2, 1, 0)], 'dark', M)
-    p._add([(-1.12, 2.1, 1.05), (1.12, 2.1, 1.05), (1.12, 2.4, 1.05), (-1.12, 2.4, 1.05)], [(0, 1, 2, 3), (3, 2, 1, 0)], 'milD'); orb(p, (0, -1.35, .0), .17, 'gun', n=12, k=7); p.box(0, -1.51, -.05, .14, .04, .1, 'lens')
+    p._add([(-1.12, 2.1, 1.05), (1.12, 2.1, 1.05), (1.12, 2.4, 1.05), (-1.12, 2.4, 1.05)], [(0, 1, 2, 3), (3, 2, 1, 0)], 'milD'); camera_ball(p)
     for s in (-1, 1): tube(p, (s * .5, -.8, -.4), (s * .5, .8, -.4), .03, 'gun', n=5); [tube(p, (s * .25, y, .05), (s * .5, y, -.4), .03, 'gun', n=5) for y in (-.5, .5)]
     for s in (-1, 1):
         p.box(s * .33, .35, .24, .03, .5, .14, 'dark', rz=-s * .12); [p.box(s * .345, .2 + i * .14, .26, .02, .05, .1, 'steel', rz=-s * .12) for i in range(3)]; p.box(s * 1.95, .42, .475, 1.3, .03, .012, 'dark', rz=s * .02); p.box(s * 3.02, .1, .44, .06, .2, .06, 'tail' if s < 0 else 'go'); [p.box(s * 1.3, y, .53, .16, .3, .04, 'gun') for y in (-.5, .55)]
@@ -298,37 +327,36 @@ def wreck():
 
 # ---------------------------------------------------------------- infantry
 def trooper(kind):
-    p = Part(); cloth, vest, hat, bags = ('cloth', 'pipeY', 'ceram', 'cloth') if kind == 'engineer' else ('cloth', 'milD', 'blue', 'milD'); hip, knee = .84, .45
+    """The legs bend at hip and knee so that the feet stand still on the ground, see `pose` in src/render/rig.ts."""
+    p = Part(); cloth, vest, hat, bags = ('cloth', 'pipeY', 'ceram', 'cloth') if kind == 'engineer' else ('cloth', 'milD', 'blue', 'milD'); hip, knee, ankle, neck = .84, .45, .1, 1.5
+    part = lambda k, x, i: moving(p, k, (x, 0, hip), i * 128, hip - knee, knee - ankle)
     for i, s in enumerate((-1, 1)):
         x = s * .12
-        with moving(p, THIGH, (x, 0, hip), i * 128): limb(p, (x, 0, hip + .04), (x, -.02, knee), .2, .24, .15, .17, cloth)
-        with moving(p, SHIN, (x, 0, knee), i * 128, hip - knee):
-            limb(p, (x, -.02, knee + .02), (x, .02, .1), .15, .17, .11, .13, cloth); block(p, x, -.05, 0, .13, .32, .12, 'dark', .03); p.box(x, -.1, knee - .06, .13, .05, .13, 'dark')
-    block(p, 0, .01, hip - .04, .37, .25, .16, cloth, .05)
+        with part(THIGH, x, i): limb(p, (x, 0, hip + .04), (x, -.02, knee), .2, .24, .15, .17, cloth); block(p, s * .215, .01, .58, .05, .13, .16, bags, .015); p.box(x, -.01, .72, .205, .24, .025, 'dark')
+        with part(SHIN, x, i): limb(p, (x, -.02, knee + .02), (x, .02, .1), .15, .17, .11, .13, cloth); p.box(x, -.1, knee - .06, .13, .05, .13, 'dark'); block(p, x, -.105, knee - .05, .12, .05, .14, 'gun', .02); p.box(x, .02, .13, .13, .16, .035, 'dark')
+        with part(FOOT, x, i): block(p, x, -.05, 0, .13, .32, .12, 'dark', .03)
     ring = lambda w, d, z, y=0.: [(i * w / 2, j * d / 2 + y, z) for i, j in ((-.6, -1), (.6, -1), (1, -.4), (1, .4), (.6, 1), (-.6, 1), (-1, .4), (-1, -.4))]
-    loft(p, [ring(.34, .24, .94), ring(.44, .32, 1.12, -.01), ring(.48, .32, 1.34, -.01), ring(.34, .22, 1.5)], vest, True)
-    for i in range(3): p.box(-.13 + i * .13, -.185, 1.0, .1, .06, .15, bags)
-    if kind == 'engineer': block(p, 0, .27, 1.0, .36, .22, .44, 'blue', .05); p.box(0, .39, 1.2, .2, .02, .1, 'lit'); tube(p, (.12, .3, 1.44), (.12, .3, 1.75), .015, 'dark', n=4)
-    else: block(p, 0, .26, .98, .34, .2, .4, 'blue', .06); limb(p, (-.17, .27, 1.42), (.17, .27, 1.42), .13, .15, .13, .15, 'milD'); p.rod((-.13, .3, 1.4), (-.13, .33, 1.95), .012, 'dark')
-    turned(p, (0, -.01, 1.48), (0, 0, 1), [(.07, 0), (.1, .06), (.105, .16), (.08, .24)], 'skin', 8); turned(p, (0, .0, 1.6), (0, 0, 1), [(.145, 0), (.15, .06), (.125, .15), (.06, .2)], hat, 9)
-    p.box(0, -.125, 1.6, .17, .05, .07, 'glass' if kind != 'engineer' else 'lens'); turned(p, (0, 0, 1.752), (0, 0, 1), [(.118, 0), (.055, .06)], 'blue' if kind == 'engineer' else 'cloth', 9)
-    # wide visor, and plates in the colour of the player on shoulders and chest
-    loft(p, [[(x, y, z) for x, y in ((.12, -.1), (.06, -.158), (-.06, -.158), (-.12, -.1), (-.1, -.06), (.1, -.06))][::-1] for z in (1.585, 1.68)], 'glassB')
-    for s in (-1, 1): block(p, s * .235, 0, 1.4, .15, .24, .09, 'blue', .03)
-    p.box(0, -.178, 1.28, .2, .02, .05, 'blue')
-    # belt with bottle and bag, straps, radio, knee pads, lamp on the helmet
-    loft(p, [ring(.4, .29, .93), ring(.41, .3, .99)], 'dark'); block(p, .2, .1, .82, .09, .12, .19, bags, .03); turned(p, (-.2, .13, .82), UP, [(.05, 0), (.05, .15), (.03, .17), (.03, .2)], 'gun', 7); [p.box(s * .13, -.168, 1.33, .045, .025, .13, 'dark') for s in (-1, 1)]
-    block(p, -.15, -.185, 1.2, .07, .05, .12, 'dark', .015); tube(p, (-.17, -.19, 1.3), (-.18, -.19, 1.42), .008, 'dark', n=4); p.box(.09, -.187, 1.21, .1, .03, .07, bags); block(p, 0, -.155, 1.7, .06, .05, .05, 'dark', .012); [block(p, s * .142, .01, 1.58, .04, .09, .11, 'dark', .015) for s in (-1, 1)]
-    for i, s in enumerate((-1, 1)):
-        with moving(p, THIGH, (s * .12, 0, hip), i * 128): block(p, s * .215, .01, .58, .05, .13, .16, bags, .015); p.box(s * .12, -.01, .72, .205, .24, .025, 'dark')
-        with moving(p, SHIN, (s * .12, 0, knee), i * 128, hip - knee): block(p, s * .12, -.105, knee - .05, .12, .05, .14, 'gun', .02); p.box(s * .12, .02, .13, .13, .16, .035, 'dark')
+    with moving(p, TORSO, (0, 0, hip), 40): # percent of the lean and twist. The hips follow less than the chest.
+        block(p, 0, .01, hip - .04, .37, .25, .16, cloth, .05); loft(p, [ring(.4, .29, .93), ring(.41, .3, .99)], 'dark'); block(p, .2, .1, .82, .09, .12, .19, bags, .03); turned(p, (-.2, .13, .82), UP, [(.05, 0), (.05, .15), (.03, .17), (.03, .2)], 'gun', 7) # belt with bottle and bag
+    with moving(p, TORSO, (0, 0, hip), 100):
+        loft(p, [ring(.34, .24, .94), ring(.44, .32, 1.12, -.01), ring(.48, .32, 1.34, -.01), ring(.34, .22, 1.5)], vest, True)
+        for i in range(3): p.box(-.13 + i * .13, -.185, 1.0, .1, .06, .15, bags)
+        if kind == 'engineer': block(p, 0, .27, 1.0, .36, .22, .44, 'blue', .05); p.box(0, .39, 1.2, .2, .02, .1, 'lit'); tube(p, (.12, .3, 1.44), (.12, .3, 1.75), .015, 'dark', n=4)
+        else: block(p, 0, .26, .98, .34, .2, .4, 'blue', .06); limb(p, (-.17, .27, 1.42), (.17, .27, 1.42), .13, .15, .13, .15, 'milD'); p.rod((-.13, .3, 1.4), (-.13, .33, 1.95), .012, 'dark')
+        for s in (-1, 1): block(p, s * .235, 0, 1.4, .15, .24, .09, 'blue', .03) # plates in the colour of the player on shoulders and chest
+        p.box(0, -.178, 1.28, .2, .02, .05, 'blue'); [p.box(s * .13, -.168, 1.33, .045, .025, .13, 'dark') for s in (-1, 1)]
+        block(p, -.15, -.185, 1.2, .07, .05, .12, 'dark', .015); tube(p, (-.17, -.19, 1.3), (-.18, -.19, 1.42), .008, 'dark', n=4); p.box(.09, -.187, 1.21, .1, .03, .07, bags)
+    with moving(p, HEAD, (0, 0, neck), 0, 0, hip): # helmet with a wide visor and a lamp
+        turned(p, (0, -.01, 1.48), UP, [(.07, 0), (.1, .06), (.105, .16), (.08, .24)], 'skin', 8); turned(p, (0, .0, 1.6), UP, [(.145, 0), (.15, .06), (.125, .15), (.06, .2)], hat, 9)
+        p.box(0, -.125, 1.6, .17, .05, .07, 'glass' if kind != 'engineer' else 'lens'); turned(p, (0, 0, 1.752), UP, [(.118, 0), (.055, .06)], 'blue' if kind == 'engineer' else 'cloth', 9)
+        loft(p, [[(x, y, z) for x, y in ((.12, -.1), (.06, -.158), (-.06, -.158), (-.12, -.1), (-.1, -.06), (.1, -.06))][::-1] for z in (1.585, 1.68)], 'glassB'); block(p, 0, -.155, 1.7, .06, .05, .05, 'dark', .012); [block(p, s * .142, .01, 1.58, .04, .09, .11, 'dark', .015) for s in (-1, 1)]
     shoulder = 1.4
     if kind == 'engineer': # the arms swing against the legs, a welding tool in the right hand
         for i, s in enumerate((-1, 1)):
-            with moving(p, ARMS, (s * .27, 0, shoulder), i * 128, .01): limb(p, (s * .27, 0, 1.42), (s * .31, .0, 1.14), .15, .17, .11, .13, cloth); limb(p, (s * .31, 0, 1.15), (s * .24, -.27, 1.04), .11, .12, .08, .09, cloth); block(p, s * .24, -.31, .99, .09, .11, .1, 'dark', .02)
-        with moving(p, ARMS, (.27, 0, shoulder), 128, .01): tube(p, (.24, -.3, 1.05), (.22, -.62, 1.0), .03, 'steel', n=5); p.box(.22, -.64, .98, .05, .05, .05, 'lit')
+            with moving(p, ARMS, (s * .27, 0, shoulder), i * 128, .01, hip): limb(p, (s * .27, 0, 1.42), (s * .31, .0, 1.14), .15, .17, .11, .13, cloth); limb(p, (s * .31, 0, 1.15), (s * .24, -.27, 1.04), .11, .12, .08, .09, cloth); block(p, s * .24, -.31, .99, .09, .11, .1, 'dark', .02)
+        with moving(p, ARMS, (.27, 0, shoulder), 128, .01, hip): tube(p, (.24, -.3, 1.05), (.22, -.62, 1.0), .03, 'steel', n=5); p.box(.22, -.64, .98, .05, .05, .05, 'lit')
         return p
-    with moving(p, ARMS, (0, 0, shoulder), 34 if kind == 'rifle' else 12): # degrees the weapon hangs lower at rest
+    with moving(p, ARMS, (0, 0, shoulder), 34 if kind == 'rifle' else 12, 0, hip): # degrees the weapon hangs lower at rest
         g = (.13, 1.36) if kind == 'rifle' else (.27, 1.54)
         hands = ((-.1, -.52), (g[0], -.2)) if kind == 'rifle' else ((-.02, -.36), (.27, -.12))
         for s, (hx, hy) in zip((-1, 1), hands):

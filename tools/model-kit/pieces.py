@@ -9,14 +9,16 @@ from kit import pi
 
 WHEEL, STEERED, ROTOR, THIGH, SHIN, ARMS, RECOIL, TRACK, HEAP, ROUND = range(1, 11)
 TURN, SLIDE, SWING, DOOR, TILT, NOD, LIFT, LEVEL, WIND = range(11, 20)
+FOOT, TORSO, HEAD, LOOK, WHIP, CRANE, BOOM, FOREARM, CLAW, GATE = range(20, 30)
+FOOTING, UPPER, LOWER, TOOL, TROLLEY, HOIST, TARGET, TRACKER, FLAG, AXLE, FLAP, BREAKER, BELT, YAW = range(30, 44)
 UP = (0, 0, 1)
 TAU = 2 * pi
 
 
 @contextmanager
-def moving(p, kind, pivot=(0, 0, 0), phase=0, reach=0.):
-    """phase: 0..255, meaning depends on the kind. reach: metres, up to 2.55."""
-    before, p.move = p.move, (kind, tuple(pivot), phase, reach)
+def moving(p, kind, pivot=(0, 0, 0), phase=0, reach=0., extra=0.):
+    """phase: 0..255, meaning depends on the kind. reach and extra: metres, up to 2.55."""
+    before, p.move = p.move, (kind, tuple(pivot), phase, reach, extra)
     yield
     p.move = before
 
@@ -224,11 +226,27 @@ def silo(p, x, y, r, h, m='ceram', team=True, n=20):
     turned(p, (x, y, .16), UP, [(r * 1.08, 0), (r * 1.08, .16)], 'kerb', n, False)
 
 
-def arm(p, x, y, z, yaw=0., phase=6, s=1., tool='gun'):
-    """An assembly robot that swings while there is power."""
-    turned(p, (x, y, z), UP, [(.5 * s, 0), (.5 * s, .2 * s), (.36 * s, .3 * s), (.34 * s, .6 * s)], 'gun', 12, False); c, q = math.cos(yaw), math.sin(yaw); at = lambda r, h: (x + r * c * s, y + r * q * s, z + h * s)
-    with moving(p, SWING, (x, y, z), phase, .6):
-        a, b, e = at(.1, .8), at(-.5, 2.3), at(1.5, 2.7); orb(p, a, .36 * s, 'pipeY', n=10, k=6); tube(p, a, b, .24 * s, 'pipeY', .19 * s, 8); orb(p, b, .27 * s, 'gun', n=10, k=6); tube(p, b, e, .18 * s, 'pipeY', .13 * s, 8); orb(p, e, .17 * s, 'gun', n=8, k=5); tube(p, e, at(1.6, 1.9), .08 * s, tool, .05 * s, 6)
+def jointed(p, x, y, z, yaw, upper, fore):
+    """Motions of an arm with a turning foot, two joints and a tool, as `part(kind)`. Build it with the upper arm standing
+    straight up from (x, y, z) and the forearm level to the front. Both lengths in whole decimetres, up to 25.5 m."""
+    return lambda kind: moving(p, kind, (x, y, z), round(yaw / TAU * 256) % 256, upper / 10, fore / 10)
+
+
+def arm(p, x, y, z, yaw=0., s=1., tool='gun'):
+    """An assembly robot. It goes from one job to the next while its building is busy, and rests folded otherwise."""
+    h, u, f = z + .8 * s, round(1.5 * s, 1), round(1.7 * s, 1); part = jointed(p, x, y, h, yaw, u, f)
+    turned(p, (x, y, z), UP, [(.5 * s, 0), (.5 * s, .2 * s), (.36 * s, .3 * s), (.34 * s, .5 * s)], 'gun', 12, False)
+    with part(FOOTING): turned(p, (x, y, z + .5 * s), UP, [(.36 * s, 0), (.36 * s, .16 * s)], 'pipeY', 10, False); turned(p, (x - .3 * s, y, h), (1, 0, 0), [(.3 * s, 0), (.3 * s, .6 * s)], 'pipeY', 10, False)
+    with part(UPPER): tube(p, (x, y, h), (x, y, h + u), .22 * s, 'pipeY', .17 * s, 8); turned(p, (x - .24 * s, y, h + u), (1, 0, 0), [(.23 * s, 0), (.23 * s, .48 * s)], 'gun', 10, False)
+    with part(LOWER): tube(p, (x, y + .3 * s, h + u), (x, y - f, h + u), .17 * s, 'pipeY', .11 * s, 8); orb(p, (x, y - f, h + u), .15 * s, 'gun', n=8, k=5)
+    with part(TOOL): tube(p, (x, y - f, h + u), (x, y - f, h + u - .35 * s), .09 * s, 'gun', n=6); tube(p, (x, y - f, h + u - .35 * s), (x, y - f, h + u - .75 * s), .06 * s, tool, .02 * s, 6)
+
+
+def flag(p, x, y, z, w, h, way=1, n=6):
+    """A cloth in the colour of the player that waves in the wind. It hangs on a pole at x."""
+    with moving(p, FLAG, (x, y, z)):
+        for k in range(n):
+            a, b = x + way * w * k / n, x + way * w * (k + 1) / n; p._add([(a, y, z), (b, y, z), (b, y, z + h), (a, y, z + h)], [(0, 1, 2, 3), (3, 2, 1, 0)], 'blue')
 
 
 def cabinet(p, x, y, z=.2, w=1., d=.6, h=1.3): vol(p, x, y, z, w, d, h, 'clad', .08, 2); p.box(x, y - d / 2 - .02, z + h * .3, w * .7, .03, h * .3, 'gun'); p.box(x, y - d / 2 - .03, z + h * .78, w * .5, .03, .06, 'level')

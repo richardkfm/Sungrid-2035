@@ -161,6 +161,12 @@ export class Effects {
     this.puff({ x, y, z, from: size, to: size * 0.6, life: 0.07, r: 5, g: 3, b: 1.2, light: 1 });
   }
 
+  /** A bright point and a few sparks that fall from it. */
+  weld(x: number, y: number, z: number): void {
+    this.puff({ x, y, z, from: 0.7, to: 0.4, life: 0.09, r: 2.4, g: 3.2, b: 4.5, light: 1 });
+    for (let i = 0; i < 4 * this.amount; i++) this.puff({ x, y, z, vx: spread(5), vy: 1 + Math.random() * 3, vz: spread(5), from: 0.2, to: 0.08, life: 0.35 + Math.random() * 0.3, r: 4, g: 2.2, b: 0.8, light: 1, fall: 14 });
+  }
+
   /** A shell, bullet or missile that travels, or a beam that is there at once (`speed` 0). */
   beam(a: THREE.Vector3, b: THREE.Vector3, width: number, colour: [number, number, number], speed: number, options: { trail?: boolean; arrive?: () => void } = {}): void {
     if (this.beams.length >= MOST_BEAMS) return options.arrive?.();
