@@ -77,10 +77,10 @@ const SQUAD: Record<string, [number, number][]> = {
   engineer: [[0, 0]],
 };
 /** Where the upper part of a model sits on the lower one. */
-const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.77, -0.17], carrier: [2.62, -0.83], buggy: [2.52, -0.34], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
+const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.72, -0.17], carrier: [2.62, -0.83], buggy: [2.52, -0.34], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
 
 /** Where shots leave the weapon: metres in front of the unit and above the ground. */
-const MUZZLES: Record<string, [reach: number, lift: number]> = { tank: [6.9, 2.35], carrier: [2.7, 3.05], buggy: [1.4, 2.8], rifle: [1.7, 2.3], missile: [1.5, 2.6] };
+const MUZZLES: Record<string, [reach: number, lift: number]> = { tank: [7.05, 2.2], carrier: [2.8, 3], buggy: [1.4, 2.8], rifle: [1.7, 2.3], missile: [1.5, 2.6] };
 /** How long the barrel takes to come home, and how hard the shot shakes the hull. */
 const KICKS: Record<string, [homeMs: number, shake: number]> = { tank: [900, 0.75], carrier: [260, 0.12], buggy: [130, 0.1] };
 /** Half the distance between the tracks, for turning on the spot. */
