@@ -1,5 +1,5 @@
 // Moving parts of the models. Each vertex may belong to one part, and the shader turns that part around its pivot,
-// so a tank with sixteen wheels is still drawn in one call. The parts are named in tools/model-kit/units.py and buildings.py.
+// so a tank with sixteen wheels is still drawn in one call. The parts are named in tools/model-kit/units.py and pieces.py.
 
 /**
  * How the parts of one unit stand right now. The meaning depends on the model:

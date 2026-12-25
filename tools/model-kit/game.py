@@ -14,12 +14,17 @@ from mathutils.bvhtree import BVHTree
 import buildings, land, units
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
-KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13}
-GRAIN = {'gravel', 'sedum', 'soil', 'sand', 'asphalt', 'canvas'}
+KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13, 'seam': 14, 'clad': 15, 'pane': 16}
+GRAIN = {'gravel', 'gravelR', 'sedum', 'soil', 'sand', 'asphalt', 'canvas'}
 UNIT = 500  # position steps per metre
 
 bpy.ops.wm.read_factory_settings(use_empty=True); palette(); greenery(); land.landmats('it'); mat('track', (.05, .05, .05), .7, .5, kind='track'); mat('skin', (.42, .26, .18), .7)
 mat('burnt', (.05, .043, .038), .9); mat('char', (.02, .019, .018), .95); mat('lens', (.03, .07, .12), .08, .7); mat('tail', emit=(.8, .03, .02), power=2.2); mat('valve', (.42, .035, .025), .5); mat('glow', emit=(.85, .38, .1), power=1); mat('level', emit=(.03, .5, .16), power=1.2); mat('lampB', emit=(.35, .7, 1), power=2); mat('beam', emit=(.8, .05, .03), power=1.6); mat('go', emit=(.05, .7, .1), power=2.2)
+
+# What the buildings are made of: cladding light and dark, window glass, bare metal, plain paint, and the lines of light.
+mat('clad', (.50, .53, .55), .4, .25, kind='clad'); mat('cladD', (.06, .07, .08), .42, .35, kind='clad'); mat('pane', (.02, .035, .045), .08, .45, kind='pane'); mat('pvb', (.007, .010, .020), .12, .35, kind='pv'); mat('ceram', (.60, .62, .64), .34); mat('alloy', (.34, .39, .45), .32, .7); mat('gun', (.13, .14, .155), .36, .7)
+mat('conc', (.33, .335, .33), .85); mat('kerb', (.2, .205, .205), .85); mat('gravelR', (.23, .22, .195), .95); mat('courtR', (.10, .16, .18), .85); mat('mil', (.115, .135, .10), .62, .1); mat('milD', (.055, .064, .055), .6, .15); mat('pipeB', (.02, .16, .45), .35, .2); mat('pipeY', (.62, .42, .03), .4, .1)
+mat('seam', emit=(.35, .8, 1), power=2.4); MATS['seam']['kind'] = 'seam'; mat('ember', emit=(.8, .16, .02), power=.3); mat('lit', emit=(.5, .66, .78), power=.4)
 
 # Round things get fewer sides: on screen they are a few pixels wide.
 _cyl, _ball = Part.cyl, Part.ball
@@ -80,7 +85,7 @@ def motion(mv, v, scale):
     kind, pivot, phase, reach = mv; at = pivot(v) if callable(pivot) else pivot
     return struct.pack('<hhhhBBBB', *[round(x * scale * UNIT) for x in at], 0, kind, phase, min(255, round(reach * scale * 100)), 0)
 def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
-    """smooth_paint: painted plates of a vehicle, without the folds of the sheet metal on buildings."""
+    """smooth_paint: painted plates, without the folds of the sheet metal on the houses."""
     names = list(p.mi); polys = []
     for f, m, sm, mv in zip(p.f, p.m, p.smooth, p.mv):
         n = names[m]; slab = n in ('asphalt', 'concrete', 'gravel', 'sedum', 'concreteD', 'grey', 'ochre', 'cream', 'lime', 'marble', 'stone')
@@ -147,7 +152,7 @@ def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
 
 if __name__ == '__main__':
     R.seed(5)
-    for n, f in (('headquarters', 'headquarters'), ('switchyard', 'switchyard'), ('solarField', 'solar_field'), ('batteryHall', 'battery_hall'), ('hydrogenPlant', 'hydrogen_plant'), ('gasPlant', 'gas_plant'), ('fuelOutpost', 'fuel_outpost'), ('pipeline', 'pipeline'), ('vehicleWorks', 'vehicle_works'), ('barracks', 'barracks'), ('salvageYard', 'salvage_yard'), ('dronePad', 'drone_pad'), ('gunTurret', 'turret_base'), ('laser', 'laser_base')): export(n, getattr(buildings, f)())
+    for n, f in (('headquarters', 'headquarters'), ('switchyard', 'switchyard'), ('solarField', 'solar_field'), ('batteryHall', 'battery_hall'), ('hydrogenPlant', 'hydrogen_plant'), ('gasPlant', 'gas_plant'), ('fuelOutpost', 'fuel_outpost'), ('pipeline', 'pipeline'), ('vehicleWorks', 'vehicle_works'), ('barracks', 'barracks'), ('salvageYard', 'salvage_yard'), ('dronePad', 'drone_pad'), ('gunTurret', 'turret_base'), ('laser', 'laser_base')): export(n, getattr(buildings, f)(), limit=3., smooth_paint=True)
     export('gunTurretTop', buildings.turret_gun(), ground=False, smooth_paint=True); export('laserTop', buildings.laser_gun(), ground=False, smooth_paint=True)
     for n, h, g, k in (('tank', units.tank_hull, units.tank_gun, 1.15), ('carrier', units.carrier_hull, units.carrier_gun, 1.1), ('buggy', units.buggy_hull, units.buggy_gun, 1.15), ('hauler', units.hauler, units.hauler_bed, 1.05)): export(n, h(), k, ground=False, smooth_paint=True); export(n + 'Top', g(), k, ground=False, smooth_paint=True)
     export('tanker', units.tanker(), 1.05, ground=False, smooth_paint=True); export('drone', units.drone_missiles(units.drone(), json.load(open(os.path.join(HERE, '..', '..', 'data', 'units.json')))['drone']['ammo']), 1.35, ground=False, smooth_paint=True); [export(k, units.trooper(k), 1.65, ground=False, smooth_paint=True) for k in ('rifle', 'missile', 'engineer')]

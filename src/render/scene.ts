@@ -433,10 +433,10 @@ export class GameScene {
     return a.tipped;
   }
 
-  /** Warm air over the stack of a Gas Plant that runs, and the small flare of a well. */
+  /** Warm air over the two stacks of a Gas Plant that runs, and the small flare of a well. */
   private exhaust(b: BuildingView, x: number, y: number, z: number, seconds: number): void {
-    if (b.type === 'gasPlant' && b.outputKw > 0 && Math.random() < seconds * 3) this.effects.smoke(x + 8, y + 15.6, z - 0.6, 1.5, 0.5, 3);
-    if (b.type === 'fuelOutpost' && Math.random() < seconds * 14) this.effects.flame(x + 10.4, y + 10.3, z - 7.6, 0.7);
+    if (b.type === 'gasPlant' && b.outputKw > 0 && Math.random() < seconds * 3) this.effects.smoke(x + 8.1, y + 14.4, z + (Math.random() < 0.5 ? 0.6 : -2.4), 1.5, 0.5, 3);
+    if (b.type === 'fuelOutpost' && Math.random() < seconds * 14) this.effects.flame(x + 10.6, y + 9.5, z - 7.8, 0.7);
   }
 
   private drawUnit(u: UnitView, view: PlayerView, share: number, now: number, seconds: number, highlights: Highlights): void {
@@ -678,7 +678,7 @@ export class GameScene {
     if (near === 0) return;
     const angle = Math.atan2(tx - x, tz - z);
     const kind = this.view?.units.find((u) => u.id === e.by)?.type ?? '';
-    const [reach, lift] = e.high ? [1, FLIGHT - 0.5] : MUZZLES[kind] ?? (e.weapon === 'laser' ? [1.9, 3.5] : [4.4, 2.4]);
+    const [reach, lift] = e.high ? [1, FLIGHT - 0.5] : MUZZLES[kind] ?? (e.weapon === 'laser' ? [1.6, 3.2] : [4.4, 2.4]);
     const from = new THREE.Vector3(x + Math.sin(angle) * reach, y + lift, z + Math.cos(angle) * reach);
     const blur = e.weapon === 'laser' ? 0.3 : 1.1;
     const to = new THREE.Vector3(tx + spread(blur), this.heightAt(tx, tz) + (e.toHigh ? FLIGHT : 1.4), tz + spread(blur));

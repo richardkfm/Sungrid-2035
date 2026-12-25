@@ -1,0 +1,153 @@
+"""Shapes that buildings and units share: walls, glass, roofs, machines on them, robots.
+
+x to the right, front towards -y, z up, in metres. The numbers of the motions are those in src/render/rig.ts.
+"""
+import math
+from mathutils import Matrix, Vector as V
+from kit import pi
+from units import ROTOR, loft, moving, tube, turned
+
+TURN, SLIDE, SWING, DOOR, TILT, NOD, LIFT, LEVEL = range(11, 19) # 1 to 10 are in units.py
+UP = (0, 0, 1)
+TAU = 2 * pi
+
+
+# ---------------------------------------------------------------- basic shapes
+def sweep(p, pts, w, h, m, up=None, closed=False, smooth=False):
+    """A beam with a square section along points. up: function of a point giving the direction of its height."""
+    pts = [V(q) for q in pts]; n = len(pts); rings = []
+    for k, q in enumerate(pts):
+        a, b = (pts[(k - 1) % n], pts[(k + 1) % n]) if closed else (pts[max(0, k - 1)], pts[min(n - 1, k + 1)])
+        t = (b - a).normalized(); u = V(up(q)) if up else V(UP)
+        side = t.cross(u)
+        if side.length < 1e-4: side = t.cross(V((1, .01, 0)))
+        side.normalize(); u = side.cross(t); s = k / max(1, n - 1)
+        ww, hh = (w(s) if callable(w) else w) / 2, (h(s) if callable(h) else h) / 2
+        rings.append([tuple(q + side * i * ww + u * j * hh) for i, j in ((-1, 1), (1, 1), (1, -1), (-1, -1))])
+    if closed: rings.append(rings[0])
+    loft(p, rings, m, smooth, (not closed, not closed))
+
+
+def hoop(p, c, axis, R, w, h, m, n=28, a0=0., a1=TAU, start=(1, 0, 0)):
+    """A ring or part of one. w along the axis, h along the radius."""
+    c, z = V(c), V(axis).normalized(); x = V(start) - z * V(start).dot(z)
+    x = x.normalized() if x.length > .1 else z.orthogonal().normalized(); y = z.cross(x); whole = abs(a1 - a0 - TAU) < 1e-6
+    k_ = n if whole else n + 1; pts = [c + (x * math.cos(a0 + (a1 - a0) * k / n) + y * math.sin(a0 + (a1 - a0) * k / n)) * R for k in range(k_)]
+    sweep(p, pts, w, h, m, lambda q: q - c, whole)
+
+
+def disc(p, x, y, z, rx, ry, h, m, n=32, cut=.08):
+    ring = lambda k, at: [(x + (rx - k) * math.cos(TAU * i / n), y + (ry - k) * math.sin(TAU * i / n), at) for i in range(n)]
+    loft(p, [ring(0, z), ring(0, z + h - cut), ring(cut, z + h)], m)
+
+
+def orb(p, c, r, m, sz=1., n=20, k=10, a=0., b=pi):
+    """A ball or a slice of one between two angles from the top."""
+    turned(p, (c[0], c[1], c[2]), UP, [(max(.01, r * math.sin(b + (a - b) * i / k)), r * sz * math.cos(b + (a - b) * i / k)) for i in range(k + 1)], m, n)
+
+
+def blades(p, c, r, way=0, n=5, m='alloy'):
+    with moving(p, ROTOR, c, way):
+        turned(p, (c[0], c[1], c[2] - .06), UP, [(r * .16, 0), (r * .14, .12), (.02, .2)], 'gun', 8)
+        for k in range(n):
+            M = Matrix.Translation(V(c)) @ Matrix.Rotation(k * TAU / n, 4, 'Z') @ Matrix.Rotation(.3 if way else -.3, 4, 'X')
+            p._add([(r * .12, -r * .05, 0), (r * .5, -r * .16, 0), (r * .95, -r * .04, 0), (r * .95, r * .06, 0), (r * .5, r * .1, 0), (r * .12, r * .06, 0)], [(0, 1, 2, 3, 4, 5)], m, M)
+
+
+def rr(w, d, r, z, x=0, y=0, n=4):
+    """Rectangle with round corners."""
+    r = min(r, w / 2 - .01, d / 2 - .01); return [(x + sx * (w / 2 - r) + r * math.cos(a0 + pi / 2 * k / n), y + sy * (d / 2 - r) + r * math.sin(a0 + pi / 2 * k / n), z) for sx, sy, a0 in ((1, -1, -pi / 2), (1, 1, 0), (-1, 1, pi / 2), (-1, -1, pi)) for k in range(n + 1)]
+
+
+def vol(p, x, y, z, w, d, h, m, r=.4, n=4, cut=0.): loft(p, [rr(w, d, r, z, x, y, n), rr(w, d, r, z + h - cut, x, y, n)] + ([rr(w - 2 * cut, d - 2 * cut, max(.05, r - cut), z + h, x, y, n)] if cut else []), m)
+
+
+# ---------------------------------------------------------------- parts of buildings
+def yard(p, w, d, m='asphalt', edge='kerb'):
+    vol(p, 0, 0, 0, w, d, .16, edge, .6); vol(p, 0, 0, .16, w - .7, d - .7, .05, m, .4)
+
+
+def glazed(p, x, y, z, w, d, h, r=.4, step=1.2, fin='alloy', deep=.1, sides='fblr'):
+    """A glass storey with thin upright fins in front of it."""
+    vol(p, x, y, z, w, d, h, 'pane', r)
+    for s, c in ((-1, 'f'), (1, 'b')):
+        if c in sides:
+            k = max(1, round((w - 2 * r) / step)); [p.box(x - w / 2 + r + (w - 2 * r) * i / k, y + s * (d / 2 + deep / 2), z, .07, deep, h, fin) for i in range(k + 1)]
+    for s, c in ((-1, 'l'), (1, 'r')):
+        if c in sides:
+            k = max(1, round((d - 2 * r) / step)); [p.box(x + s * (w / 2 + deep / 2), y - d / 2 + r + (d - 2 * r) * i / k, z, deep, .07, h, fin) for i in range(k + 1)]
+
+
+def ribbon(p, x, y, z, w, d, h, r=.4, m='pane'):
+    """A band of windows that runs all the way round, set flush into the wall."""
+    loft(p, [rr(w + .04, d + .04, r + .02, z, x, y), rr(w + .04, d + .04, r + .02, z + h, x, y)], m, caps=(False, False))
+
+
+def sun(p, x, y, z, w, d, u=1.7, v=1.1, gap=.07):
+    """Solar modules lying flat on a roof."""
+    a, b = max(1, round(w / u)), max(1, round(d / v)); u, v = w / a, d / b; p.box(x, y, z, w, d, .06, 'gun')
+    for i in range(a):
+        for j in range(b): x0, y0 = x - w / 2 + u * i, y - d / 2 + v * j; p._add([(x0 + gap, y0 + gap, z + .075), (x0 + u - gap, y0 + gap, z + .075), (x0 + u - gap, y0 + v - gap, z + .075), (x0 + gap, y0 + v - gap, z + .075)], [(0, 1, 2, 3)], 'pvb')
+
+
+def roof(p, x, y, z, w, d, r=.6, t=.28, m='clad', team=True):
+    """A thin roof slab with a line in the colour of its owner."""
+    vol(p, x, y, z, w, d, t, m, r, cut=.05)
+    if team: loft(p, [rr(w + .03, d + .03, r, z + .07, x, y), rr(w + .03, d + .03, r, z + .07 + t * .42, x, y)], 'blue', caps=(False, False))
+    return z + t
+
+
+def fan(p, x, y, z, r, way=0): turned(p, (x, y, z), UP, [(r * 1.12, 0), (r * 1.12, .2), (r, .2), (r, .03)], 'gun', 14, False, (False, False)); disc(p, x, y, z, r, r, .03, 'dark', 12, .01); blades(p, (x, y, z + .13), r * .93, way)
+
+
+def chiller(p, x, y, z, n=2, along=True, r=.5):
+    L, W = n * r * 2.4 + .1, r * 2.6; w, d = (L, W) if along else (W, L); vol(p, x, y, z, w, d, .7, 'clad', .12, 2); loft(p, [rr(w + .03, d + .03, .13, z + .14, x, y, 2), rr(w + .03, d + .03, .13, z + .5, x, y, 2)], 'gun', caps=(False, False))
+    for i in range(n): o = (i - (n - 1) / 2) * r * 2.4; fan(p, x + (o if along else 0), y + (0 if along else o), z + .7, r, i % 2)
+
+
+def door(p, x, y, z, w, h, side=-1, lit=True):
+    p.box(x, y, z, w + .24, .12, h + .12, 'gun'); p.box(x, y + side * .05, z, w, .08, h, 'pane'); p.box(x, y + side * .08, z, .05, .08, h, 'alloy')
+    if lit: p.box(x, y + side * .1, z + h + .02, w, .08, .07, 'lit')
+
+
+def light(p, x, y, h=3.6, dx=0, dy=-1): tube(p, (x, y, .2), (x, y, h), .05, 'gun', n=5); p.box(x + dx * .35, y + dy * .35, h, .1 + abs(dx) * .8, .1 + abs(dy) * .8, .06, 'gun'); p.box(x + dx * .45, y + dy * .45, h - .02, .07 + abs(dx) * .5, .07 + abs(dy) * .5, .03, 'lit')
+
+
+def screen(p, x0, y0, x1, y1, h=1.5, step=1.3):
+    """A security fence of slim upright bars."""
+    L = math.dist((x0, y0), (x1, y1)); n = max(1, round(L / step)); rz = math.atan2(y1 - y0, x1 - x0)
+    for i in range(n + 1): t = i / n; p.box(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, .16, .07, .07, h, 'gun', rz)
+    for z in (.4, h * .72, h + .08): p.box((x0 + x1) / 2, (y0 + y1) / 2, z, L, .035, .05, 'gun', rz)
+
+
+def silo(p, x, y, r, h, m='ceram', team=True, n=20):
+    turned(p, (x, y, .2), UP, [(r, 0), (r, h), (r * .94, h + r * .1), (.02, h + r * .22)], m, n)
+    if team: turned(p, (x, y, .2 + h * .8), UP, [(r * 1.012, 0), (r * 1.012, h * .08)], 'blue', n, True, (False, False))
+    turned(p, (x, y, .16), UP, [(r * 1.08, 0), (r * 1.08, .16)], 'kerb', n, False)
+
+
+def arm(p, x, y, z, yaw=0., phase=6, s=1., tool='gun'):
+    """An assembly robot that swings while there is power."""
+    turned(p, (x, y, z), UP, [(.5 * s, 0), (.5 * s, .2 * s), (.36 * s, .3 * s), (.34 * s, .6 * s)], 'gun', 12, False); c, q = math.cos(yaw), math.sin(yaw); at = lambda r, h: (x + r * c * s, y + r * q * s, z + h * s)
+    with moving(p, SWING, (x, y, z), phase, .6):
+        a, b, e = at(.1, .8), at(-.5, 2.3), at(1.5, 2.7); orb(p, a, .36 * s, 'pipeY', n=10, k=6); tube(p, a, b, .24 * s, 'pipeY', .19 * s, 8); orb(p, b, .27 * s, 'gun', n=10, k=6); tube(p, b, e, .18 * s, 'pipeY', .13 * s, 8); orb(p, e, .17 * s, 'gun', n=8, k=5); tube(p, e, at(1.6, 1.9), .08 * s, tool, .05 * s, 6)
+
+
+def cabinet(p, x, y, z=.2, w=1., d=.6, h=1.3): vol(p, x, y, z, w, d, h, 'clad', .08, 2); p.box(x, y - d / 2 - .02, z + h * .3, w * .7, .03, h * .3, 'gun'); p.box(x, y - d / 2 - .03, z + h * .78, w * .5, .03, .06, 'level')
+
+
+def gauge(p, x, y, z, w, h, side=-1):
+    """How full the store is. The shader draws the bar as high as the charge."""
+    p.box(x, y, z - .06, w + .12, .08, h + .12, 'dark')
+    with moving(p, LEVEL, (x, y, z)): p.box(x, y + side * .06, z, w, .06, h, 'level')
+
+
+def pipe(p, pts, r, m, n=8):
+    for a, b in zip(pts, pts[1:]): tube(p, a, b, r, m, n=n)
+    for q in pts[1:-1]: turned(p, (q[0], q[1], q[2] - r * 1.15), UP, [(r * .5, 0), (r * 1.15, r * .6), (r * 1.15, r * 1.7), (r * .5, r * 2.3)], m, n)
+
+
+def sym(half, z, k=1., dy=0.): return [(x * k, y * k + dy, z) for x, y in half + [(-x, y) for x, y in half[::-1]]]
+
+
+def optic(p, x, y, z, s=1.): turned(p, (x, y, z), UP, [(.24 * s, 0), (.24 * s, .1 * s)], 'gun', 12, False); vol(p, x, y, z + .1 * s, .44 * s, .4 * s, .34 * s, 'gun', .1 * s, 2); p.box(x, y - .21 * s, z + .17 * s, .28 * s, .03, .18 * s, 'lens')
