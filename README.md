@@ -1,4 +1,4 @@
-# Sungrid 2035
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-on-dark.svg"><img src="docs/images/logo-on-light.svg" alt="Sungrid 2035" width="520"></picture></h1>
 
 A real-time strategy game that runs in your browser. You build a base in an Italian valley, and every building in it hangs on one working power grid under the ground. So does the enemy's. Destroy the right building and the rest of their base goes dark.
 
@@ -179,7 +179,7 @@ To try online play alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `
 | `public/game/` | The models and the Italy map |
 | `public/art-scene/` | The interactive 3D scene from the concept |
 | `public/media/`, `docs/images/` | The video and pictures on this page |
-| `tools/` | Scripts that generate the models and maps |
+| `tools/` | Scripts that generate the models, the maps, and the logo with its typeface and icons |
 | `tests/replays/` | Recorded matches that every change is compared with |
 
 ## Licence

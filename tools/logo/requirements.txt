@@ -1,0 +1,4 @@
+brotli==1.2.1
+fonttools==4.69.1
+Pillow
+shapely==2.2.0

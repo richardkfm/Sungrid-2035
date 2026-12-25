@@ -5,6 +5,7 @@ import { NAME_LENGTH } from '../net/wire.ts';
 import type { Quality } from '../render/scene.ts';
 import type { FactionId } from '../sim/types.ts';
 import type { PlayerView } from '../sim/view.ts';
+import logo from './brand/logo.svg';
 import { el, storage } from './dom.ts';
 import { clock } from './words.ts';
 
@@ -108,7 +109,7 @@ export class Menu {
     });
     toggle.setAttribute('aria-expanded', String(this.settingsOpen));
     this.show('start',
-      el('div.title', {}, el('h1', {}, 'Sungrid 2035'), el('p.lead', {}, 'Two companies, one valley. Keep your grid alive and take the other one apart.')),
+      el('div.title', {}, el('h1', {}, el('img', { src: logo, alt: 'Sungrid 2035' })), el('p.lead', {}, 'Two companies, one valley. Keep your grid alive and take the other one apart.')),
       el('div.begin', {},
         factions, own, list, about,
         this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'),

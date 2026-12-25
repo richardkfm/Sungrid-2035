@@ -1,3 +1,5 @@
+/* Capitals, digits and signs for headings and big numbers, drawn by tools/logo/build.py. Small text is Barlow. */
+@font-face { font-family: 'Sungrid Headings'; src: url('./brand/headings.woff2') format('woff2'); font-weight: 400 700; font-display: swap }
 /* Colours of the interface: neutral greys, orange for what can be pressed, and one colour for each source of power. */
 :root {
   --ink: #f4f4f1;
@@ -18,6 +20,7 @@
   --gas: #f08a6b;
   --store: #8ccdf5;
   --own: #b9c1c7;
+  --headings: 'Sungrid Headings', 'Barlow Semi Condensed', 'Segoe UI', sans-serif;
   font: 500 16px/1.35 'Barlow Semi Condensed', 'Segoe UI', sans-serif;
   color: var(--ink);
   color-scheme: dark;
@@ -49,15 +52,15 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .hud { position: fixed; inset: 0; pointer-events: none; touch-action: none; --edge: 12px }
 .hud > *, .left > * { pointer-events: auto }
 .panel { position: absolute; background: var(--panel); border-radius: 12px }
-.hud h2 { font-size: 20px; font-weight: 700; line-height: 1.1 }
+.hud h2 { font: 400 17px/1.2 var(--headings) }
 .hud .bad { color: var(--bad) }
 
 .money { top: 10px; left: var(--edge); padding: 6px 16px 8px; display: flex; align-items: baseline; gap: 10px; white-space: nowrap }
-.money b { font-size: 26px; line-height: 30px; font-weight: 700; font-variant-numeric: tabular-nums }
+.money b { font: 400 23px/30px var(--headings) }
 .money span, .facts span { color: var(--dim); font-size: 15px }
 .money span:empty { display: none }
 .facts { top: 10px; right: var(--edge); display: flex; align-items: center; gap: 16px; padding-left: 16px; white-space: nowrap }
-.facts b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums }
+.facts b { font: 400 15px/1.35 var(--headings) }
 .facts span b { color: var(--ink) }
 .facts button { background: none; min-height: 44px; padding: 0 12px }
 
@@ -236,12 +239,13 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
   .hud { --edge: 8px }
   .settings .panels { display: none }
   .money, .facts { top: 8px }
-  .money b { font-size: 22px; line-height: 30px }
+  .money b { font-size: 20px }
   .facts { gap: 12px; padding-left: 12px }
   .map-slot { width: 104px; height: 104px; padding: 4px }
   .chosen { width: auto; padding: 10px }
   .chosen > p { display: none }
   .head img { width: 66px; height: 48px }
+  .hud .head h2 { font-size: 14.5px }
   .actions .compact { display: block }
   .actions button { padding: 5px 8px }
   .tabs, .card kbd { display: none }
@@ -303,12 +307,13 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .menu { position: fixed; inset: 0; display: grid; align-items: center; background: #0c0d0e80; overflow: auto }
 .sheet { width: min(460px, 100vw - 24px); margin: 24px auto; padding: 26px 30px; display: grid; gap: 17px; justify-items: start; background: var(--panel); border-radius: 16px }
 .menu.help .sheet { width: min(980px, 100vw - 24px) }
-.menu h1 { font-size: 36px; line-height: 1; font-weight: 700 }
+.menu h1 { font: 400 30px/1.15 var(--headings) }
 .lead { font-size: 18px; color: var(--dim) }
 .menu.start { background: none; align-items: stretch }
 .start .sheet { width: auto; margin: 0; padding: clamp(18px, 5vh, 48px) clamp(12px, 5vw, 72px); background: none; align-content: space-between }
 /* Dark on the pale sky behind it. */
-.start h1 { color: var(--deep); font-size: clamp(44px, 9vw, 112px); line-height: 0.9; letter-spacing: -0.02em }
+.start .title { width: 100% }
+.start h1 img { display: block; width: min(660px, 100%) }
 .start .lead { width: fit-content; max-width: 36ch; margin-top: 14px; padding: 7px 14px 9px; background: var(--panel); border-radius: 10px; color: var(--ink); line-height: 1.25 }
 .begin { width: min(560px, 100%); padding: 16px; display: grid; gap: 12px; background: var(--panel); border-radius: 14px }
 .choice { width: 100%; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px }
@@ -317,7 +322,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .factions button { grid-column: span 3 }
 .choice [aria-checked='true'], .choice [aria-checked='true']:hover { background: var(--ink) !important; color: var(--deep) }
 .about { color: var(--dim); min-height: 2.7em; line-height: 1.25 }
-.begin > .primary { min-height: 58px; font-size: 23px; font-weight: 700 }
+.begin > .primary { min-height: 58px; font: 400 21px/1 var(--headings) }
 .begin .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px }
 .begin .row button { min-height: 48px; padding: 0 6px; background: var(--card); font-size: 16px }
 .more { display: grid; gap: 12px }
@@ -347,7 +352,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .note { color: var(--sun) }
 .facts-note { color: var(--dim) }
 .help > .help, .sheet .help { display: grid; grid-template-columns: 1fr 1fr; gap: 30px }
-.help h2 { font-size: 18px; font-weight: 600; margin-top: 10px }
+.help h2 { font: 400 16px/1.3 var(--headings); margin-top: 10px }
 .help h2:first-child { margin-top: 0 }
 .help p { color: var(--dim) }
 .help dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-content: start }
@@ -362,7 +367,8 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 @media (max-height: 499px) {
   .menu.start { align-items: center }
   .start .sheet { grid-template-columns: 1fr minmax(0, 420px); align-items: center; gap: 24px }
-  .start h1 { font-size: 56px }
+  /* Up against the sky, where the logo can be read. */
+  .start .title { align-self: start }
   .start .lead { font-size: 17px }
   .begin { padding: 12px; gap: 8px }
   .choice button { min-height: 40px }
