@@ -116,6 +116,31 @@ test('mouse: a click selects the Headquarters and a right click sends the buggy'
   expect(errors).toEqual([]);
 });
 
+test('going back opens the menu instead of leaving the match', async ({ page }) => {
+  const errors = await open(page, 'seed=5');
+  const back = () => page.evaluate(() => history.back());
+  const menu = page.locator('.menu');
+  await back();
+  await expect(menu).toContainText('Paused');
+  await page.getByText('Continue').click();
+  await expect(menu).toBeHidden();
+  // The click has armed it again, and going back with the menu open closes it.
+  await page.keyboard.press('Escape');
+  await expect(menu).toContainText('Paused');
+  await back();
+  await expect(menu).toBeHidden();
+  await page.mouse.click(300, 300);
+  await back();
+  await expect(menu).toContainText('Paused');
+  expect(await page.evaluate(() => window.sungrid.game.view!.tick)).toBeGreaterThan(0);
+  // From the start screen the browser goes back to where the player came from.
+  await page.getByText('Leave to start screen').click();
+  await expect(menu).toContainText('Start match');
+  expect(errors).toEqual([]);
+  await back();
+  await page.waitForURL('about:blank');
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 393, height: 760 }, hasTouch: true });
 

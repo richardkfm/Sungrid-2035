@@ -19,6 +19,7 @@ import { Menu, loadSettings } from '../ui/menu.ts';
 import { Minimap } from '../ui/minimap.ts';
 import { Sound } from '../ui/sound.ts';
 import { BUILD_ORDER, TRAIN_ORDER } from '../ui/words.ts';
+import { BackGuard } from './back.ts';
 import { Game } from './game.ts';
 import { COUNTDOWN_MS, type Opponent } from './messages.ts';
 
@@ -99,7 +100,9 @@ async function run(): Promise<void> {
     if (demo) scene.rig.lookAt(0, 0, true);
     else scene.rig.lookAt(toScene((x + 3 * side) * CELL_CM), toScene(y * CELL_CM), true);
     scene.rig.tilt = demo ? 12 : undefined;
-    if (!demo) menu.hide();
+    if (demo) return;
+    menu.hide();
+    back.arm();
   };
   const toStartScreen = () => {
     if (room) leaveRoom();
@@ -121,6 +124,15 @@ async function run(): Promise<void> {
     menu.hide();
   };
 
+  /** Going back never throws away a match: it opens the menu, or closes it again. */
+  const back = new BackGuard(() => {
+    if (!playing || menu.failed) return false;
+    if (!ended) pause();
+    else if (menu.open) toStartScreen();
+    return true;
+  });
+  for (const touch of ['pointerup', 'click']) window.addEventListener(touch, () => playing && back.arm());
+
   const inviteFor = (code: string) => {
     const url = new URL(location.pathname, location.origin);
     url.searchParams.set('join', code);
@@ -140,7 +152,7 @@ async function run(): Promise<void> {
     room = undefined;
     old?.leave();
     // A reload should not try the old invite again.
-    if (query.has('join')) history.replaceState(null, '', location.pathname);
+    if (query.has('join')) history.replaceState(history.state, '', location.pathname);
     document.title = TITLE;
   };
   const enter = (host: boolean, name: string): Room => {
