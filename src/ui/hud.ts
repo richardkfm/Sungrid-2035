@@ -109,7 +109,7 @@ export class Hud {
       this.powerButtons.push(b);
       return b;
     };
-    const army = el('button', { type: 'button', title: 'All fighters on the screen. Again: all you have' }, icon('army'), 'Army');
+    const army = el('button', { type: 'button', title: 'All fighters on the screen. Again: all you have (Ctrl+A)' }, icon('army'), 'Army');
     army.onclick = () => {
       this.dockOpen = false;
       this.look(undefined);
@@ -122,8 +122,7 @@ export class Hud {
     this.dock = el('aside.dock.panel', { 'aria-label': 'Build and train' }, el('div.tabs', {}, pick('build'), pick('train'), powerView()), this.panels.build, this.panels.train);
     const cancel = el('button', { type: 'button' }, 'Cancel');
     cancel.onclick = () => {
-      game.placing = undefined;
-      game.aiming = false;
+      game.dropTools();
     };
     this.placeButton.onclick = () => this.onPlaceHere?.();
     this.confirm.append(cancel, this.placeButton);
@@ -202,9 +201,9 @@ export class Hud {
     this.updateChosen(view);
     this.updateGrid(view);
     this.updateSteps(view);
-    const { placing, aiming } = this.game;
+    const { placing, aiming, tool } = this.game;
     const touch = document.body.classList.contains('touch');
-    this.confirm.hidden = !touch || !(placing || aiming);
+    this.confirm.hidden = !touch || !this.game.busy;
     this.placeButton.hidden = !placing;
     this.placeButton.disabled = this.placeProblem !== undefined;
     this.mode.hidden = false;
@@ -213,6 +212,7 @@ export class Hud {
     else if (placing && !this.placeJoins) this.showMode(`${nameOf(placing)}: no cable reaches this place, it will not join your grid`, true);
     else if (placing) this.showMode(touch ? `Move the ${nameOf(placing)} with your finger, or tap a place` : `Choose a place for the ${nameOf(placing)}. Shift keeps building, right click cancels`, false);
     else if (aiming) this.showMode(this.game.squad.length === 0 ? 'Choose where new units gather' : `${touch ? 'Tap' : 'Click'} where to attack. Units fight everything on the way`, false);
+    else if (tool) this.showMode(`${tool === 'sell' ? 'Sell' : 'Repair'}: ${touch ? 'tap' : 'click'} your buildings${touch ? '' : '. Right click ends it'}`, false);
     else this.mode.hidden = true;
   }
 
@@ -444,7 +444,7 @@ export class Hud {
 
   private unitButtons(): HTMLElement {
     const attack = el('button', { type: 'button', title: 'Move and fight everything on the way' }, 'Attack', el('kbd', {}, 'A'));
-    attack.onclick = () => (this.game.aiming = true);
+    attack.onclick = () => this.game.aim();
     const stop = el('button', { type: 'button' }, 'Stop', el('kbd', {}, 'S'));
     stop.onclick = () => this.onStop?.();
     return el('div.actions', {}, attack, stop);
@@ -495,15 +495,15 @@ export class Hud {
           this.dockOpen = true;
         });
         actions.lastElementChild!.classList.add('compact');
-        act('Gather point', 'Where new units gather. With a mouse, a right click on the ground sets it too', () => (game.aiming = true));
+        act('Gather point', 'Where new units gather. With a mouse, a right click on the ground sets it too', () => game.aim());
       }
-      if (b.done) act(b.repairing ? 'Stop repair' : 'Repair', 'Costs a few Credits while it runs', () => game.order({ kind: 'repair', building: b.id, on: !b.repairing }), !b.repairing && b.hp >= kind.hp);
+      if (b.done) act(b.repairing ? 'Stop repair' : 'Repair', 'Costs a few Credits while it runs. K repairs several with a click each', () => game.order({ kind: 'repair', building: b.id, on: !b.repairing }), !b.repairing && b.hp >= kind.hp);
       if (kind.fuelKw && b.done) act(b.running ? 'Shut down' : 'Start up', 'A stopped Gas Plant burns no fuel and costs nothing', () => game.order({ kind: 'setRunning', building: b.id, running: !b.running }));
       if (kind.offGrid === 'well' && b.done && !this.hasPipeline(b)) {
         const { credits, about } = rules.buildings.pipeline!;
         act(`Lay pipeline (${credits})`, about, () => (game.ownBuildings.some((o) => rules.buildings[o.type]!.fuelKw) ? game.order({ kind: 'pipeline', outpost: b.id }) : this.refuse('Needs a Gas Plant')), view.credits < credits);
       }
-      if (b.type !== 'headquarters') act('Sell', `Returns ${rules.match.sellPermille / 10}% of the price`, () => game.order({ kind: 'sell', building: b.id }));
+      if (b.type !== 'headquarters') act('Sell', `Returns ${rules.match.sellPermille / 10}% of the price. L sells several with a click each`, () => game.order({ kind: 'sell', building: b.id }));
     }
     const queue = el('div.queue');
     if (own && b.queue.length) {

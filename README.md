@@ -116,13 +116,17 @@ On a computer, map and cards are in a sidebar on the right. The setting "Panels"
 | Input | What it does |
 | --- | --- |
 | Left click, drag | Select. Double click takes all of that type on screen, `Shift` adds |
-| Right click | Move, attack, collect scrap, repair, or set a gathering point |
+| Right click | Move, attack, collect scrap, repair, or set a gathering point. With `Alt`, only move |
 | `A`, then click | Attack-move: fight everything on the way |
 | `S` | Stop |
 | `B`, `V` | Build panel, train panel. The letters on the cards order them |
 | `G` | Power view |
-| `Shift` + `1` to `9` | Save a group. The number selects it, twice jumps to it |
-| `Space`, `H` | Jump to the last alert, jump home |
+| `K`, `L` | Repair, sell: click your buildings one after another. Right click ends it |
+| `Ctrl` + `A` | All fighters on screen. Again: all of them |
+| `N` | All units of the selected type on screen. Again: on the whole map |
+| `Ctrl` + `1` to `9` | Save a group (`Shift` works too). The number selects it, twice or with `Alt` jumps to it |
+| `Space`, `H`, `Home` | Jump to the last alert, to your base, to the selected units |
+| `Shift` + `F1` to `F4` | Save a camera place. `F1` to `F4` jump to it |
 | Arrows, screen edge | Move the camera. The mouse wheel zooms; comma, full stop or the middle button turn it |
 | `Esc` | Cancel, or open the menu |
 
