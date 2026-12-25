@@ -6,6 +6,8 @@ interface ModelEntry {
   n: number;
   i: number;
   k: number;
+  /** Where the motion of each vertex starts, for models with moving parts. */
+  a?: number;
   lo: [number, number, number];
   hi: [number, number, number];
 }
@@ -122,6 +124,19 @@ function unpack(bytes: ArrayBuffer, m: ModelEntry, unit: number, stride: number)
   geometry.setAttribute('aSurface', new THREE.BufferAttribute(surface, 4));
   geometry.setAttribute('aSway', new THREE.BufferAttribute(sway, 1, true));
   geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes.slice(m.i, m.i + m.k * 2)), 1));
+  if (m.a !== undefined) {
+    const motion = new DataView(bytes, m.a, m.n * 12);
+    const pivot = new Float32Array(m.n * 3);
+    const kind = new Uint8Array(m.n * 4);
+    for (let i = 0; i < m.n; i++) {
+      pivot[i * 3] = motion.getInt16(i * 12, true) / unit;
+      pivot[i * 3 + 1] = motion.getInt16(i * 12 + 4, true) / unit;
+      pivot[i * 3 + 2] = -motion.getInt16(i * 12 + 2, true) / unit;
+      for (let j = 0; j < 4; j++) kind[i * 4 + j] = motion.getUint8(i * 12 + 8 + j);
+    }
+    geometry.setAttribute('aPivot', new THREE.BufferAttribute(pivot, 3));
+    geometry.setAttribute('aMotion', new THREE.BufferAttribute(kind, 4));
+  }
   const radius = Math.hypot(Math.max(-m.lo[0], m.hi[0]), Math.max(-m.lo[1], m.hi[1]), m.hi[2]);
   return { geometry, height: m.hi[2], radius };
 }

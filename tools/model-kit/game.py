@@ -3,7 +3,7 @@
     python game.py ../../public/game
 
 Every vertex carries its colour, surface and baked contact shading, so one shader draws everything.
-Layout per vertex, 20 bytes: position int16 x3 (2 mm steps), sway uint8, spare, normal int8 x3, spare,
+Models with moving parts have 12 more bytes per vertex, see `motion`. Layout per vertex, 20 bytes: position int16 x3 (2 mm steps), sway uint8, spare, normal int8 x3, spare,
 colour uint8 x3 (square root of linear), shade uint8, roughness, metalness, kind, glow uint8.
 """
 import json, os, struct, sys
@@ -11,14 +11,15 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 from kit import *
 from mathutils.bvhtree import BVHTree
-import land
+import land, units
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
-KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10}
+KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13}
 GRAIN = {'gravel', 'sedum', 'soil', 'sand', 'asphalt', 'canvas'}
 UNIT = 500  # position steps per metre
 
-bpy.ops.wm.read_factory_settings(use_empty=True); palette(); greenery(); land.landmats('it')
+bpy.ops.wm.read_factory_settings(use_empty=True); palette(); greenery(); land.landmats('it'); mat('track', (.05, .05, .05), .7, .5, kind='track'); mat('skin', (.42, .26, .18), .7)
+mat('burnt', (.05, .043, .038), .9); mat('char', (.02, .019, .018), .95); mat('lens', (.03, .07, .12), .08, .7); mat('tail', emit=(.8, .03, .02), power=2.2); mat('go', emit=(.05, .7, .1), power=2.2)
 
 # Round things get fewer sides: on screen they are a few pixels wide.
 _cyl, _ball = Part.cyl, Part.ball
@@ -86,52 +87,6 @@ def scrap(k):
     for i in range(16):
         d = r.gauss(0, 2.1); x, y = d, r.gauss(0, 2.1); p.box(x, y, max(0, .9 - .3 * math.hypot(x, y)), r.uniform(.8, 2.8), r.uniform(.7, 2.2), r.uniform(.4, 1.5), r.choice(('rust', 'steel', 'dark', 'rust', 'hazard', 'white')), r.random() * 3, r.gauss(0, .3), r.gauss(0, .3))
     [p.rod((r.gauss(0, 2), r.gauss(0, 2), .2), (r.gauss(0, 2.4), r.gauss(0, 2.4), r.uniform(1.5, 3)), .14, 'rust') for _ in range(5)]; return p
-def wreck():
-    p = Part(); p.box(0, 0, 0, 2.6, 5.4, 1, 'dark', .1, .06); p.box(.3, .5, .9, 1.8, 2.2, .7, 'rust', .5, .2, .15); p.box(-1.4, -2, 0, .8, 2.4, .6, 'dark', .4); p.rod((.2, -.6, 1.4), (.9, -3.6, .5), .14, 'dark'); return p
-
-# ---------------------------------------------------------------- units, hull and turret apart
-def wheels(p, xs, ys, r, w=.44):
-    for y in ys:
-        for s in (-1, 1): p.cyl(s * xs - w / 2, y, r, r, w, 'rubber', n=10, M=Matrix.Rotation(pi / 2, 4, 'Y'))
-def tank_hull():
-    p = Part()
-    for s in (-1.42, 1.42): p.box(s, 0, .1, .76, 7, .95, 'rubber', ty=.35)
-    p.box(0, 0, .55, 2.2, 7, .8, 'camoB'); p.box(0, -3.1, .75, 3.5, 1.6, .7, 'camoB', ty=.5, shift=.45); p.box(0, .5, 1.3, 3.6, 5.9, .4, 'camoB', tx=.12, ty=.1)
-    for s in (-1, 1): p.box(s * 1.84, .2, .55, .12, 5.8, .8, 'camoB'); p.box(s * 1.92, 1.2, .7, .06, 2.6, .5, 'blue'); p.box(s * 1.2, -3.55, 1.1, .4, .12, .2, 'lampC')
-    p.box(0, 2.7, 1.7, 2.4, 1.3, .12, 'dark'); return p
-def tank_gun():
-    p = Part(); p.box(0, -.2, 0, 2.5, 3.4, .9, 'camoB', tx=.42, ty=.35, shift=.15); p.box(0, -1.6, .1, 1, 1.1, .6, 'camoB', ty=.2); M = Matrix.Rotation(pi / 2 - .02, 4, 'X'); p.cyl(0, -1.9, .42, .15, 4.6, 'dark', .13, 6, M); p.cyl(0, -5.6, .5, .24, .9, 'dark', .22, 6, M)
-    p.box(.62, -.3, .85, .42, .5, .5, 'dark'); p.box(-.1, .75, .88, 1.7, 1.1, .08, 'blue'); p.box(0, 1.75, .1, 2, .8, .6, 'canvas'); p.rod((.9, 1.2, .8), (.9, 1.4, 3), .04, 'dark'); return p
-def carrier_hull():
-    p = Part(); wheels(p, 1.2, (-2.6, -.95, .7, 2.35), .62); p.box(0, .1, .75, 2.7, 7.4, .75, 'camoB', ty=-.05); p.box(0, .35, 1.5, 2.75, 6.7, .85, 'camoB', tx=.35, ty=.75, shift=.35); p.box(0, -2.65, 1.75, 1.7, .1, .35, 'glass', rx=-.7)
-    p.box(0, 2.5, 2.36, 1.7, 1.2, .08, 'blue'); [p.box(s * 1.38, 1.4, 1, .07, 2.4, .45, 'blue') for s in (-1, 1)]; [p.box(s * .95, -3.7, 1.1, .35, .1, .2, 'lampC') for s in (-1, 1)]; return p
-def carrier_gun():
-    p = Part(); p.box(0, .1, 0, 1.6, 2, .75, 'camoB', tx=.25, ty=.3); p.cyl(0, -.7, .4, .1, 2.6, 'dark', .08, 4, Matrix.Rotation(pi / 2 - .06, 4, 'X')); p.box(.5, .2, .7, .4, .45, .4, 'dark'); return p
-def buggy_hull():
-    p = Part(); wheels(p, 1.05, (-1.5, 1.5), .56, .4); p.box(0, 0, .55, 1.7, 4.4, .45, 'camoB'); p.box(0, -1.7, .95, 1.6, 1.2, .35, 'camoB', ty=.2); p.box(0, 1.5, .95, 1.5, 1.2, .5, 'canvas'); [p.rod((s * .75, -.9, 1), (s * .7, -.3, 2), .08, 'dark') for s in (-1, 1)]; [p.rod((s * .7, -.3, 2), (s * .7, 1.1, 2), .08, 'dark') for s in (-1, 1)]; [p.rod((s * .7, 1.1, 2), (s * .75, 1.4, 1), .08, 'dark') for s in (-1, 1)]
-    p.box(0, .4, 1.98, 1.5, 1.4, .08, 'blue'); p.box(0, -1.75, 1.3, 1, .8, .05, 'blue'); [p.box(s * .55, -2.22, .75, .3, .08, .2, 'lampC') for s in (-1, 1)]; return p
-def buggy_gun():
-    p = Part(); p.box(0, 0, 0, .45, .7, .4, 'dark'); p.cyl(0, -.3, .25, .08, 1.5, 'dark', .07, 4, Matrix.Rotation(pi / 2, 4, 'X')); return p
-def hauler():
-    p = Part(); wheels(p, 1.02, (-3.1, 1.6, 2.9), .6); p.box(0, 0, .75, 1.1, 8.4, .35, 'dark'); p.box(0, -3.4, .8, 2.4, 1.9, 2, 'white', ty=.18, shift=.12); p.box(0, -4.3, 1.75, 2.1, .1, .7, 'glass', rx=-.1); p.box(0, -3.3, 2.8, 2.1, 1.5, .12, 'blue')
-    p.box(0, 1.1, 1.1, 2.5, 5.8, .3, 'dark'); [p.box(s * 1.2, 1.1, 1.3, .12, 5.8, 1.1, 'hazard') for s in (-1, 1)]; [p.box(0, 1.1 + s * 2.85, 1.3, 2.4, .12, 1.1, 'hazard') for s in (-1, 1)]; [p.box(s * .85, -4.4, 1, .4, .1, .2, 'lampC') for s in (-1, 1)]; return p
-def tanker():
-    p = Part(); wheels(p, 1.02, (-3.1, 1.6, 2.9), .6); p.box(0, 0, .75, 1.1, 8.4, .35, 'dark'); p.box(0, -3.4, .8, 2.4, 1.9, 2, 'white', ty=.18, shift=.12); p.box(0, -4.3, 1.75, 2.1, .1, .7, 'glass', rx=-.1); p.box(0, -3.3, 2.8, 2.1, 1.5, .12, 'blue')
-    p.rod((0, -1.9, 2.2), (0, 4.2, 2.2), 1.2, 'steel'); p.rod((0, .6, 2.2), (0, 1.8, 2.2), 1.25, 'blue'); return p
-def droney():
-    p = Part(); p.box(0, 0, 0, 1.2, 2.2, .5, 'grey', tx=.2, ty=.3); p.box(0, .1, .5, .8, 1.3, .07, 'blue'); p.cyl(0, -.7, -.25, .22, .3, 'dark')
-    for s in (-1, 1):
-        for y in (-1.3, 1.3): p.rod((s * .4, y * .4, .3), (s * 1.5, y, .4), .09, 'dark'); p.cyl(s * 1.5, y, .35, .15, .3, 'dark'); p.cyl(s * 1.5, y, .66, .95, .03, 'glass')
-        p.rod((s * .4, 0, -.2), (s * .4, -1.3, -.2), .1, 'canvas')
-    p.ball(0, 1, .3, .1, 'red'); return p
-def trooper(kind):
-    p = Part(); body = {'rifle': 'camoB', 'missile': 'camoB', 'engineer': 'hazard'}[kind]
-    [p.box(s * .13, s * .1, 0, .2, .24, .86, 'canvas') for s in (-1, 1)]; p.box(0, 0, .8, .54, .36, .66, body, tx=.04); p.box(0, .27, .85, .42, .24, .6, 'blue'); p.box(0, -.02, 1.5, .3, .32, .3, 'white' if kind == 'engineer' else 'blue', tx=.05, ty=.05)
-    [p.box(s * .3, -.12, 1, .14, .4, .3, body) for s in (-1, 1)]
-    if kind == 'rifle': p.box(.1, -.5, 1.13, .07, .95, .12, 'dark')
-    if kind == 'missile': p.rod((.3, -.9, 1.55), (.3, .75, 1.55), .13, 'dark'); p.box(.3, .5, 1.42, .3, .35, .3, 'camoB')
-    if kind == 'engineer': p.box(.35, -.2, .5, .22, .5, .35, 'steel')
-    return p
 
 # ---------------------------------------------------------------- trees: a dark core with larger leaves around it
 def gtree(kind, seed):
@@ -164,26 +119,32 @@ def split_large(verts, face, limit):
     return [[at(i / nu, j / nv), at((i + 1) / nu, j / nv), at((i + 1) / nu, (j + 1) / nv), at(i / nu, (j + 1) / nv)] for i in range(nu) for j in range(nv)]
 
 blob = bytearray(); index = {}
-def export(name, p, scale=1., limit=5., ground=True):
+def motion(mv, v, scale):
+    """12 bytes: pivot int16 x3, spare, kind, phase, reach in cm, spare. Tracks have their way along the loop as pivot."""
+    if mv is None: return bytes(12)
+    kind, pivot, phase, reach = mv; at = pivot(v) if callable(pivot) else pivot
+    return struct.pack('<hhhhBBBB', *[round(x * scale * UNIT) for x in at], 0, kind, phase, min(255, round(reach * scale * 100)), 0)
+def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
+    """smooth_paint: painted plates of a vehicle, without the folds of the sheet metal on buildings."""
     names = list(p.mi); polys = []
-    for f, m, sm in zip(p.f, p.m, p.smooth):
+    for f, m, sm, mv in zip(p.f, p.m, p.smooth, p.mv):
         n = names[m]; slab = n in ('asphalt', 'concrete', 'gravel', 'sedum', 'concreteD', 'grey', 'ochre', 'cream', 'lime', 'marble', 'stone')
         pts = [Vector(p.v[i]) for i in f]
         if ground and max(q.z for q in pts) < .02: continue # undersides
-        for q in split_large(p.v, f, limit / scale if slab else 1e9): polys.append((q, n, sm))
+        for q in split_large(p.v, f, limit / scale if slab else 1e9): polys.append((q, n, sm, mv))
     allv, allf = [], []
-    for q, n, _ in polys:
+    for q, n, _, _ in polys:
         if n.startswith('leaf') or n == 'vine': continue
         o = len(allv); allv += q; allf.append(tuple(range(o, o + len(q))))
     tree = BVHTree.FromPolygons(allv, allf) if allf else None
     smooth = {}
-    for q, n, sm in polys:
+    for q, n, sm, mv in polys:
         if sm:
             nn = (q[1] - q[0]).cross(q[-1] - q[0])
             for v in q: k = (round(v.x, 3), round(v.y, 3), round(v.z, 3)); smooth[k] = smooth.get(k, Vector()) + nn
     out, idx, seen = bytearray(), [], {}
     lo, hi = [1e9] * 3, [-1e9] * 3
-    for q, n, sm in polys:
+    for q, n, sm, mv in polys:
         nn = (q[1] - q[0]).cross(q[2] - q[0])
         if nn.length < 1e-7 and len(q) > 3: nn = (q[2] - q[0]).cross(q[3] - q[0])
         if nn.length < 1e-9: continue
@@ -191,6 +152,7 @@ def export(name, p, scale=1., limit=5., ground=True):
         if n == 'blue': kind = 10
         elif n in GRAIN: kind = 8
         else: kind = KIND.get(m.get('kind', ''), 0)
+        if smooth_paint and not m.get('emit'): kind = {0: 12, 1: 12, 10: 13}.get(kind, kind)
         glow = min(255, int(m.get('emit', 0) * 12)) if m.get('emit') else 0
         for v in q:
             vn_ = nn
@@ -212,7 +174,7 @@ def export(name, p, scale=1., limit=5., ground=True):
                     shade = seen[key] = .25 + .75 * open_ / max(tot, 1e-6)
             c = [int(255 * math.sqrt(max(0, min(1, x))) + .5) for x in m.diffuse_color[:3]]; s = [v.x * scale, v.y * scale, v.z * scale]
             rec = struct.pack('<hhhBB', *[max(-32767, min(32767, round(x * UNIT))) for x in s], min(255, int(max(0, s[2] - .8) * 18)) if leafy else 0, 0) + struct.pack('<bbbB', *[round(max(-1, min(1, x)) * 127) for x in vn_], 0) + bytes((*c, int(shade * 255), int(m.get('rough', .6) * 255), int(m.get('metal', 0) * 255), kind, glow))
-            ids.append(rec); lo = [min(a, b) for a, b in zip(lo, s)]; hi = [max(a, b) for a, b in zip(hi, s)]
+            ids.append(rec + motion(mv, v, scale)); lo = [min(a, b) for a, b in zip(lo, s)]; hi = [max(a, b) for a, b in zip(hi, s)]
         idx.append(ids)
     # shared vertices once, then triangles
     table, order, tris = {}, [], []
@@ -222,8 +184,10 @@ def export(name, p, scale=1., limit=5., ground=True):
             if len({k[0], k[i], k[i + 1]}) == 3: tris += [k[0], k[i], k[i + 1]]
     assert len(table) < 65536, name
     while len(blob) % 4: blob.append(0)
-    vo = len(blob); blob.extend(b''.join(table)); io = len(blob); blob.extend(struct.pack(f'<{len(tris)}H', *tris))
-    index[name] = {'v': vo, 'n': len(table), 'i': io, 'k': len(tris), 'lo': [round(x, 2) for x in lo], 'hi': [round(x, 2) for x in hi]}
+    vo = len(blob); blob.extend(b''.join(r[:20] for r in table)); mo = len(blob); rigged = any(mv for *_, mv in polys)
+    if rigged: blob.extend(b''.join(r[20:] for r in table))
+    io = len(blob); blob.extend(struct.pack(f'<{len(tris)}H', *tris))
+    index[name] = {'v': vo, 'n': len(table), 'i': io, 'k': len(tris), 'lo': [round(x, 2) for x in lo], 'hi': [round(x, 2) for x in hi], **({'a': mo} if rigged else {})}
     print(f'{name:12} {len(tris) // 3:6} triangles {len(table):6} vertices  {[round(b - a, 1) for a, b in zip(lo, hi)]}')
 
 if __name__ == '__main__':
@@ -231,9 +195,9 @@ if __name__ == '__main__':
     export('headquarters', hq(), .6); export('switchyard', switchyard(), .6); export('solarField', small_solar(), .6); export('batteryHall', battery(n=2, m=2), .8); export('hydrogenPlant', hydrogen(), .5)
     export('gasPlant', gasplant('blue'), .52); export('fuelOutpost', rig('blue'), .5); export('pipeline', pump(), .65); export('vehicleWorks', works(), .54); export('barracks', barracks(), .6); export('salvageYard', yard(), .58); export('dronePad', pad(), .55)
     export('gunTurret', turret_base(), .8); export('gunTurretTop', turret_gun(), .9, ground=False); export('laser', laser_base(), .8); export('laserTop', laser_gun(), .8, ground=False)
-    for n, h, g, s in (('tank', tank_hull, tank_gun, 1.15), ('carrier', carrier_hull, carrier_gun, 1.1), ('buggy', buggy_hull, buggy_gun, 1.15)): export(n, h(), s, ground=False); export(n + 'Top', g(), s, ground=False)
-    export('hauler', hauler(), 1.05, ground=False); export('tanker', tanker(), 1.05, ground=False); export('drone', droney(), 1.35, ground=False); [export(k, trooper(k), 1.65, ground=False) for k in ('rifle', 'missile', 'engineer')]
-    export('well', well()); [export(f'scrap{k}', scrap(k), 1.2) for k in range(3)]; export('wreck', wreck(), 1.1)
+    for n, h, g, k in (('tank', units.tank_hull, units.tank_gun, 1.15), ('carrier', units.carrier_hull, units.carrier_gun, 1.1), ('buggy', units.buggy_hull, units.buggy_gun, 1.15), ('hauler', units.hauler, units.hauler_bed, 1.05)): export(n, h(), k, ground=False, smooth_paint=True); export(n + 'Top', g(), k, ground=False, smooth_paint=True)
+    export('tanker', units.tanker(), 1.05, ground=False, smooth_paint=True); export('drone', units.drone_missiles(units.drone(), json.load(open(os.path.join(HERE, '..', '..', 'data', 'units.json')))['drone']['ammo']), 1.35, ground=False, smooth_paint=True); [export(k, units.trooper(k), 1.65, ground=False, smooth_paint=True) for k in ('rifle', 'missile', 'engineer')]
+    export('well', well()); [export(f'scrap{k}', scrap(k), 1.2) for k in range(3)]; export('wreck', units.wreck(), 1.12, smooth_paint=True)
     for k in range(3): export(f'olive{k}', gtree('olive', k), 1.1); export(f'cypress{k}', gtree('cypress', k + 9))
     for k in range(2): export(f'pine{k}', gtree('pine', k + 20))
     export('bush', gtree('bush', 4)); export('vine', vine(), 1.2)

@@ -10,6 +10,7 @@ import { Crowd, PLAIN, type Info } from './crowd.ts';
 import { Effects, spread } from './effects.ts';
 import { Markers, Ribbons, circle, type Ribbon } from './markers.ts';
 import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, sharedUniforms, type Shared } from './materials.ts';
+import { recoil, settle, tiltFor, type Pose, type Springs } from './rig.ts';
 import { Wear } from './wear.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -36,8 +37,29 @@ interface Actor {
   y: number;
   turn: number;
   turret: number;
+  /** Where the last shot went. Turrets turn there quickly, but not at once. */
+  aim: number;
   aimUntil: number;
   moving: boolean;
+  /** Metres per second, smoothed. */
+  pace: number;
+  /** Metres driven on both sides, or the walk in radians, or the angle of the rotors. */
+  left: number;
+  right: number;
+  steer: number;
+  /** How much of a walk it is, 0 to 1. */
+  walk: number;
+  /** Weapon raised, or arms at work, 0 to 1. */
+  raised: number;
+  firedAt: number;
+  /** How far the bed of a hauler is tipped, 0 to 1. */
+  tipped: number;
+  tipUntil: number;
+  /** Share of the bed that is full. */
+  load: number;
+  springs: Springs;
+  /** Soldiers of a squad that stood at the last tick. */
+  standing: number;
 }
 
 const HAZE = 0xb9c6cc;
@@ -54,7 +76,18 @@ const SQUAD: Record<string, [number, number][]> = {
   missile: [[0, 0.9], [-1.2, -0.6], [1.2, -0.7]],
   engineer: [[0, 0]],
 };
-const TURRETS: Record<string, [y: number, z: number]> = { tank: [0, 0], carrier: [2.1, 0.3], buggy: [1.7, -0.3], gunTurret: [1.4, 0], laser: [1.7, 0] };
+/** Where the upper part of a model sits on the lower one. */
+const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.77, -0.17], carrier: [2.62, -0.83], buggy: [2.52, -0.34], hauler: [1.12, -3.8], gunTurret: [1.4, 0], laser: [1.7, 0] };
+
+/** Where shots leave the weapon: metres in front of the unit and above the ground. */
+const MUZZLES: Record<string, [reach: number, lift: number]> = { tank: [6.9, 2.35], carrier: [2.7, 3.05], buggy: [1.4, 2.8], rifle: [1.7, 2.3], missile: [1.5, 2.6] };
+/** How long the barrel takes to come home, and how hard the shot shakes the hull. */
+const KICKS: Record<string, [homeMs: number, shake: number]> = { tank: [900, 0.75], carrier: [260, 0.12], buggy: [130, 0.1] };
+/** Half the distance between the tracks, for turning on the spot. */
+const TRACK_HALF = 1.7;
+/** Radians of the walk per metre: two steps in 2.9 metres. */
+const STRIDE = 2.17;
+const BODY_MS = 3200;
 
 export const toScene = (cm: number): number => cm / METRE - HALF;
 export const toMap = (metres: number): number => Math.round((metres + HALF) * METRE);
@@ -77,6 +110,7 @@ export class GameScene {
   private readonly sky = new THREE.HemisphereLight(0xb4cdf0, 0x8a7350, 1.35);
   private readonly fog: { texture: THREE.DataTexture; goal: Uint8Array };
   private readonly actors = new Map<number, Actor>();
+  private readonly fallen: { type: string; x: number; y: number; z: number; turn: number; team: number; at: number }[] = [];
   private before: PlayerView | undefined;
   private view: PlayerView | undefined;
   private readonly spot = new THREE.Vector3();
@@ -155,10 +189,11 @@ export class GameScene {
       camera.lookAt(0, tall * 0.36, 0);
       camera.updateMatrixWorld();
       crowd.begin(camera);
-      if (squad) for (const [x, z] of squad) crowd.add(name, x, 0, z, 0.3, [1, 1, 0, 1000]);
-      else crowd.add(name, 0, 0, 0, name in rules.units ? 0.35 : 0, [1, 1, 0, 1000]);
+      const pose: Pose = [0.6, 0, rules.units[name]?.ammo ?? 0.7, 1];
+      if (squad) for (const [x, z] of squad) crowd.add(name, x, 0, z, 0.3, [1, 1, 0, 1000], 1, 0, 0, pose);
+      else crowd.add(name, 0, 0, 0, name in rules.units ? 0.35 : 0, [1, 1, 0, 1000], 1, 0, 0, name === 'drone' ? pose : undefined);
       const turret = TURRETS[name];
-      if (turret) crowd.add(`${name}Top`, 0, turret[0], turret[1], 0.35, [1, 1, 0, 1000]);
+      if (turret) crowd.add(`${name}Top`, Math.sin(0.35) * turret[1], turret[0], Math.cos(0.35) * turret[1], 0.35, [1, 1, 0, 1000], 1, 0, 0, name === 'hauler' ? pose : undefined);
       crowd.end();
       this.renderer.render(stage, camera);
       pen.drawImage(this.canvas, 0, 0, width, height);
@@ -182,6 +217,7 @@ export class GameScene {
   reset(): void {
     this.actors.clear();
     this.effects.clear();
+    this.fallen.length = 0;
     this.wear.clear();
     this.earlier.clear();
     this.before = this.view = undefined;
@@ -318,7 +354,7 @@ export class GameScene {
     for (const s of view.scrap) {
       const [x, z] = [toScene(s.x), toScene(s.y)];
       const left = 0.45 + 0.55 * Math.sqrt(s.amount / s.full);
-      this.crowd.add(s.wreck ? 'wreck' : `scrap${s.id % 3}`, x, this.heightAt(x, z) - (1 - left) * 1.5, z, s.id * 2.4, s.wreck ? [0, 0, 1, 1.15] : PLAIN, s.wreck ? 0.55 + 0.4 * left : left * 1.25);
+      this.crowd.add(s.wreck ? 'wreck' : `scrap${s.id % 3}`, x, this.heightAt(x, z) - (1 - left) * 1.5, z, s.id * 2.4, s.wreck ? [0, 0, 0.5, 1000] : PLAIN, s.wreck ? 0.6 + 0.4 * left : left * 1.25);
     }
     for (const o of view.oil) {
       const x = (o.x + 0.5) * (CELL_CM / METRE) - HALF;
@@ -331,6 +367,7 @@ export class GameScene {
       }
     }
     for (const b of view.buildings) this.drawBuilding(b, view, now, seconds, highlights);
+    this.drawFallen(now);
     for (const u of view.units) this.drawUnit(u, view, share, now, seconds, highlights);
     for (const p of highlights.pings) {
       const size = 3.2 * (1 - p.age) + 0.4;
@@ -381,42 +418,19 @@ export class GameScene {
     const dx = u.x - old.x;
     const dz = u.y - old.y;
     a.moving = Math.hypot(dx, dz) > 12;
+    const facing = a.turn;
     if (a.moving) a.turn = turnTo(a.turn, Math.atan2(dx, dz), seconds * (flies ? 5 : 7));
-    [a.x, a.z] = [x, z];
+    this.drive(a, x, z, a.turn - facing, seconds, u.type);
     if (flies) a.y += (ground + FLIGHT * (u.task === 'idle' ? 0.35 : 1) - a.y) * (1 - Math.exp(-seconds * 5));
     else a.y = ground;
     const { y } = a;
     const health = u.hp / type.hp;
     const info: Info = [u.owner === view.player ? 1 : 2, 1, Math.max(0, 0.9 - health), 1000];
-    if (!this.crowd.inView(x, y, z, 8)) return;
     const squad = SQUAD[u.type];
-    const time = this.shared.uTime.value;
-    if (squad) {
-      const alive = Math.max(1, Math.ceil(health * squad.length));
-      const [c, s] = [Math.cos(a.turn), Math.sin(a.turn)];
-      for (let i = 0; i < alive; i++) {
-        const [ox, oz] = squad[i]!;
-        const px = x + ox * c + oz * s;
-        const pz = z - ox * s + oz * c;
-        const stride = time * 11 + i * 2.1;
-        const walk = a.moving ? 1 : 0;
-        const face = now < a.aimUntil ? a.turret : a.turn + (walk ? 0 : Math.sin(u.id * 3 + i * 2) * 0.5);
-        this.crowd.add(u.type, px, this.heightAt(px, pz) + Math.abs(Math.sin(stride)) * 0.16 * walk, pz, face, [info[0], 1, 0, 1000], 0.95, walk * 0.1, Math.sin(stride) * 0.06 * walk);
-      }
-    } else {
-      const reach = 2.2;
-      const [s, c] = [Math.sin(a.turn), Math.cos(a.turn)];
-      const pitch = flies ? (a.moving ? 0.16 : 0) : Math.atan2(this.heightAt(x - s * reach, z - c * reach) - this.heightAt(x + s * reach, z + c * reach), reach * 2);
-      const lift = flies ? Math.sin(time * 2 + u.id) * 0.3 : 0;
-      this.crowd.add(u.type, x, y + lift, z, a.turn, info, 1, pitch);
-      const turret = TURRETS[u.type];
-      if (turret) {
-        if (now > a.aimUntil) a.turret = turnTo(a.turret, a.turn, seconds * 3);
-        this.crowd.add(`${u.type}Top`, x + s * turret[1], y + turret[0], z + c * turret[1], a.turret, info, 1, pitch * Math.cos(a.turret - a.turn));
-      }
-      if (a.moving && !flies && Math.random() < seconds * 5) this.effects.dust(x - s * 3, y, z - c * 3, 2);
-      if (health < 0.4 && Math.random() < seconds * 4) this.effects.smoke(x, y + 2, z, 1.4, 0.1, 2);
-    }
+    if (squad) this.countFallen(u, old, a, squad, info[0]);
+    if (!this.crowd.inView(x, y, z, 8)) return;
+    if (squad) this.drawSquad(u, a, squad, health, info, now, seconds);
+    else this.drawVehicle(u, old, a, health, info, now, seconds, flies);
     const selected = highlights.selected.has(u.id);
     const hovered = highlights.hovered === u.id;
     const own = u.owner === view.player;
@@ -425,6 +439,116 @@ export class GameScene {
     if (selected || hovered || health < 1) this.markers.bar(x, y + 4.4, z, size * 1.7, health, own ? healthColour(health) : [0.95, 0.3, 0.2], 0.009);
     if (type.cargo && own && u.cargo > 0) this.markers.bar(x, y + 5.3, z, size * 1.7, u.cargo / type.cargo, [0.95, 0.75, 0.25], 0.007);
     if (type.ammo && own && (selected || hovered)) this.markers.bar(x, y + 5.3, z, size * 1.7, u.ammo / type.ammo, [0.5, 0.8, 1], 0.007);
+  }
+
+  /** Keeps wheels, tracks, legs and springs in step with the way the unit really went. */
+  private drive(a: Actor, x: number, z: number, turned: number, seconds: number, type: string): void {
+    const way = Math.hypot(x - a.x, z - a.z);
+    [a.x, a.z] = [x, z];
+    const pace = Math.min(40, way / seconds);
+    const gain = pace - a.pace;
+    a.pace += gain * (1 - Math.exp(-seconds * 7));
+    if (type in SQUAD) {
+      a.left += way * STRIDE;
+      a.walk += (Math.min(1, a.pace / 1.5) - a.walk) * (1 - Math.exp(-seconds * 9));
+      return;
+    }
+    if (type === 'drone') {
+      a.left = (a.left + seconds * 38) % (Math.PI * 2);
+      a.springs.z -= turned * 0.22;
+    } else {
+      a.left += way + turned * TRACK_HALF;
+      a.right += way - turned * TRACK_HALF;
+      a.steer += (Math.max(-0.55, Math.min(0.55, (turned / seconds) * 0.35)) - a.steer) * (1 - Math.exp(-seconds * 8));
+      // The nose lifts when it sets off and dips when it stops. The road shakes light vehicles more.
+      a.springs.speedX -= Math.max(-9, Math.min(9, gain)) * seconds * 0.9;
+      const rough = (type === 'buggy' ? 0.5 : 0.2) * Math.min(1, a.pace / 6) * seconds;
+      a.springs.speedX += Math.sin(a.left * 1.7) * rough * 6;
+      a.springs.speedZ += Math.sin(a.left * 1.1 + 1) * rough * 6;
+    }
+    settle(a.springs, seconds, ...(type === 'drone' ? [30, 8] : type === 'tank' ? [120, 7] : [150, 10]) as [number, number]);
+  }
+
+  private drawSquad(u: UnitView, a: Actor, squad: [number, number][], health: number, info: Info, now: number, seconds: number): void {
+    const alive = Math.max(1, Math.ceil(health * squad.length));
+    const aiming = now < a.aimUntil;
+    const working = u.type === 'engineer' && u.task === 'mend' && !a.moving;
+    a.raised += ((aiming || working ? 1 : 0) - a.raised) * (1 - Math.exp(-seconds * 10));
+    const [c, s] = [Math.cos(a.turn), Math.sin(a.turn)];
+    for (let i = 0; i < alive; i++) {
+      const [ox, oz] = squad[i]!;
+      const px = a.x + ox * c + oz * s;
+      const pz = a.z - ox * s + oz * c;
+      const phase = a.left + i * 2.1;
+      const face = turnTo(a.turn + (1 - a.walk) * Math.sin(u.id * 3 + i * 2) * 0.5, a.turret, a.raised * (working ? 0 : 4));
+      const kick = recoil(now - a.firedAt - i * 35, 160) * 0.05;
+      // The hips are lowest when the legs are furthest apart.
+      const lift = (Math.abs(Math.cos(phase)) - 1) * 0.17 * a.walk;
+      this.crowd.add(u.type, px, this.heightAt(px, pz) + lift, pz, face, [info[0], 1, 0, 1000], 0.95, a.walk * 0.09 - kick, Math.sin(phase) * 0.03 * a.walk, [phase, a.walk, 0, a.raised]);
+    }
+    if (working && Math.random() < seconds * 7) this.effects.flash(a.x + s * 1.1, a.y + 1.6, a.z + c * 1.1, 0.35);
+  }
+
+  private drawVehicle(u: UnitView, old: UnitView, a: Actor, health: number, info: Info, now: number, seconds: number, flies: boolean): void {
+    const type = rules.units[u.type]!;
+    const { x, y, z } = a;
+    const [s, c] = [Math.sin(a.turn), Math.cos(a.turn)];
+    const slope = (dx: number, dz: number, reach: number) => Math.atan2(this.heightAt(x - dx * reach, z - dz * reach) - this.heightAt(x + dx * reach, z + dz * reach), reach * 2);
+    const time = this.shared.uTime.value;
+    const pitch = a.springs.x + (flies ? a.pace * 0.012 : slope(s, c, 2.6));
+    const roll = a.springs.z - (flies ? 0 : slope(c, -s, 1.6));
+    const lift = flies ? Math.sin(time * 2 + u.id) * 0.3 : 0;
+    const back = recoil(now - a.firedAt, KICKS[u.type]?.[0] ?? 1);
+    const pose: Pose = flies ? [a.left, 0, u.ammo, 0] : [a.left, u.type === 'tank' ? a.right : a.steer, 0, 0];
+    this.crowd.add(u.type, x, y + lift, z, a.turn, info, 1, pitch, roll, pose);
+    const top = TURRETS[u.type];
+    if (top) {
+      const [high, ahead] = top;
+      // The upper part sits on the hull, so it moves along when the hull tilts.
+      const [side, front] = [-roll * high, ahead + pitch * high];
+      const at: [number, number, number] = [x + side * c + front * s, y + high - pitch * ahead, z - side * s + front * c];
+      if (type.cargo) {
+        // The simulation unloads in one go. The picture tips the bed, and the load slides off meanwhile.
+        if (u.cargo < old.cargo) a.tipUntil = now + 1300;
+        const tipping = now < a.tipUntil;
+        a.tipped += ((tipping ? 1 : 0) - a.tipped) * (1 - Math.exp(-seconds * (tipping ? 3.2 : 1.8)));
+        a.load += (u.cargo / type.cargo - a.load) * (1 - Math.exp(-seconds * (tipping ? 2.2 : 6)));
+        this.crowd.add(`${u.type}Top`, ...at, a.turn, info, 1, pitch - a.tipped * 0.75, roll, [0, 0, a.load, 0]);
+      } else {
+        a.turret = now > a.aimUntil ? turnTo(a.turret, a.turn, seconds * 2.5) : turnTo(a.turret, a.aim, seconds * 13);
+        const tilt = tiltFor(pitch, roll, a.turret - a.turn);
+        this.crowd.add(`${u.type}Top`, ...at, a.turret, info, 1, tilt.pitch, tilt.roll, [0, 0, back, 0]);
+      }
+    }
+    if (a.moving && !flies && Math.random() < seconds * 5) this.effects.dust(x - s * 3, y, z - c * 3, 2);
+    if (health < 0.4 && Math.random() < seconds * 4) this.effects.smoke(x, y + 2, z, 1.4, 0.1, 2);
+  }
+
+  /** Soldiers that a squad lost since the last tick fall where they stood. */
+  private countFallen(u: UnitView, old: UnitView, a: Actor, squad: [number, number][], team: number): void {
+    const count = (hp: number) => Math.max(1, Math.ceil((hp / rules.units[u.type]!.hp) * squad.length));
+    const now = count(u.hp);
+    const before = Math.min(squad.length, a.standing || count(old.hp));
+    a.standing = now;
+    for (let i = now; i < before; i++) {
+      const [ox, oz] = squad[i]!;
+      this.fall(u.type, a.x + ox * Math.cos(a.turn) + oz * Math.sin(a.turn), a.z - ox * Math.sin(a.turn) + oz * Math.cos(a.turn), a.turret, team);
+    }
+  }
+
+  private fall(type: string, x: number, z: number, turn: number, team: number): void {
+    if (this.fallen.length > 40) this.fallen.shift();
+    this.fallen.push({ type, x, y: this.heightAt(x, z), z, turn, team, at: performance.now() });
+  }
+
+  private drawFallen(now: number): void {
+    while (this.fallen.length > 0 && now - this.fallen[0]!.at > BODY_MS) this.fallen.shift();
+    for (const f of this.fallen) {
+      const age = now - f.at;
+      const down = Math.min(1, age / 480) ** 2;
+      const sunk = Math.max(0, age - BODY_MS + 900) / 900;
+      this.crowd.add(f.type, f.x, f.y + down * 0.25 - sunk * 0.8, f.z, f.turn, [f.team, 1, 0, 1000], 0.95, -down * 1.5, 0, [1, down * 0.5, 0, 0.4]);
+    }
   }
 
   private drawLines(view: PlayerView, highlights: Highlights): void {
@@ -492,6 +616,13 @@ export class GameScene {
       const size = e.what === 'building' ? 4 + rules.buildings[e.type]!.size[0] : e.type in SQUAD ? 1 : 4;
       const high = rules.units[e.type]?.move === 'air' ? FLIGHT : 0;
       this.effects.boom(x, y + high, z, size);
+      const squad = SQUAD[e.type];
+      if (squad) {
+        const lost = [...this.earlier.values()].find((u) => u.type === e.type && Math.hypot(u.x - e.x, u.y - e.y) < 200);
+        const team = lost ? (lost.owner === this.view?.player ? 1 : 2) : 0;
+        for (const [ox, oz] of squad.slice(0, 2)) this.fall(e.type, x + ox, z + oz, spread(3), team);
+      }
+      else if (e.what === 'unit') this.effects.debris(x, y + high + 1, z, 2.5);
       if (e.what === 'building') {
         for (let i = 0; i < 5; i++) this.effects.boom(x + spread(size), y + Math.random() * 3, z + spread(size), size * 0.5, i * 0.16 + Math.random() * 0.1);
         this.effects.debris(x, y + 1, z, size);
@@ -503,13 +634,19 @@ export class GameScene {
     const [tx, tz] = [toScene(e.toX), toScene(e.toY)];
     const shooter = this.actors.get(e.by);
     if (shooter) {
-      shooter.turret = Math.atan2(tx - shooter.x, tz - shooter.z);
+      shooter.aim = Math.atan2(tx - shooter.x, tz - shooter.z);
+      // Buildings and soldiers have their own way of turning.
+      if (!((this.earlier.get(e.by)?.type ?? '') in TURRETS)) shooter.turret = shooter.aim;
       shooter.aimUntil = performance.now() + 1400;
+      shooter.firedAt = performance.now();
+      const shake = KICKS[this.earlier.get(e.by)?.type ?? '']?.[1] ?? 0;
+      shooter.springs.speedX -= shake * Math.cos(shooter.aim - shooter.turn);
+      shooter.springs.speedZ += shake * Math.sin(shooter.aim - shooter.turn);
     }
     if (near === 0) return;
     const angle = Math.atan2(tx - x, tz - z);
     const kind = this.view?.units.find((u) => u.id === e.by)?.type ?? '';
-    const [reach, lift] = e.high ? [0, FLIGHT - 1] : kind in SQUAD ? [1.4, 1.9] : e.weapon === 'laser' ? [3, 4] : [5, 2.6];
+    const [reach, lift] = e.high ? [1, FLIGHT - 0.5] : MUZZLES[kind] ?? (e.weapon === 'laser' ? [3, 4] : [5, 2.6]);
     const from = new THREE.Vector3(x + Math.sin(angle) * reach, y + lift, z + Math.cos(angle) * reach);
     const blur = e.weapon === 'laser' ? 0.3 : 1.1;
     const to = new THREE.Vector3(tx + spread(blur), this.heightAt(tx, tz) + (e.toHigh ? FLIGHT : 1.4), tz + spread(blur));
@@ -530,7 +667,7 @@ export class GameScene {
   private actor(id: number, x: number, y: number, z: number): Actor {
     let a = this.actors.get(id);
     if (!a) {
-      a = { x, y, z, turn: Math.atan2(-x, -z), turret: Math.atan2(-x, -z), aimUntil: 0, moving: false };
+      a = { x, y, z, turn: Math.atan2(-x, -z), turret: Math.atan2(-x, -z), aimUntil: 0, moving: false, pace: 0, left: id % 7, right: id % 7, steer: 0, walk: 0, raised: 0, firedAt: -1e6, tipped: 0, tipUntil: 0, load: 0, aim: 0, springs: { x: 0, z: 0, speedX: 0, speedZ: 0 }, standing: 0 };
       this.actors.set(id, a);
     }
     return a;

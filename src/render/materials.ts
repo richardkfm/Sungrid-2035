@@ -1,6 +1,7 @@
 // One shader for every model and one for the ground, both built on three.js's own materials
 // so that lights, shadows and tone mapping keep working. Fog of war, clouds and the power view are added to both.
 import * as THREE from 'three';
+import { RIG } from './rig.ts';
 
 export interface Shared {
   uTime: { value: number };
@@ -119,12 +120,15 @@ attribute vec4 iInfo;
 varying vec4 vColour;
 varying vec3 vPart;
 varying vec3 vFacing;
+/** Metres along a track, moving with it. */
+varying float vLink;
 flat varying vec4 vSurface;
 flat varying vec4 vInfo;
 `;
 
 const PLACE = /* glsl */ `
 #include <begin_vertex>
+transformed = placed;
 transformed.y = min(transformed.y, iInfo.w);
 #ifdef USE_INSTANCING
   vec3 foot = instanceMatrix[3].xyz;
@@ -145,7 +149,12 @@ vec4 diffuseColor = vec4(1.0);
   vec2 flatAt = side.y > max(side.x, side.z) ? vPart.xz : side.x > side.z ? vec2(vPart.z, -vPart.y) : vec2(vPart.x, -vPart.y);
   int layer = ${SURFACE.concrete};
   float much = 0.0;
-  if (kind > 9.5) { c = mix(c, uTeams[int(vInfo.x + 0.5)], step(0.5, vInfo.x)); layer = ${SURFACE.metal}; much = 0.7; }
+  if (kind > 11.5) { c = mix(c, uTeams[int(vInfo.x + 0.5)], step(12.5, kind) * step(0.5, vInfo.x)); much = 0.7; }
+  else if (kind > 10.5) {
+    // Track links: a gap between two links, and a bright worn bar in the middle of each.
+    float link = abs(fract(vLink / 0.276) - 0.5);
+    c *= mix(0.25, 1.0, smoothstep(0.5, 0.36, link)) + 1.5 * smoothstep(0.14, 0.08, link);
+  } else if (kind > 9.5) { c = mix(c, uTeams[int(vInfo.x + 0.5)], step(0.5, vInfo.x)); layer = ${SURFACE.metal}; much = 0.7; }
   else if (kind > 7.5) { bool grown = c.g > c.r * 1.15; layer = grown ? ${SURFACE.greenGrass} : ${SURFACE.earth}; much = grown ? 0.9 : 0.55; }
   else if (kind > 6.5) c *= 0.72 + 0.62 * fine.g;
   else if (kind > 5.5) c *= 0.66 + 0.7 * smoothstep(0.42, 0.55, texture2D(uNoise, vPart.xz * 0.06 + vPart.y * 0.05).b);
@@ -173,9 +182,11 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${MODEL_VERTEX}`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${MODEL_VERTEX}\n${RIG}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec3 placed = position; pose(placed, objectNormal);`)
       .replace('#include <begin_vertex>', `${PLACE}
-        vPart = transformed; vFacing = normal; vColour = aColour; vSurface = aSurface; vInfo = iInfo;`)
+        vPart = aMotion.x > 0.5 ? position : transformed; vLink = aPivot.x - (aMotion.y > 0.5 ? iPose.y : iPose.x); vFacing = normal; vColour = aColour; vSurface = aSurface; vInfo = iInfo;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         #ifdef USE_INSTANCING
           vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
@@ -185,7 +196,7 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}
         uniform vec3 uTeams[3];
-        varying vec4 vColour; varying vec3 vPart; varying vec3 vFacing; flat varying vec4 vSurface; flat varying vec4 vInfo;`)
+        varying vec4 vColour; varying vec3 vPart; varying vec3 vFacing; varying float vLink; flat varying vec4 vSurface; flat varying vec4 vInfo;`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', MODEL_COLOUR)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurface.x / 255.0, vSurface.z > 1.5 && vSurface.z < 2.5 ? 0.42 : 0.24, 1.0);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y / 255.0;')
@@ -207,14 +218,14 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
   return material;
 }
 
-/** For shadows: follows the same swaying and construction height as the picture. */
+/** For shadows: follows the same moving parts, swaying and construction height as the picture. */
 export function modelDepthMaterial(shared: Shared): THREE.Material {
   const material = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uTime: shared.uTime });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; attribute float aSway; attribute vec4 iInfo;')
-      .replace('#include <begin_vertex>', PLACE);
+      .replace('#include <common>', '#include <common>\nuniform float uTime; attribute float aSway; attribute vec4 iInfo;' + RIG)
+      .replace('#include <begin_vertex>', `vec3 placed = position, facing = vec3(0.0); pose(placed, facing);\n${PLACE}`);
   };
   return material;
 }
