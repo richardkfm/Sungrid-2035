@@ -11,6 +11,11 @@ import type { FromSimulation, NetState, Opponent, ToSimulation } from './message
 
 export type Tab = 'build' | 'train';
 
+/** How close to the middle of a scrap pile a click has to be. */
+const SCRAP_REACH_CM = 900;
+
+export type ScrapView = PlayerView['scrap'][number];
+
 export class Game {
   view: PlayerView | undefined;
   readonly selected = new Set<number>();
@@ -109,6 +114,16 @@ export class Game {
 
   get ownBuildings(): BuildingView[] {
     return this.view?.buildings.filter((b) => b.owner === this.view!.player) ?? [];
+  }
+
+  scrap(id: number): ScrapView | undefined {
+    return this.view?.scrap.find((s) => s.id === id);
+  }
+
+  /** The scrap somebody means who points at this place (cm). */
+  scrapAt(x: number, y: number): ScrapView | undefined {
+    const away = (s: ScrapView) => Math.hypot(s.x - x, s.y - y);
+    return this.view?.scrap.filter((s) => away(s) < SCRAP_REACH_CM).sort((a, b) => away(a) - away(b))[0];
   }
 
   /** Selected units that take orders. */
@@ -260,7 +275,7 @@ export class Game {
     for (const [id, key] of this.standing) if (!now.has(id)) mark(key, 0);
     for (const [id, key] of now) if (!this.standing.has(id)) mark(key, id);
     this.standing = now;
-    const there = new Set([...view.units, ...view.buildings].map((a) => a.id));
+    const there = new Set([...view.units, ...view.buildings, ...view.scrap].map((a) => a.id));
     for (const id of this.selected) if (!there.has(id)) this.selected.delete(id);
     this.onView?.(view);
   }

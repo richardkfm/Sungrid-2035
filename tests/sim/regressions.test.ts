@@ -101,3 +101,26 @@ test('orders with fractions, places outside the map or unseen targets change not
   match.order(0, { kind: 'attack', units, target: own(match, 1, 'headquarters').id });
   expect(match.hash()).toBe(before);
 });
+
+test('a scrap pile runs out, and only the player who lives on it is warned before', () => {
+  const match = newMatch();
+  const { world } = match;
+  const yard = world.middle(own(match, 0, 'salvageYard'));
+  const pile = [...world.scrap.values()].sort((a, b) => Math.hypot(a.x - yard.x, a.y - yard.y) - Math.hypot(b.x - yard.x, b.y - yard.y))[0]!;
+  pile.amount = Math.floor((pile.full * rules.match.scrapLowPermille) / 1000) + 50;
+  const warned: number[] = [];
+  let leftAtWarning = 0;
+  run(match, seconds(60), () => {
+    for (const e of world.events) {
+      if (e.kind !== 'alert' || e.alert !== 'scrapLow') continue;
+      warned.push(e.player);
+      leftAtWarning = pile.amount;
+    }
+    return warned.length > 0;
+  });
+  expect(warned).toEqual([0]);
+  expect(leftAtWarning).toBeGreaterThan(0);
+  pile.amount = 30;
+  run(match, seconds(60), () => !world.scrap.has(pile.id));
+  expect(world.scrap.has(pile.id)).toBe(false);
+});

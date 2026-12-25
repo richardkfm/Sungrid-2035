@@ -354,6 +354,7 @@ export class GameScene {
     for (const s of view.scrap) {
       const [x, z] = [toScene(s.x), toScene(s.y)];
       const left = 0.45 + 0.55 * Math.sqrt(s.amount / s.full);
+      if (highlights.selected.has(s.id)) this.markers.ring(x, this.heightAt(x, z), z, 9, 9, 9, colourOf(true), 1);
       this.crowd.add(s.wreck ? 'wreck' : `scrap${s.id % 3}`, x, this.heightAt(x, z) - (1 - left) * 1.5, z, s.id * 2.4, s.wreck ? [0, 0, 0.5, 1000] : PLAIN, s.wreck ? 0.6 + 0.4 * left : left * 1.25);
     }
     for (const o of view.oil) {

@@ -86,9 +86,18 @@ export function stepHauler(world: World, u: Unit): void {
   }
   const amount = Math.min(type.loadPerTick!, scrap.amount, type.cargo! - u.cargo);
   u.cargo += amount;
+  const low = permille(scrap.full, world.rules.match.scrapLowPermille);
+  if (!scrap.wreck && scrap.amount > low && scrap.amount - amount <= low) warnOfLowScrap(world, scrap);
   scrap.amount -= amount;
   if (scrap.amount <= 0) world.scrap.delete(scrap.id);
   if (u.cargo >= type.cargo!) startMoving(u);
+}
+
+/** Tells everybody whose haulers live on this pile, not only the one who took the last load. */
+function warnOfLowScrap(world: World, scrap: Scrap): void {
+  for (const p of world.players) {
+    if ([...world.units.values()].some((u) => u.owner === p.id && u.task === 'harvest' && u.target === scrap.id)) world.alert(p.id, 'scrapLow', scrap.x, scrap.y);
+  }
 }
 
 /** Shuttles between its outpost and the nearest Gas Plant. */

@@ -192,7 +192,7 @@ export class Menu {
           el('h2', {}, 'Sources'),
           el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`),
           el('h2', {}, 'Credits'),
-          el('p', {}, 'Haulers collect scrap by themselves. Wrecks can be collected too. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.')),
+          el('p', {}, 'Haulers collect scrap by themselves. Wrecks can be collected too. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.')),
         el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
       this.button('Back', back, 'primary'));
   }

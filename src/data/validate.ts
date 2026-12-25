@@ -86,7 +86,7 @@ const grid = object({
 
 const match = object({
   ticksPerSecond: whole(1), startCredits: whole(), incomePerMinute: whole(), unitLimit: whole(1), buildReachCm: whole(1), queueLimit: whole(1),
- hubLossTicks: whole(), wreckRustPerSecond: whole(), sellPermille: whole(), wreckPermille: whole(), repairHpPerTick: whole(1), repairHpPerCredit: whole(1),
+ hubLossTicks: whole(), scrapLowPermille: whole(), wreckRustPerSecond: whole(), sellPermille: whole(), wreckPermille: whole(), repairHpPerTick: whole(1), repairHpPerCredit: whole(1),
   fuelCreditsPerMinute: whole(), pipelineFuelPermille: whole(), tankerFuelPermille: whole(), tankerReplaceTicks: whole(1), wellBurnTicks: whole(),
   engineerDousesTicks: whole(1), highGroundDm: whole(1), highGroundRangePermille: whole(1000),
   lockdown: object({ storedKwTicks: whole(1), holdPermille: whole(1), ticks: whole(1) }),
