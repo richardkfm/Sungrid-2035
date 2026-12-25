@@ -5,9 +5,9 @@ import { test as base } from '@playwright/test';
 export { expect, type Page } from '@playwright/test';
 
 export const test = base.extend({
-  context: async ({ playwright, launchOptions, baseURL, viewport }, use) => {
+  context: async ({ playwright, launchOptions, baseURL, viewport, hasTouch }, use) => {
     const browser = await playwright.chromium.launch(launchOptions);
-    await use(await browser.newContext({ baseURL, viewport }));
+    await use(await browser.newContext({ baseURL, viewport, hasTouch }));
     await browser.close();
   },
 });

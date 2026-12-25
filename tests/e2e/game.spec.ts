@@ -12,7 +12,7 @@ declare const window: Window & Inside;
 const MOST_CALLS = 150;
 const MOST_TRIANGLES = 1_000_000;
 
-async function open(page: Page, query: string, quality = 'low'): Promise<string[]> {
+async function open(page: Page, query: string, quality = 'low', shows = '.card'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -22,7 +22,7 @@ async function open(page: Page, query: string, quality = 'low'): Promise<string[
   await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
   // dispatchEvent instead of click: a software-drawn page is too slow for Playwright's stability checks.
   await page.getByText('Start match').dispatchEvent('click');
-  await expect(page.locator('.card').first()).toBeVisible();
+  await expect(page.locator(shows).first()).toBeVisible();
   await page.waitForFunction(() => window.sungrid.game.view !== undefined);
   return errors;
 }
@@ -76,6 +76,12 @@ test('a player can build, train, see the power view, pause and give up', async (
   const tick = await page.evaluate(() => window.sungrid.game.view!.tick);
   await page.waitForTimeout(800);
   expect(await page.evaluate(() => window.sungrid.game.view!.tick)).toBe(tick);
+  // The other layout is one setting away, and the picture then fills the window.
+  const width = () => page.locator('canvas.world').evaluate((c) => c.clientWidth);
+  expect(await width()).toBeLessThan(1000);
+  await page.locator('#panels').selectOption('corners');
+  expect(await width()).toBe(1000);
+  await expect(page.locator('.card[data-type=rifle]')).toBeVisible();
   await page.getByText('Give up').dispatchEvent('click');
   await expect(page.locator('.menu')).toContainText('Defeat', { timeout: 15_000 });
   expect(errors).toEqual([]);
@@ -108,6 +114,58 @@ test('mouse: a click selects the Headquarters and a right click sends the buggy'
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator('.chosen')).toContainText('Headquarters');
   expect(errors).toEqual([]);
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 393, height: 760 }, hasTouch: true });
+
+  test('fingers build, move the map and send a unit', async ({ page }) => {
+    const errors = await open(page, 'seed=5&speed=3', 'low', '.pads');
+    const press = async (selector: string) => {
+      const box = (await page.locator(selector).first().boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await press('.pads button');
+    await press('.card[data-type=barracks]');
+    await expect(page.locator('.tip')).toContainText('Uses 5 MW');
+    await press('.tip .primary');
+    // The buttons come with the next view. The building starts on a place where it can stand.
+    await expect(page.locator('.confirm .primary')).toBeVisible();
+    await expect(page.locator('.confirm .primary')).toBeEnabled();
+    await press('.confirm .primary');
+    await page.waitForFunction(() => window.sungrid.game.ownBuildings.some((b) => b.type === 'barracks'));
+
+    const fingers = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) => fingers.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+    const goal = () => page.evaluate(() => ({ ...window.sungrid.scene.rig.goal }));
+    const before = await goal();
+    // Sent together: waiting for a slow page between two steps would turn the drag into a long press.
+    await Promise.all([touch('touchStart', [200, 400]), touch('touchMove', [160, 380]), touch('touchMove', [120, 360]), touch('touchEnd')]);
+    await expect.poll(async () => (await goal()).x).toBeGreaterThan(before.x + 3);
+    await Promise.all([touch('touchStart', [170, 400], [230, 400]), touch('touchMove', [140, 400], [260, 400]), touch('touchEnd')]);
+    await expect.poll(async () => (await goal()).distance).toBeLessThan(before.distance - 20);
+
+    const buggy = await page.evaluate(() => {
+      const { game, scene } = window.sungrid;
+      const u = game.ownUnits.find((o) => o.type === 'buggy')!;
+      scene.rig.lookAt(u.x / 100 - 256, u.y / 100 - 256, true);
+      return u.id;
+    });
+    await page.waitForTimeout(1500);
+    const at = (await page.evaluate((id) => window.sungrid.scene.screenOf(id), buggy))!;
+    await touch('touchStart', [at.x - 60, at.y - 40]);
+    await page.waitForTimeout(700);
+    await touch('touchMove', [at.x + 60, at.y + 40]);
+    await touch('touchEnd');
+    await expect.poll(() => page.evaluate((id) => window.sungrid.game.selected.has(id), buggy)).toBe(true);
+    await page.evaluate(() => window.sungrid.game.select([]));
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(page.locator('.chosen')).toContainText('Scout Buggy');
+    const start = await page.evaluate((id) => window.sungrid.game.unit(id)!.y, buggy);
+    await page.touchscreen.tap(at.x, at.y - 120);
+    await page.waitForFunction(([id, y]) => window.sungrid.game.unit(id!)!.y < y! - 300, [buggy, start], { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
 });
 
 test('a long match stays within what integrated graphics can draw', async ({ page }) => {

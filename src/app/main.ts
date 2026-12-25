@@ -2,6 +2,7 @@
 import '@fontsource/barlow-semi-condensed/latin-400.css';
 import '@fontsource/barlow-semi-condensed/latin-500.css';
 import '@fontsource/barlow-semi-condensed/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '../ui/style.css';
 import { italy, levels, rules } from '../data/index.ts';
 import { PeerExchange } from '../net/exchange.ts';
@@ -35,7 +36,7 @@ async function run(): Promise<void> {
   const canvas = el('canvas.world');
   app.append(canvas);
   const scene = new GameScene(canvas, assets, settings.quality);
-  const portraits = scene.portraits([...BUILD_ORDER, 'headquarters', 'pipeline', ...TRAIN_ORDER, 'tanker'], 192, 132, '#39474c');
+  const portraits = scene.portraits([...BUILD_ORDER, 'headquarters', 'pipeline', ...TRAIN_ORDER, 'tanker'], 192, 132, '#2c2f33');
   const sound = new Sound(settings.volume);
   const game = new Game();
   const hud = new Hud(game, sound, portraits);
@@ -61,6 +62,7 @@ async function run(): Promise<void> {
   const applySettings = () => {
     sound.setVolume(settings.volume);
     controls.edgeScroll = settings.edgeScroll;
+    document.body.classList.toggle('sidebar', settings.panels === 'sidebar');
     stats.hidden = !settings.showStats && !query.has('stats');
   };
   applySettings();
@@ -233,6 +235,8 @@ async function run(): Promise<void> {
   menu.onSettings = applySettings;
   hud.onMenu = pause;
   hud.onStop = () => controls.stop();
+  hud.onArmy = () => controls.selectArmy();
+  hud.onPlaceHere = () => controls.placeHere();
   hud.onAlertClick = (x, y) => scene.rig.lookAt(toScene(x), toScene(y));
   controls.onMenu = pause;
   scene.onEvent = (event, near) => {

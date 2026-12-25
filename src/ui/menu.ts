@@ -12,6 +12,8 @@ export interface Settings {
   quality: Quality;
   volume: number;
   edgeScroll: boolean;
+  /** Where map and cards are on a large screen: in a bar on the right, or in the corners. A phone has a layout of its own. */
+  panels: 'sidebar' | 'corners';
   showStats: boolean;
   /** Shown to the other player online. */
   name: string;
@@ -19,7 +21,7 @@ export interface Settings {
 
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
-const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true, showStats: false, name: '' };
+const DEFAULTS: Settings = { level: 'easy', quality: 'medium', volume: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, name: '' };
 
 export function loadSettings(): Settings {
   try {
@@ -29,6 +31,7 @@ export function loadSettings(): Settings {
       quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
       volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
       edgeScroll: saved.edgeScroll !== false,
+      panels: saved.panels === 'corners' ? 'corners' : 'sidebar',
       showStats: saved.showStats === true,
       name: typeof saved.name === 'string' ? saved.name.slice(0, NAME_LENGTH) : '',
     };
@@ -47,7 +50,7 @@ export class Menu {
   /** Stop waiting for a player who cannot be reached. */
   onAbandon: (() => void) | undefined;
   onQuit: (() => void) | undefined;
-  /** Volume or scrolling changed. A new picture quality reloads the page by itself. */
+  /** Volume, scrolling or panels changed. A new picture quality reloads the page by itself. */
   onSettings: (() => void) | undefined;
 
   constructor(settings: Settings) {
@@ -56,6 +59,8 @@ export class Menu {
 
   /** The game has stopped for good; only a reload helps. */
   failed = false;
+
+  private settingsOpen = false;
 
   /** What the open menu of an online match says about the connection. */
   private saysWaiting: boolean | undefined;
@@ -71,22 +76,32 @@ export class Menu {
 
   showStart(): void {
     const list = el('div.levels', { role: 'radiogroup', 'aria-label': 'Opponent' });
+    const about = el('p.about', { role: 'status' }, levels[this.settings.level].about);
+    const settings = el('div.more', {}, this.settingsRow(false), el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
+    settings.hidden = !this.settingsOpen;
+    const toggle = this.button('Settings', () => {
+      this.settingsOpen = !this.settingsOpen;
+      settings.hidden = !this.settingsOpen;
+      toggle.setAttribute('aria-expanded', String(this.settingsOpen));
+    });
+    toggle.setAttribute('aria-expanded', String(this.settingsOpen));
     for (const id of Object.keys(levels) as LevelId[]) {
-      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(this.settings.level === id) }, el('b', {}, levels[id].name), el('span', {}, levels[id].about));
+      const b = el('button', { type: 'button', role: 'radio', 'aria-checked': String(this.settings.level === id) }, levels[id].name);
       b.onclick = () => {
         this.settings.level = id;
         this.save();
         for (const other of list.children) other.setAttribute('aria-checked', String(other === b));
+        about.textContent = levels[id].about;
       };
       list.append(b);
     }
     this.show('start',
-      el('h1', {}, 'Sungrid 2035'),
-      el('p.lead', {}, 'Italy. Two companies, one valley. Build a base, keep its grid alive and take the other one apart.'),
-      list,
-      el('div.row', {}, this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'), this.button('Play online', () => this.onOnline?.()), this.button('How to play', () => this.showHelp(() => this.showStart()))),
-      this.settingsRow(false),
-      el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
+      el('div.title', {}, el('h1', {}, 'Sungrid 2035'), el('p.lead', {}, 'Two companies, one valley. Keep your grid alive and take the other one apart.')),
+      el('div.begin', {},
+        list, about,
+        this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'),
+        el('div.row', {}, this.button('Play online', () => this.onOnline?.()), this.button('How to play', () => this.showHelp(() => this.showStart())), toggle),
+        settings));
   }
 
   /** `waiting`: the other player cannot be reached right now, so nobody can give up. */
@@ -144,7 +159,17 @@ export class Menu {
   }
 
   private showHelp(back: () => void): void {
-    const keys: [string, string][] = [
+    const fingers: [string, string][] = [
+      ['Tap', 'Select. With units selected: move, attack, collect scrap or repair'],
+      ['Tap twice', 'Select all of that type on screen'],
+      ['Drag', 'Move the map'],
+      ['Pinch', 'Zoom'],
+      ['Hold, then drag', 'Draw a frame around units'],
+      ['Army', 'Select the fighters on screen. Again: all of them'],
+      ['Build', 'Tap a card, then Build. Move the building with your finger, then Build here'],
+      ['Power', 'Cables, supply and use'],
+    ];
+    const keys: [string, string][] = window.matchMedia('(pointer: coarse)').matches ? fingers : [
       ['Left click, drag', 'Select. Double click takes all of that type on screen, Shift adds'],
       ['Right click', 'Move, attack, collect scrap, repair, or set a gathering point'],
       ['A, then click', 'Attack-move: fight everything on the way'],
@@ -183,6 +208,12 @@ export class Menu {
       this.save();
       location.reload();
     };
+    const panels = el('select', { id: 'panels' }, el('option', { value: 'sidebar' }, 'Sidebar'), el('option', { value: 'corners' }, 'In the corners'));
+    panels.value = settings.panels;
+    panels.onchange = () => {
+      settings.panels = panels.value as Settings['panels'];
+      this.save();
+    };
     const volume = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings.volume), id: 'volume' });
     volume.oninput = () => {
       settings.volume = Number(volume.value);
@@ -201,7 +232,7 @@ export class Menu {
       this.save();
     };
     return el('div.settings', {},
-      el('label', { for: 'quality' }, 'Picture', quality), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
+      el('label', { for: 'quality' }, 'Picture', quality), el('label.panels', { for: 'panels' }, 'Panels', panels), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
   }
 
   save(): void {
