@@ -4,12 +4,12 @@ import type { FactionId } from '../sim/types.ts';
 import type { AlertKind } from '../sim/world.ts';
 
 /** In the order of the build panel. The Headquarters cannot be built and pipelines are laid from their outpost. */
-const buildOrder = (hub: string, last: string, sixth: string, ...more: string[]) => ['solarField', 'batteryHall', 'salvageYard', 'barracks', 'vehicleWorks', sixth, 'gunTurret', 'laser', hub, 'fuelOutpost', 'gasPlant', last, 'gridLink', ...more];
+const buildOrder = (hub: string, last: string, sixth: string, ...more: string[]) => ['solarField', 'batteryHall', 'salvageYard', 'barracks', 'vehicleWorks', sixth, 'gunTurret', 'laser', hub, 'fuelOutpost', 'gasPlant', last, 'gridLink', ...more, 'sensorMast'];
 export const BUILD_ORDER: Record<FactionId, string[]> = { consortium: buildOrder('switchyard', 'hydrogenPlant', 'dronePad', 'dataCentre', 'swarmHangar'), assembly: buildOrder('gridNode', 'windTurbine', 'dataCentre') };
 const trainOrder = (breaker: string, ...more: string[]) => ['rifle', 'missile', 'engineer', 'buggy', 'carrier', breaker, 'hauler', ...more];
-export const TRAIN_ORDER: Record<FactionId, string[]> = { consortium: trainOrder('tank', 'drone', 'jammer', 'railTank', 'swarm'), assembly: trainOrder('raider', 'swarmTruck', 'jammer') };
-/** Position in the panel decides the key. Leaves out the letters with a fixed meaning, and Y and Z, which trade places between keyboards. */
-export const PANEL_KEYS = ['q', 'w', 'e', 'r', 't', 'u', 'i', 'o', 'p', 'd', 'f', 'c', 'x', 'j', '0'];
+export const TRAIN_ORDER: Record<FactionId, string[]> = { consortium: trainOrder('tank', 'drone', 'jammer', 'railTank', 'swarm'), assembly: trainOrder('raider', 'swarmTruck', 'jammer', 'batteryTruck') };
+/** Position in the panel decides the key. Leaves out the letters with a fixed meaning. Y and Z trade places between keyboards, so both of them are the last one. */
+export const PANEL_KEYS = ['q', 'w', 'e', 'r', 't', 'u', 'i', 'o', 'p', 'd', 'f', 'c', 'x', 'j', '0', 'z'];
 
 export const TRAINERS: Record<string, string> = Object.fromEntries(
   Object.values(TRAIN_ORDER).flat().map((unit) => [unit, Object.keys(rules.buildings).find((b) => rules.buildings[b]!.trains?.includes(unit))!]),
@@ -30,6 +30,9 @@ export function alertText(alert: AlertKind, type: string | undefined): string {
     case 'shortage': return 'Power shortage: buildings are being switched off';
     case 'blackout': return 'Blackout in part of the base';
     case 'cloudsComing': return `Clouds in ${seconds(rules.match.weather.warningTicks)} seconds. Solar output will drop`;
+    case 'cloudsEarly': return `Forecast: clouds within ${seconds(rules.match.weather.earlyWarningTicks)} seconds`;
+    case 'hackReady': return 'Cyber attack ready';
+    case 'hacked': return `Cyber attack: ${name} is off for a while`;
     case 'enemyCharging': return 'The enemy is halfway to a Grid Lockdown. Their Battery Halls are on the map';
     case 'blocked': return 'Something we cannot see is in the way';
     case 'cloudsGone': return 'The sky is clearing';
@@ -45,7 +48,7 @@ export function alertText(alert: AlertKind, type: string | undefined): string {
 }
 
 export const ALERT_TONE: Partial<Record<AlertKind, 'bad' | 'good'>> = {
-  baseAttack: 'bad', unitAttack: 'bad', haulerAttack: 'bad', buildingLost: 'bad', shortage: 'bad', blackout: 'bad', noFuel: 'bad', scrapLow: 'bad', blocked: 'bad', enemyCharging: 'bad',
+  baseAttack: 'bad', unitAttack: 'bad', haulerAttack: 'bad', buildingLost: 'bad', shortage: 'bad', blackout: 'bad', noFuel: 'bad', hacked: 'bad', hackReady: 'good', scrapLow: 'bad', blocked: 'bad', enemyCharging: 'bad',
   enemyLockdown: 'bad', lockdownStop: 'bad', buildingDone: 'good', cloudsGone: 'good', lockdownStart: 'good', enemyLockdownStop: 'good', unitReady: 'good',
 };
 

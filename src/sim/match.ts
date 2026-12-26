@@ -1,10 +1,11 @@
 // A match: orders go in, the world moves on, ten times a second.
 import { settle, stepDefences, stepFighter } from './combat.ts';
 import { build, builds, finish, layPipeline, sell, stepBuildings } from './construction.ts';
-import { stepEngineer, stepHauler, stepRearming, stepTanker } from './economy.ts';
+import { plugIn, stepEngineer, stepHauler, stepRearming, stepTanker, stepTruck } from './economy.ts';
 import { floorDiv, mixHash } from './int.ts';
 import { cellMiddle } from './map.ts';
 import { formation, keepApart, startMoving } from './movement.ts';
+import { choose, hack, stepProgrammes } from './programmes.ts';
 import { stepLockdown, stepMarket, stepRent, stepPower, rustWrecks, stepWeather, updateSight } from './surroundings.ts';
 import { CELL_CM, type FactionId, type MapData, type Order, type PlayerId, type Rules } from './types.ts';
 import { World, type Building, type Unit } from './world.ts';
@@ -125,6 +126,12 @@ export class Match {
       case 'market':
         world.players[player].grid.sellFirst = order.sellFirst;
         break;
+      case 'programme':
+        choose(world, player, order.grid);
+        break;
+      case 'hack':
+        hack(world, player, order.target);
+        break;
       case 'surrender':
         this.result = { winner: player === 0 ? 1 : 0, how: 'surrender' };
         break;
@@ -141,9 +148,13 @@ export class Match {
     stepWeather(world);
     rustWrecks(world);
     stepBuildings(world);
-    for (const p of world.players) stepPower(world, p);
+    for (const p of world.players) {
+      plugIn(world, p);
+      stepPower(world, p);
+    }
     stepMarket(world);
     for (const p of world.players) stepRent(world, p);
+    for (const p of world.players) stepProgrammes(world, p);
     stepDefences(world);
     for (const u of [...world.units.values()]) if (u.hp > 0) this.stepUnit(u);
     keepApart(world);
@@ -160,7 +171,7 @@ export class Match {
     for (const s of world.scrap.values()) h = mixHash(h, s);
     for (const p of world.players) {
       const { nodes, cables, switchTimers, defenceFirst, sellFirst } = p.grid;
-      h = mixHash(h, [p.faction, p.milliCredits, p.lockdownTicks, p.exposed, nodes, cables, switchTimers, defenceFirst, sellFirst, [...p.known.values()]]);
+      h = mixHash(h, [p.faction, p.milliCredits, p.lockdownTicks, p.exposed, p.gridProgramme, p.hackCharge, nodes, cables, switchTimers, defenceFirst, sellFirst, [...p.known.values()]]);
       for (let c = 0, bits = 0; c < p.explored.length; c++) {
         bits = (bits << 1) | p.explored[c]!;
         if (c % 32 === 31) h = mixHash(h, bits);
@@ -219,6 +230,7 @@ export class Match {
     else if (type.cargo) stepHauler(world, u);
     else if (type.repairPerTick) stepEngineer(world, u);
     else if (type.weapon) stepFighter(world, u, type.weapon);
+    else stepTruck(world, u);
   }
 
   private checkVictory(): void {

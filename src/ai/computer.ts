@@ -1,6 +1,7 @@
 // The computer opponent. It sees what a player sees and answers with the same orders a player gives.
 import { ceilDiv, distance, floorDiv, mixHash, nextRandom, permille } from '../sim/int.ts';
-import { usesGrid } from '../sim/construction.ts';
+import { builds, usesGrid } from '../sim/construction.ts';
+import { hackable } from '../sim/programmes.ts';
 import { CELL_CM, type FactionId, type Order, type PlayerId, type UnitType } from '../sim/types.ts';
 import type { Unit, World } from '../sim/world.ts';
 import { Eyes, type KnownBuilding, type Point } from './eyes.ts';
@@ -41,21 +42,21 @@ type Plan = [type: string, count: number][];
 
 const OPENING: Plan = [['barracks', 1], ['gunTurret', 1], ['solarField', 2], ['vehicleWorks', 1]];
 const CLEAN: Plan = [
-  ['switchyard', 2], ['batteryHall', 1], ['solarField', 3], ['gridLink', 1], ['dataCentre', 1], ['swarmHangar', 1], ['vehicleWorks', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
+  ['switchyard', 2], ['batteryHall', 1], ['solarField', 3], ['gridLink', 1], ['dataCentre', 1], ['swarmHangar', 1], ['vehicleWorks', 2], ['laser', 1], ['sensorMast', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
   ['solarField', 4], ['gunTurret', 2], ['hydrogenPlant', 1], ['laser', 2], ['solarField', 5], ['laser', 4], ['vehicleWorks', 3], ['solarField', 7], ['batteryHall', 7], ['solarField', 9],
 ];
 const FOSSIL: Plan = [
-  ['switchyard', 2], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['dataCentre', 1], ['swarmHangar', 1], ['vehicleWorks', 2], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
+  ['switchyard', 2], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['dataCentre', 1], ['swarmHangar', 1], ['vehicleWorks', 2], ['gunTurret', 2], ['laser', 1], ['sensorMast', 1], ['salvageYard', 2], ['dronePad', 1],
   ['gasPlant', 2], ['gunTurret', 3], ['laser', 2], ['batteryHall', 1], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['laser', 3], ['vehicleWorks', 3], ['batteryHall', 7], ['solarField', 6],
 ];
 
 // Turbines carry it through clouds, so batteries and further Solar Fields can wait.
 const ASSEMBLY_CLEAN: Plan = [
-  ['gridNode', 3], ['windTurbine', 1], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['windTurbine', 3], ['laser', 1], ['salvageYard', 2], ['gridNode', 4], ['batteryHall', 1],
+  ['gridNode', 3], ['windTurbine', 1], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['windTurbine', 3], ['laser', 1], ['sensorMast', 1], ['salvageYard', 2], ['gridNode', 4], ['batteryHall', 1],
   ['windTurbine', 5], ['gunTurret', 2], ['gridNode', 6], ['laser', 2], ['solarField', 3], ['vehicleWorks', 3], ['laser', 4], ['gridNode', 8], ['solarField', 6], ['batteryHall', 7], ['solarField', 9],
 ];
 const ASSEMBLY_FOSSIL: Plan = [
-  ['gridNode', 3], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['gridNode', 4], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2],
+  ['gridNode', 3], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['gridNode', 4], ['gunTurret', 2], ['laser', 1], ['sensorMast', 1], ['salvageYard', 2],
   ['gasPlant', 2], ['gridNode', 6], ['gunTurret', 3], ['laser', 2], ['windTurbine', 3], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['gridNode', 8], ['laser', 3], ['vehicleWorks', 3], ['batteryHall', 7], ['solarField', 6],
 ];
 
@@ -75,7 +76,7 @@ const HALLS_FOR_CLOUDS = 2;
 /** How much a loss would hurt: the reason this game is about choosing the right building. */
 const TARGET_WORTH: Record<string, number> = {
   switchyard: 100, gasPlant: 80, batteryHall: 60, pipeline: 70, fuelOutpost: 75, hydrogenPlant: 55, solarField: 45, vehicleWorks: 70, headquarters: 40,
-  dataCentre: 90, swarmHangar: 60, gridNode: 50, windTurbine: 30, gridLink: 65, barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
+  dataCentre: 90, swarmHangar: 60, gridNode: 50, windTurbine: 30, gridLink: 65, barracks: 45, dronePad: 50, salvageYard: 60, sensorMast: 35, laser: 15, gunTurret: 5,
 };
 
 /** Credits in a wreck that are worth sending a hauler for. */
@@ -102,6 +103,10 @@ const NEARLY_CREDITS = 700;
 const JAMMERS = 2;
 const DRONES_REMEMBERED_TICKS = 1800;
 
+/** What it switches off when its army arrives, or when it is attacked itself, and how close the army has to be. */
+const HACK_WORTH: Record<string, number> = { laser: 100, dataCentre: 60, vehicleWorks: 30 };
+const HACK_NEAR_CM = 6500;
+
 /** With an army worth this much it saves for the next Swarm. */
 const ENOUGH_FOR_SWARMS_CREDITS = 2000;
 /** Swarms it keeps, and how far they stay from Jammers and from buildings that shoot at drones. */
@@ -119,6 +124,7 @@ export class Computer {
   /** Seeded like the match, so its choices can be replayed. */
   rng: number;
   private readonly level: ComputerLevel;
+  private readonly faction: FactionId;
   private readonly way: (typeof WAYS)[FactionId];
   private readonly plan: Plan;
   /** Wants to win by energy: it defends itself and leaves the enemy alone. */
@@ -149,6 +155,7 @@ export class Computer {
     this.player = player;
     this.level = level;
     this.rng = seed | 0;
+    this.faction = faction;
     this.way = WAYS[faction];
     this.plan = [...OPENING, ...(nextRandom(this, 2) === 0 ? this.way.clean : this.way.fossil)];
     this.nextAttack = level.firstAttackTicks;
@@ -168,7 +175,7 @@ export class Computer {
   think(world: World): Order[] {
     if ((world.tick + this.player * 5) % this.level.thinkEveryTicks !== 0) return [];
     const eyes = new Eyes(world, this.player);
-    return [...this.construct(eyes), ...this.recruit(eyes), ...this.maintain(eyes), ...this.trade(eyes), ...this.salvage(eyes), ...this.scout(eyes), ...this.command(eyes), ...this.fly(eyes), ...this.swarm(eyes)];
+    return [...this.construct(eyes), ...this.recruit(eyes), ...this.maintain(eyes), ...this.trade(eyes), ...this.salvage(eyes), ...this.scout(eyes), ...this.command(eyes), ...this.hack(eyes), ...this.fly(eyes), ...this.swarm(eyes)];
   }
 
   // ---- base
@@ -251,7 +258,8 @@ export class Computer {
     const home = eyes.home;
     const enemy = eyes.enemyStart;
     let from = home;
-    if (kind.weapon) {
+    if (kind.sensorCm) from = towards(home, enemy, 4200);
+    else if (kind.weapon) {
       // Guard what stands outside first, then the front of the base.
       const guards = eyes.buildings((t) => t.weapon !== undefined);
       const alone = eyes.buildings((t) => t.offGrid === 'well' || t.exportKw !== undefined).find((o) => !guards.some((g) => near(eyes.middle(g), eyes.middle(o), 5000)));
@@ -371,6 +379,8 @@ export class Computer {
     const breakers = count(breaker);
     if (enemies.some((e) => e.type.armour === 'air')) this.metDrones = eyes.tick;
     if (this.level.usesDrones && eyes.tick - this.metDrones < DRONES_REMEMBERED_TICKS && count('jammer') < JAMMERS) train('vehicleWorks', 'jammer');
+    // It parks where it leaves the works, which is close enough to join the grid.
+    if (eyes.count('dataCentre') > 0 && builds(eyes.rules, this.faction, 'batteryTruck') && count('batteryTruck') === 0) train('vehicleWorks', 'batteryTruck');
     if (eyes.online && eyes.count('swarmHangar') > 0 && count('swarm') < SWARMS) {
       const price = eyes.rules.units.swarm!.credits;
       if (!train('swarmHangar', 'swarm') && credits < price + this.level.spareCredits && worth > ENOUGH_FOR_SWARMS_CREDITS && !this.threat(eyes)) return orders;
@@ -547,6 +557,15 @@ export class Computer {
       return worth - floorDiv(gap(k, from), 400);
     };
     return best(known, score);
+  }
+
+  /** A cyber attack opens the way for its army: a Laser close to where it fights. At home it slows the attackers down. */
+  private hack(eyes: Eyes): Order[] {
+    if (!eyes.hackReady || eyes.credits < eyes.rules.match.hack.credits) return [];
+    const wave = this.army(eyes).filter((u) => this.wave.has(u.id));
+    const besieged = this.threat(eyes) !== undefined;
+    const goal = best(eyes.knownBuildings().filter((k) => hackable(k.kind) && HACK_WORTH[k.type] && (wave.some((u) => gap(u, k) < HACK_NEAR_CM) || (besieged && k.kind.brain))), (k) => HACK_WORTH[k.type]!);
+    return goal ? [{ kind: 'hack', target: goal.id }] : [];
   }
 
   private fly(eyes: Eyes): Order[] {

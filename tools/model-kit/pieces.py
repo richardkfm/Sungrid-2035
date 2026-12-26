@@ -271,3 +271,8 @@ def optic(p, x, y, z, s=1.): turned(p, (x, y, z), UP, [(.24 * s, 0), (.24 * s, .
 
 def canister(p, x, y, z, m='milD', w=.2, d=.38, h=.46):
     block(p, x, y, z, w, d, h, m, .04); p.box(x, y, z + h, w * .3, d * .55, .04, 'gun'); p.box(x, y - d * .5, z + h * .15, w * .5, .015, h * .6, 'gun')
+
+def reel(p, x, y, z, r=.6, w=.7, m='dark', flange='sandD'):
+    for s in (-1, 1): turned(p, (x + s * w / 2, y, z), (s, 0, 0), [(r, 0), (r, .06), (r * .3, .06), (r * .3, .12)], flange, 18, False)
+    turned(p, (x - w / 2, y, z), (1, 0, 0), [(r * .78, 0), (r * .78, w)], m, 16)
+    [turned(p, (x - w / 2 + w * (i + .5) / 6 - .03, y, z), (1, 0, 0), [(r * .8, 0), (r * .82, .03), (r * .8, .06)], 'gun', 16, True, (False, False)) for i in range(6)]

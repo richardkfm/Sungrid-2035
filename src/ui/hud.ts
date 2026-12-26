@@ -14,6 +14,7 @@ import { ALERT_TONE, BUILD_ORDER, PANEL_KEYS, TRAINERS, TRAIN_ORDER, alertText, 
 interface Card {
   button: HTMLButtonElement;
   badge: HTMLElement;
+  key: HTMLElement;
   bar: HTMLElement;
 }
 
@@ -54,6 +55,8 @@ export class Hud {
   private readonly feed = el('div.feed', { 'aria-live': 'polite' });
   private readonly chosen = el('section.chosen.panel');
   private readonly lockdown = el('div.lockdown');
+  /** Is there while a cyber attack waits for its target, so that nobody has to look for the Data Centre in a fight. */
+  private readonly hack = el('button.hack', { type: 'button', title: 'Choose an enemy building that goes off for a while' }, icon('hack'), `Cyber attack (${rules.match.hack.credits})`);
   private readonly mode = el('div.mode.panel');
   private readonly labels = el('div.labels');
   private readonly banner = el('div.banner', { role: 'status' });
@@ -118,12 +121,16 @@ export class Hud {
     };
     this.panels = { build: el('div.cards'), train: el('div.cards') };
     for (const tab of ['build', 'train'] as const) {
-      Object.values(tab === 'build' ? BUILD_ORDER : TRAIN_ORDER).forEach((order) => order.forEach((type, i) => this.cards.has(type) || this.panels[tab].append(this.card(tab, type, PANEL_KEYS[i]!))));
+      Object.values(tab === 'build' ? BUILD_ORDER : TRAIN_ORDER).forEach((order) => order.forEach((type) => this.cards.has(type) || this.panels[tab].append(this.card(tab, type))));
     }
     this.dock = el('aside.dock.panel', { 'aria-label': 'Build and train' }, el('div.tabs', {}, pick('build'), pick('train'), powerView()), this.panels.build, this.panels.train);
     const cancel = el('button', { type: 'button' }, 'Cancel');
     cancel.onclick = () => {
       game.dropTools();
+    };
+    this.hack.onclick = () => {
+      sound.click();
+      game.takeTool('hack');
     };
     this.placeButton.onclick = () => this.onPlaceHere?.();
     this.confirm.append(cancel, this.placeButton);
@@ -136,7 +143,7 @@ export class Hud {
     this.selectionBox.hidden = this.chosen.hidden = this.gridPanel.hidden = this.steps.hidden = this.lockdown.hidden = this.banner.hidden = this.versus.hidden = true;
     this.mapSlot.classList.add('panel');
     // The map and the selection come after the dock, because the open dock hides them on a small screen.
-    this.root.append(this.labels, this.selectionBox, ...top, el('div.left', {}, this.versus, this.lockdown, this.feed, this.gridPanel, this.steps), this.mode, this.banner,
+    this.root.append(this.labels, this.selectionBox, ...top, el('div.left', {}, this.versus, this.lockdown, this.hack, this.feed, this.gridPanel, this.steps), this.mode, this.banner,
       this.dock, this.mapSlot, this.chosen, this.tip, el('nav.pads', {}, pick('build'), pick('train'), powerView(), army), this.confirm);
     // Clicks on panels must not leave the keyboard focus on a button, or Space would press it again.
     this.root.addEventListener('click', () => (document.activeElement as HTMLElement | null)?.blur());
@@ -144,7 +151,11 @@ export class Hud {
 
   reset(): void {
     // In the order of the keys on them. The other faction's cards wait outside of the page.
-    for (const [tab, order] of [['build', BUILD_ORDER], ['train', TRAIN_ORDER]] as const) this.panels[tab].replaceChildren(...order[this.game.faction].map((type) => this.cards.get(type)!.button));
+    for (const [tab, order] of [['build', BUILD_ORDER], ['train', TRAIN_ORDER]] as const) this.panels[tab].replaceChildren(...order[this.game.faction].map((type, i) => {
+      const { button, key } = this.cards.get(type)!;
+      setText(key, PANEL_KEYS[i]!.toUpperCase());
+      return button;
+    }));
     this.feed.replaceChildren();
     this.shownCredits = 0;
     this.earnings = [];
@@ -174,7 +185,7 @@ export class Hud {
 
   events(events: GameEvent[]): void {
     for (const e of events) {
-      if (e.kind !== 'alert' || e.alert === 'unitReady') continue;
+      if (e.kind !== 'alert' || e.alert === 'unitReady' || e.alert === 'hackReady') continue;
       const text = alertText(e.alert, e.type);
       // The same news again replaces the older line instead of filling the list.
       for (const old of [...this.feed.children]) if (old.textContent === text) old.remove();
@@ -197,6 +208,8 @@ export class Hud {
     n.units.classList.toggle('bad', view.unitCount >= rules.match.unitLimit);
     setText(n.time, clock(view.tick));
     this.updateLockdown(view);
+    this.hack.hidden = !view.online || view.gridProgramme || view.hackCharge < rules.match.hack.chargeTicks;
+    this.hack.setAttribute('aria-pressed', String(this.game.tool === 'hack'));
     this.updateCards(view);
     this.updateTip(view);
     this.updateChosen(view);
@@ -213,6 +226,7 @@ export class Hud {
     else if (placing && !this.placeJoins) this.showMode(`${nameOf(placing)}: no cable reaches this place, it will not join your grid`, true);
     else if (placing) this.showMode(touch ? `Move the ${nameOf(placing)} with your finger, or tap a place` : `Choose a place for the ${nameOf(placing)}. Shift keeps building, right click cancels`, false);
     else if (aiming) this.showMode(this.game.squad.length === 0 ? 'Choose where new units gather' : `${touch ? 'Tap' : 'Click'} where to attack. Units fight everything on the way`, false);
+    else if (tool === 'hack') this.showMode(`Cyber attack: ${touch ? 'tap' : 'click'} an enemy building. Hubs and the Headquarters are out of reach`, false);
     else if (tool) this.showMode(`${tool === 'sell' ? 'Sell' : 'Repair'}: ${touch ? 'tap' : 'click'} your buildings${touch ? '' : '. Right click ends it'}`, false);
     else this.mode.hidden = true;
   }
@@ -224,10 +238,10 @@ export class Hud {
     if (view) {
       const dark = new Set(view.grid.islands.filter((i) => i.dark).flatMap((i) => i.members));
       for (const b of view.buildings) {
-        if (b.owner !== view.player || !b.done) continue;
+        if (!b.done || (b.owner !== view.player && b.hackedTicks === 0)) continue;
         const kind = rules.buildings[b.type]!;
         // Without the power view only trouble is marked.
-        const text = power ? powerText(b, kind, dark.has(b.id), view) : kind.load && !b.lit ? (['No power', 'off'] as const) : undefined;
+        const text = b.hackedTicks > 0 ? ([`Hacked, ${secondsOf(b.hackedTicks)} s`, 'off'] as const) : power ? powerText(b, kind, dark.has(b.id), view) : kind.load && !b.lit ? (['No power', 'off'] as const) : undefined;
         const at = text && place(b);
         if (!at) continue;
         const label = (this.labelPool[used] ??= this.labels.appendChild(el('span')));
@@ -246,13 +260,14 @@ export class Hud {
     this.mode.classList.toggle('bad', bad);
   }
 
-  private card(tab: 'build' | 'train', type: string, key: string): HTMLElement {
+  private card(tab: 'build' | 'train', type: string): HTMLElement {
     const kind = rules.buildings[type] ?? rules.units[type]!;
     const badge = el('em');
+    const key = el('kbd');
     const bar = el('i');
     const button = el('button.card', { type: 'button', 'data-type': type },
       bar, el('img', { src: this.portraits.get(type) ?? '', alt: '', draggable: 'false' }),
-      el('span.name', {}, kind.name), el('span.cost', {}, kind.credits.toLocaleString('en')), powerMark(type), el('kbd', {}, key.toUpperCase()), badge);
+      el('span.name', {}, kind.name), el('span.cost', {}, kind.credits.toLocaleString('en')), powerMark(type), key, badge);
     button.onclick = (e) => {
       this.sound.click();
       // A finger cannot hover, so the first tap shows what the card is.
@@ -265,7 +280,7 @@ export class Hud {
     };
     button.onpointerenter = (e) => e.pointerType === 'mouse' && !COMPACT.matches && this.look(type);
     button.onpointerleave = (e) => e.pointerType === 'mouse' && !COMPACT.matches && this.look(undefined);
-    this.cards.set(type, { button, badge, bar });
+    this.cards.set(type, { button, badge, key, bar });
     return button;
   }
 
@@ -293,6 +308,8 @@ export class Hud {
     if (b?.earnsPerMinute) facts.push(`+${b.earnsPerMinute} Credits a minute`);
     if (b?.exportKw && this.game.view) facts.push(`A MW brings ${priceText(this.game.view.priceMilli)} Credits a minute right now`);
     if (b?.lockdown && this.game.view?.lockdown.wins === false) facts.push('This match is played without Grid Lockdown');
+    if (b?.sensorCm) facts.push(`Sees ${b.sensorCm / 100} m`);
+    if (u?.store) facts.push(`Holds enough for ${Math.round(u.store.capacityKwTicks / u.store.dischargeKw / rules.match.ticksPerSecond)} s at full power`);
     if (b?.load) facts.push(`Uses ${megawatts(b.load.kw)} MW`);
     if (u?.weapon) {
       const best = (['infantry', 'light', 'heavy', 'air', 'building'] as const).filter((a) => u.weapon!.vs[a] >= 1000).map((a) => ({ infantry: 'infantry', light: 'light vehicles', heavy: 'tanks', air: 'drones', building: 'buildings' })[a]);
@@ -411,7 +428,7 @@ export class Hud {
     else if (scrap) key = String(scrap.id);
     else if (building) {
       const { type, done, hp, queue, running, repairing } = building;
-      key = [building.id, done, done && hp >= rules.buildings[type]!.hp, queue, running, repairing, view.grid.sellFirst, this.hasPipeline(building), view.credits >= rules.buildings.pipeline!.credits].join();
+      key = [building.id, done, done && hp >= rules.buildings[type]!.hp, queue, running, repairing, view.grid.sellFirst, view.gridProgramme, this.hasPipeline(building), view.credits >= rules.buildings.pipeline!.credits].join();
     }
     else key = '';
     if (key !== this.chosenKey) {
@@ -460,6 +477,7 @@ export class Hud {
     const facts = [`${u.hp} / ${kind.hp} health`];
     if (u.owner === view.player && kind.cargo) facts.push(`${u.cargo} Credits of scrap`);
     if (u.owner === view.player && kind.ammo) facts.push(`${u.ammo} / ${kind.ammo} ${kind.salvo ? 'drones' : 'missiles'}`);
+    if (u.owner === view.player && kind.store) facts.push(`${Math.round((u.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% charged`, u.plugged ? 'part of your grid' : 'park it beside a building');
     if (u.owner === view.player && kind.offlinePermille && !view.online) facts.push('slow without a Data Centre');
     return [facts.join(' · '), u.hp / kind.hp];
   }
@@ -469,7 +487,9 @@ export class Hud {
     if (!b.done) return [`Under construction, ${Math.floor(b.progress / 10)}%`, b.progress / 1000];
     const facts = [`${Math.max(0, b.hp)} / ${kind.hp} health`];
     if (b.owner === view.player) {
-      if (!b.lit) facts.push('no power');
+      if (b.hackedTicks > 0) facts.push(`hacked, back in ${secondsOf(b.hackedTicks)} s`);
+      else if (!b.lit) facts.push('no power');
+      if (kind.brain && b.lit) facts.push(programmeText(view));
       if (kind.store) facts.push(`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% charged`);
       if (kind.fuelKw) facts.push(`${megawatts(b.outputKw)} MW`);
       if (kind.earnsPerMinute && b.lit) facts.push(`+${kind.earnsPerMinute} Credits a minute`);
@@ -508,6 +528,15 @@ export class Hud {
       if (b.done) act(b.repairing ? 'Stop repair' : 'Repair', 'Costs a few Credits while it runs. K repairs several with a click each', () => game.order({ kind: 'repair', building: b.id, on: !b.repairing }), !b.repairing && b.hp >= kind.hp);
       if (kind.fuelKw && b.done) act(b.running ? 'Shut down' : 'Start up', 'A stopped Gas Plant burns no fuel and costs nothing', () => game.order({ kind: 'setRunning', building: b.id, running: !b.running }));
       if (kind.exportKw && b.done) act(view.grid.sellFirst ? 'Fill batteries first' : 'To market first', view.grid.sellFirst ? 'Fill your stores first and sell the rest (M)' : 'Sell surplus first, and store only the rest (M)', () => game.switchMarket());
+      if (kind.brain && b.done) {
+        const { hack, weather } = rules.match;
+        const other = (label: string, title: string, grid: boolean) => {
+          act(label, title, () => game.order({ kind: 'programme', grid }));
+          actions.lastElementChild!.setAttribute('aria-pressed', String(view.gridProgramme === grid));
+        };
+        other('Command', `Prepares a cyber attack in ${secondsOf(hack.chargeTicks)} s. It switches an enemy building off for ${secondsOf(hack.ticks)} s, or for ${secondsOf(hack.guardedTicks)} s when the enemy has a running Data Centre`, false);
+        other('Forecast', `Warns of clouds ${secondsOf(weather.earlyWarningTicks)} s ahead instead of ${secondsOf(weather.warningTicks)} s. What was prepared for a cyber attack is lost`, true);
+      }
       if (kind.offGrid === 'well' && b.done && !this.hasPipeline(b)) {
         const { credits, about } = rules.buildings.pipeline!;
         act(`Lay pipeline (${credits})`, about, () => (game.ownBuildings.some((o) => rules.buildings[o.type]!.fuelKw) ? game.order({ kind: 'pipeline', outpost: b.id }) : this.refuse('Needs a Gas Plant')), view.credits < credits);
@@ -571,10 +600,12 @@ export class Hud {
     }
     if (!key) return;
     setText(this.gridPrice, linked ? saleText(view) : `Market: ${priceText(view.priceMilli)} Credits per MW a minute. A Grid Link sells your surplus`);
+    const trucks = new Set(this.game.ownUnits.filter((u) => u.plugged).map((u) => u.id));
     islands.forEach((i, n) => {
+      const size = i.members.filter((id) => !trucks.has(id)).length;
       const row = this.gridList.children[n] ?? this.gridList.appendChild(el('li', {}, el('b'), el('span')));
       row.className = i.dark ? 'dark' : '';
-      setText(row.children[0] as HTMLElement, islands.length > 1 ? `Part ${n + 1}, ${i.members.length} ${i.members.length === 1 ? 'building' : 'buildings'}` : `One grid, ${i.members.length} buildings`);
+      setText(row.children[0] as HTMLElement, islands.length > 1 ? `Part ${n + 1}, ${size} ${size === 1 ? 'building' : 'buildings'}` : `One grid, ${size} buildings`);
       setText(row.children[1] as HTMLElement, i.dark ? 'Dark. It restarts by itself once it has supply' : `${megawatts(i.supplyKw)} MW supply, ${megawatts(i.usedKw)} of ${megawatts(i.wantedKw)} MW used${i.storeKw > 500 ? `, ${megawatts(i.storeKw)} MW from storage` : ''}`);
     });
     while (this.gridList.children.length > islands.length) this.gridList.lastElementChild!.remove();
@@ -611,6 +642,14 @@ export class Hud {
     this.steps.replaceChildren(el('div.title', {}, el('h2', {}, 'First steps'), close),
       el('ol', {}, ...list.map(([text, done], i) => el('li', { class: done ? 'done' : i === next ? 'next' : '' }, text))));
   }
+}
+
+const secondsOf = (ticks: number): number => Math.ceil(ticks / rules.match.ticksPerSecond);
+
+function programmeText(view: PlayerView): string {
+  if (view.gridProgramme) return 'forecasts clouds';
+  const left = rules.match.hack.chargeTicks - view.hackCharge;
+  return left > 0 ? `cyber attack in ${secondsOf(left)} s` : 'cyber attack ready';
 }
 
 const soldBy = (view: PlayerView): number => view.grid.islands.reduce((sum, i) => sum + i.soldKw, 0);

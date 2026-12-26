@@ -140,6 +140,8 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .hud .alert.bad, .hud .alert.bad:hover { background: var(--alarm); color: #fff }
 .alert.bad .icon { color: #fff }
 .lockdown { background: #285a80; border-radius: 10px; padding: 7px 14px; font-size: 17px; font-weight: 600 }
+.hack { display: flex; align-items: center; gap: 8px; min-height: 42px; background: #7a3d1c; color: #fff; font-weight: 600 }
+.hack[aria-pressed='true'] { background: var(--act); color: #14181c }
 .hud .lockdown.bad { background: var(--alarm); color: #fff }
 .steps { width: 270px }
 .steps .title { display: flex; justify-content: space-between; align-items: center }
@@ -214,7 +216,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 
 /* The classic layout for a large screen: Credits, map and cards in one bar on the right. The other layout has them in the corners. */
 @media (min-width: 900px) and (min-height: 500px) {
-  .sidebar { --side: 312px; --map: clamp(110px, 100vh - 505px, 288px) }
+  .sidebar { --side: 312px; --map: clamp(110px, 100vh - 555px, 288px) }
   .sidebar.playing .world { width: calc(100% - var(--side)) }
   .sidebar .labels { right: var(--side) }
   .sidebar .dock { top: 0; right: 0; bottom: 0; width: var(--side); border-radius: 0; padding: calc(var(--map) + 62px) 12px 12px; display: flex; flex-direction: column }
@@ -226,7 +228,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
   .sidebar .tabs { grid-template-columns: repeat(3, 1fr) }
   .sidebar .tabs button { display: flex; justify-content: center; align-items: center; gap: 5px; min-height: 44px; font-size: 16px }
   .sidebar .tabs .icon { width: 20px; height: 20px }
-  .sidebar .cards { flex: 1; min-height: 0; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(5, minmax(0, 96px)) }
+  .sidebar .cards { flex: 1; min-height: 0; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(0, 96px) }
   .sidebar .card { min-height: 0 }
   .sidebar .card img { height: calc(100% - 32px) }
   .sidebar .card .name { font-size: 13px }

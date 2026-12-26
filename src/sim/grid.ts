@@ -15,7 +15,12 @@ export interface GridNode {
   chargeKwTicks: number;
   /** An empty store stays out until it has recharged a little, so it cannot flicker. */
   storeEmpty: boolean;
+  /** Ticks it stays off after a cyber attack. It still passes power on. */
+  hacked: number;
 }
+
+/** What the grid has to know about a building, or about a Battery Truck that is plugged in. */
+export type GridPart = Pick<BuildingType, 'hubReachCm' | 'steadyKw' | 'solarKw' | 'windKw' | 'fuelKw' | 'exportKw' | 'load' | 'store'>;
 
 /** What one island did in the last tick, for the interface and for tests. */
 export interface IslandReport {
@@ -51,9 +56,9 @@ export class Grid {
   islands: IslandReport[] = [];
   private last: GridInput = { sunPermille: 0, windPermille: 0, fuelPermille: new Map() };
   private readonly rules: GridRules;
-  private readonly types: Record<string, BuildingType>;
+  private readonly types: Record<string, GridPart>;
 
-  constructor(rules: GridRules, types: Record<string, BuildingType>) {
+  constructor(rules: GridRules, types: Record<string, GridPart>) {
     this.rules = rules;
     this.types = types;
   }
@@ -68,6 +73,7 @@ export class Grid {
       restartWait: 0,
       chargeKwTicks: this.types[type]!.store?.startKwTicks ?? 0,
       storeEmpty: false,
+      hacked: 0,
     });
     for (const other of joinedTo) this.cables.push([other, id]);
   }
@@ -108,11 +114,12 @@ export class Grid {
   /** Whether a building gets the power it needs. */
   powered(id: number): boolean {
     const n = this.node(id);
-    return n !== undefined && !n.dark && !n.shed;
+    return n !== undefined && !n.dark && !n.shed && n.hacked === 0;
   }
 
   step(input: GridInput): void {
     this.last = input;
+    for (const n of this.nodes) if (n.hacked > 0) n.hacked--;
     const reports: IslandReport[] = [];
     const timers: Record<string, number> = {};
     for (const island of this.connected()) {
@@ -128,6 +135,7 @@ export class Grid {
 
   /** What a building produces, by default in the last tick. */
   outputKw(n: GridNode, input: GridInput = this.last): number {
+    if (n.hacked > 0) return 0;
     const type = this.types[n.type]!;
     return (
       (type.steadyKw ?? 0) +
@@ -183,7 +191,7 @@ export class Grid {
   private balance(island: GridNode[], input: GridInput, timers: Record<string, number>): IslandReport {
     const { rules } = this;
     const loads = island.filter((n) => this.loadOf(n));
-    const stores = island.filter((n) => this.types[n.type]!.store);
+    const stores = island.filter((n) => this.types[n.type]!.store && n.hacked === 0);
     const usedKw = () => sum(loads, (n) => (n.shed ? 0 : this.loadOf(n)!.kw));
     const supplyKw = this.supplyKw(island, input);
     const availableKw = supplyKw + this.storeReachKw(island);
@@ -289,7 +297,7 @@ export class Grid {
   private storeReachKw(island: GridNode[]): number {
     return sum(island, (n) => {
       const { store } = this.types[n.type]!;
-      if (!store) return 0;
+      if (!store || n.hacked > 0) return 0;
       const rejoinAt = permille(store.capacityKwTicks, this.rules.storeRejoinPermille);
       n.storeEmpty = n.chargeKwTicks <= 0 || (n.storeEmpty && n.chargeKwTicks < rejoinAt);
       return n.storeEmpty ? 0 : store.dischargeKw;
@@ -297,7 +305,7 @@ export class Grid {
   }
 
   private loadOf(n: GridNode): BuildingType['load'] {
-    return this.types[n.type]!.load;
+    return n.hacked > 0 ? undefined : this.types[n.type]!.load;
   }
 }
 

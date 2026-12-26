@@ -205,6 +205,8 @@ export class Menu {
       ['Arrows, screen edge', 'Move the camera. Mouse wheel zooms, comma, full stop or the middle button turn it'],
       ['Esc', 'Cancel, or pause'],
     ];
+    const { hack, weather } = rules.match;
+    const seconds = (ticks: number) => ticks / rules.match.ticksPerSecond;
     this.show('help',
       el('h1', {}, 'How to play'),
       el('div.help', {},
@@ -219,6 +221,7 @@ export class Menu {
           el('p', {}, `Surplus power charges your batteries, for the clouds or for a Grid Lockdown. With a Grid Link you can sell it instead, up to ${rules.buildings.gridLink!.exportKw! / 1000} MW. A MW brings ${rules.match.market.clearCredits} Credits a minute in the sun and ${rules.match.market.cloudCredits} under clouds, and less when you and the enemy sell a lot. The Grid Link goes on a connection point outside the base. What is already stored cannot be sold.`),
           el('h2', {}, 'Data Centre'),
           el('p', {}, `It comes after the Vehicle Works, earns ${rules.buildings.dataCentre!.earnsPerMinute} Credits a minute and steers the advanced units: the Rail Tank and the Swarm of the Consortium, which needs a Swarm Hangar, and the Swarm Truck of the Assembly. Without its power none can be built, and those you have shoot half as often. Swarms are stopped by Lasers, turrets and Jammers. Infantry beats a Rail Tank up close.`),
+          el('p', {}, `It runs one of two programmes, chosen in its panel. Command allows a cyber attack for ${hack.credits} Credits after ${seconds(hack.chargeTicks)} seconds: pick an enemy building you have seen, and it is off for ${seconds(hack.ticks)} seconds, or ${seconds(hack.guardedTicks)} when the enemy has a running Data Centre. Forecast shows clouds ${seconds(weather.earlyWarningTicks)} seconds ahead instead of ${seconds(weather.warningTicks)}.`),
           el('h2', {}, 'Credits'),
           el('p', {}, `Haulers collect scrap by themselves. Wrecks of vehicles and buildings are worth ${rules.match.unitWreckPermille / 10}% and ${rules.match.buildingWreckPermille / 10}% of the price: win a fight, then send Haulers there. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.`)),
         el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),

@@ -425,3 +425,18 @@ def swarm_drone(m='sandP', armed=False):
     p.box(0, 0, .2, .2, .4, .02, 'blue'); orb(p, (0, -.58, .1), .06, 'lens', n=8, k=5); p.box(0, .5, .1, .06, .03, .05, 'tail')
     if not armed: turned(p, (0, -.2, -.08), (0, -1, 0), [(.09, 0), (.09, .3), (.03, .45)], 'gun', 10)
     return p
+
+def battery_truck():
+    """The lorry of the Assembly with a bed for three batteries and a cable on a reel."""
+    p = Part(); lorry(p); p.mi = {'sandP' if n == 'ceram' else n: i for n, i in p.mi.items()}; p.box(0, .95, 1.0, 2.3, 6.0, .12, 'gun')
+    block(p, 0, 2.82, 1.12, 2.2, .34, 1.5, 'sandD', .05); reel(p, 0, 3.55, 1.78, .62, 1.3, 'pipeY'); return p
+
+def battery_truck_top():
+    """The batteries. Their lamps show how full they are."""
+    p = Part()
+    for i in range(3):
+        y = -1.2 + i * 1.42; vol(p, 0, y, 1.14, 2.3, 1.34, 1.75, 'cladS', .1, 3); vol(p, 0, y, 2.89, 2.1, 1.16, .1, 'gun', .08, 2); fan(p, -.5, y, 2.98, .4, i % 2); fan(p, .5, y, 2.98, .4, 1 - i % 2)
+        for s in (-1, 1): p.box(s * 1.16, y, 1.3, .03, 1.0, .3, 'gun'); p.box(s * 1.16, y, 2.5, .03, 1.1, .16, 'blue'); p.box(s * 1.165, y, 1.72, .03, .3, .66, 'dark')
+        for s in (-1, 1):
+            with moving(p, LEVEL, (s * 1.185, y, 1.76)): p.box(s * 1.185, y, 1.76, .03, .2, .58, 'level')
+    return p

@@ -1,17 +1,18 @@
-// Working units: haulers bring scrap, tankers bring oil, engineers repair, drones reload.
+// Working units: haulers bring scrap, tankers bring oil, engineers repair, drones reload, Battery Trucks join the grid.
 import { settle } from './combat.ts';
 import { distance, permille } from './int.ts';
-import { workingSpeed } from './construction.ts';
+import { usesGrid, workingSpeed } from './construction.ts';
 import { cellMiddle } from './map.ts';
 import { moveTowards, startMoving } from './movement.ts';
 import type { BuildingType } from './types.ts';
-import type { Building, Scrap, Unit, World } from './world.ts';
+import type { Building, Player, Scrap, Unit, World } from './world.ts';
 
 const WORK_REACH_CM = 650;
 const UNLOAD_PER_TICK = 24;
 const REARM_TICKS = 25;
 const MEND_REACH_CM = 900;
 const MEND_LOOK_CM = 2600;
+const SLACK_CM = 400;
 
 function nearestOwn(world: World, u: Unit, matches: (type: BuildingType, b: Building) => boolean): Building | undefined {
   let best: Building | undefined;
@@ -192,4 +193,29 @@ export function stepRearming(world: World, u: Unit): void {
   startMoving(u);
   if (world.buildings.has(u.target) || world.units.has(u.target)) u.task = 'attack';
   else settle(u);
+}
+
+export function stepTruck(world: World, u: Unit): void {
+  if (u.task !== 'idle' && moveTowards(world, u, u.goalX, u.goalY, 60)) settle(u);
+}
+
+/** Joins parked Battery Trucks to the nearest building in reach, and takes out those that drove off or are gone. */
+export function plugIn(world: World, player: Player): void {
+  const { grid } = player;
+  for (const n of [...grid.nodes]) if (!world.buildings.has(n.id) && !world.units.has(n.id)) grid.remove(n.id);
+  for (const u of world.units.values()) {
+    const { store, plugCm } = world.unitType(u);
+    if (u.owner !== player.id || !store) continue;
+    const node = grid.node(u.id);
+    const socket = u.task === 'idle' ? nearestOwn(world, u, usesGrid) : undefined;
+    // Others may push it a little without pulling the plug.
+    if (!socket || world.distanceToBuilding(u.x, u.y, socket) > plugCm! + (node ? SLACK_CM : 0)) {
+      if (!node) continue;
+      u.chargeKwTicks = node.chargeKwTicks;
+      grid.remove(u.id);
+    } else if (!node) {
+      grid.add(u.id, u.type, [socket.id]);
+      grid.node(u.id)!.chargeKwTicks = u.chargeKwTicks;
+    } else if (!grid.cables.some((c) => c.includes(u.id))) grid.join(socket.id, u.id);
+  }
 }

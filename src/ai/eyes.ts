@@ -161,6 +161,12 @@ export class Eyes {
     });
   }
 
+  /** Whether a cyber attack can start right now, Credits aside. */
+  get hackReady(): boolean {
+    const { hackCharge, gridProgramme } = this.world.players[this.player];
+    return this.online && !gridProgramme && hackCharge >= this.rules.match.hack.chargeTicks;
+  }
+
   /** Whether its Data Centre runs. */
   get online(): boolean {
     return this.world.online(this.player);
@@ -175,8 +181,10 @@ export class Eyes {
     let charge = 0;
     let room = 0;
     for (const n of this.world.players[this.player].grid.nodes) {
+      const store = this.rules.buildings[n.type]?.store;
+      if (!store) continue;
       charge += n.chargeKwTicks;
-      room += this.rules.buildings[n.type]!.store?.capacityKwTicks ?? 0;
+      room += store.capacityKwTicks;
     }
     return room === 0 ? 1000 : floorDiv(charge * 1000, room);
   }

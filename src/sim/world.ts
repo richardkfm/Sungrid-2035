@@ -31,6 +31,8 @@ export interface Unit {
   cooldown: number;
   ammo: number;
   cargo: number;
+  /** What its battery holds. While it is plugged in, the grid keeps count. */
+  chargeKwTicks: number;
   /** Closest it has been to its goal, and how often it failed to get closer. */
   bestCm: number;
   patience: number;
@@ -96,6 +98,10 @@ export interface Player {
   /** Halfway to a Grid Lockdown: from here on the other side sees the Battery Halls. */
   exposed: boolean;
   defeated: boolean;
+  /** The Data Centre forecasts clouds instead of preparing cyber attacks. */
+  gridProgramme: boolean;
+  /** Ticks towards the next cyber attack. */
+  hackCharge: number;
   /** Tick of the last alert of each kind, so they do not repeat constantly. */
   alerts: Record<string, number>;
   /** `salvaged`: Credits loaded from wrecks. Not part of `earned`, in thousandths of a Credit: `milliSold` from the market and `milliRented` from Data Centres. */
@@ -104,7 +110,7 @@ export interface Player {
 
 export type AlertKind =
   | 'baseAttack' | 'unitAttack' | 'haulerAttack' | 'buildingLost' | 'buildingDone' | 'shortage' | 'blackout'
-  | 'cloudsComing' | 'blocked' | 'enemyCharging' | 'cloudsGone' | 'noFuel' | 'lockdownStart' | 'lockdownStop' | 'enemyLockdown' | 'enemyLockdownStop' | 'unitLimit' | 'unitReady' | 'scrapLow';
+  | 'cloudsComing' | 'blocked' | 'enemyCharging' | 'cloudsGone' | 'noFuel' | 'lockdownStart' | 'lockdownStop' | 'enemyLockdown' | 'enemyLockdownStop' | 'unitLimit' | 'unitReady' | 'scrapLow' | 'cloudsEarly' | 'hackReady' | 'hacked';
 
 /** Things that happened this tick, for picture and sound only. They never influence the match. */
 export type GameEvent =
@@ -146,13 +152,15 @@ export class World {
       id,
       faction: factions[id],
       milliCredits: rules.match.startCredits * 1000,
-      grid: new Grid(rules.grid, rules.buildings),
+      grid: new Grid(rules.grid, { ...rules.buildings, ...rules.units }),
       visible: new Uint8Array(data.size * data.size),
       explored: new Uint8Array(data.size * data.size),
       known: new Map(),
       lockdownTicks: 0,
       exposed: false,
       defeated: false,
+      gridProgramme: false,
+      hackCharge: 0,
       alerts: {},
       stats: { earned: 0, milliSold: 0, milliRented: 0, salvaged: 0, lost: 0, destroyed: 0, unitsLost: 0 },
     });
@@ -205,7 +213,7 @@ export class World {
     const kind = this.rules.units[type]!;
     const unit: Unit = {
       id: this.nextId++, type, owner, x, y, hp: kind.hp, task: 'idle', goalX: x, goalY: y, viaX: x, viaY: y, target: 0, focus: 0,
-      homeX: x, homeY: y, cooldown: 0, ammo: kind.ammo ?? 0, cargo: 0, bestCm: 0, patience: 0,
+      homeX: x, homeY: y, cooldown: 0, ammo: kind.ammo ?? 0, cargo: 0, chargeKwTicks: kind.store?.startKwTicks ?? 0, bestCm: 0, patience: 0,
     };
     if (kind.cargo) unit.task = 'harvest';
     this.units.set(unit.id, unit);

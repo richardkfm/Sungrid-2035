@@ -133,7 +133,7 @@ export class Controls {
     const { game } = this;
     if (game.placing) return 'place';
     if (game.aiming) return 'attack';
-    if (game.tool) return game.ownBuildings.some((b) => b.id === this.hovered) ? 'tool' : 'no';
+    if (game.tool) return !game.fitsTool(this.hovered) ? 'no' : game.tool === 'hack' ? 'attack' : 'tool';
     if (!this.hovered) return '';
     const owner = (game.unit(this.hovered) ?? game.building(this.hovered))?.owner;
     return owner === game.view?.player ? 'own' : game.squad.some((u) => rules.units[u.type]!.weapon) ? 'attack' : 'own';
@@ -378,7 +378,7 @@ export class Controls {
     }
     if (e.code === 'Home') return this.lookAtUnits(game.squad);
     // On some keyboards the digits need Shift, so the place of the key counts.
-    const key = e.code === 'Digit0' ? '0' : e.key.toLowerCase();
+    const key = e.code === 'Digit0' ? '0' : e.key.toLowerCase().replace('y', 'z');
     if (key === ' ' || key === 'tab') e.preventDefault();
     if (key === 'a') {
       if (game.squad.length > 0) game.aim();

@@ -53,6 +53,8 @@ const ORDERS: { [K in Order['kind']]: Record<Exclude<keyof Extract<Order, { kind
   setRunning: { building: 'whole', running: 'flag' },
   priority: { defenceFirst: 'flag' },
   market: { sellFirst: 'flag' },
+  programme: { grid: 'flag' },
+  hack: { target: 'whole' },
   surrender: {},
 };
 

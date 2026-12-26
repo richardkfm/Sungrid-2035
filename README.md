@@ -118,7 +118,10 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 - The Consortium can add a **Swarm Hangar** after it, 700 Credits and 8 MW, which builds and reloads Swarms.
 - While it has power, the Vehicle Works builds the advanced unit of your faction, and it earns 140 Credits a minute.
 - Without power, or when it is destroyed, no advanced units can be built, and those you have shoot half as often. So it is a target worth a raid, and the first thing to protect from a blackout.
+- It runs one of two programmes, and you can switch in its panel. **Command** prepares a cyber attack in three minutes: for 300 Credits it switches off one enemy building you have seen for 20 seconds, or for 10 when the enemy has a running Data Centre. Hubs and the Headquarters are out of reach. **Forecast** shows clouds 90 seconds ahead instead of 45.
 - Against swarms, combine Lasers with a Jammer. Neither stops them alone.
+
+A **Sensor Mast** sees 90 m far for 500 Credits and 3 MW. It warns of attacks and shows targets to weapons that reach further than their crew sees.
 
 ### Units
 
@@ -136,6 +139,7 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 | Rail Tank | Consortium only, needs a Data Centre. Reaches 42 m, further than any turret, once another unit shows it the target. Infantry beats it |
 | Swarm | Consortium only, needs a Swarm Hangar and a running Data Centre. Twelve small drones that fight as one against anything on the ground, best against light vehicles, and fly home to reload |
 | Swarm Truck | Assembly only, needs a Data Centre. Launches six drones up to 55 m far, each flies once. Weak when somebody gets close |
+| Battery Truck | Assembly only. Parked beside your buildings it joins their grid: up to 12 MW for 75 seconds when power is short, then it recharges from surplus |
 | Hauler | Collects scrap for Credits |
 
 ### Controls
@@ -182,15 +186,14 @@ The game is an early version, and its name is a working title. Values and balanc
 
 - Two factions, the Consortium and the Assembly, each with buildings and units of its own
 - The Italy map with base building, combat, weather, fog of war and Grid Lockdown
-- A Data Centre with advanced units for each faction, among them drone swarms, and a Jammer against them
+- A Data Centre with advanced units for each faction, among them drone swarms, and a Jammer against them. It also prepares cyber attacks or forecasts clouds
 - An energy market: sell surplus power or bank it for a Grid Lockdown
 - Three computer opponents
 - Online matches, one against one
 
-**Next: more advanced buildings and units**
+**Next: the last unit of the Assembly**
 
-- Tasks for the Data Centre, a cyber attack that switches off one building for a short time, and a Sensor Mast
-- The Mobile Rig and Battery Truck of the Assembly. Until then it uses the Laser and Oil Outpost as the Consortium does
+- The Mobile Rig. Until then the Assembly uses the Laser and Oil Outpost as the Consortium does
 
 **After that: new countries**
 
