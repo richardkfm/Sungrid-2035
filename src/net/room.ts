@@ -77,6 +77,8 @@ export class Room {
   private silent = 0;
   private sinceDial = 0;
   private dialling = false;
+  /** Guest: the new connection that has not been answered yet. Dialling again meanwhile would make the host drop it, over and over on a slow computer. */
+  private greeting: Link | undefined;
   private heard = 0;
   /** Repeated after a broken connection, in case it got lost. */
   private lastStart: Message | undefined;
@@ -230,13 +232,19 @@ export class Room {
   private greet(link: Link): void {
     if (this.state === 'closed') return link.close();
     // A page that is stuck accepts connections and never answers.
+    this.greeting = link;
+    const answered = () => {
+      clearTimeout(timer);
+      if (this.greeting === link) this.greeting = undefined;
+    };
     const timer = setTimeout(() => {
+      answered();
       if (this.link === link) return;
       link.close();
       if (!this.them) this.close('The other player does not answer. Ask them to look at their page, then try again.');
     }, GREETING_MS);
     link.onText = (text) => {
-      clearTimeout(timer);
+      answered();
       const answer = readMessage(text);
       if (answer?.kind === 'full') return this.them ? this.gone('lost') : this.close('This game already has two players.');
       if (answer?.kind !== 'hello') return link.close();
@@ -251,7 +259,7 @@ export class Room {
       this.take(link, answer.name, returning);
     };
     link.onClosed = () => {
-      clearTimeout(timer);
+      answered();
       if (!this.them) this.close('The other player closed the game.');
     };
     link.send(JSON.stringify({ kind: 'hello', build: this.build, name: this.me.name, token: this.token } satisfies Message));
@@ -390,7 +398,7 @@ export class Room {
       this.onSilent?.();
     }
     const pause = this.silent > PATIENCE_SECONDS ? SLOW_REDIAL_SECONDS : REDIAL_SECONDS;
-    if (this.host || this.dialling || (this.link && this.silent < SILENT_SECONDS) || this.sinceDial < pause) return;
+    if (this.host || this.dialling || this.greeting || (this.link && this.silent < SILENT_SECONDS) || this.sinceDial < pause) return;
     this.dialling = true;
     this.sinceDial = 0;
     this.exchange.call(this.code).then((link) => this.them ? this.greet(link) : link.close(), () => undefined).finally(() => (this.dialling = false));
