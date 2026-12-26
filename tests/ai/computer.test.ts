@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { Computer } from '../../src/ai/computer.ts';
 import { italy, levels, rules } from '../../src/data/index.ts';
+import { finish } from '../../src/sim/construction.ts';
 import { Match } from '../../src/sim/match.ts';
 import type { Order } from '../../src/sim/types.ts';
 
@@ -75,6 +76,34 @@ test('a computer with surplus power builds a Grid Link and sells', () => {
   }
   expect(world.owns(1, 'gridLink')).toBe(true);
   expect(world.players[1].stats.milliSold).toBeGreaterThan(0);
+});
+
+test('a computer sends a few vehicles against a Grid Link it has seen, unless turrets guard it', () => {
+  const raided = (turrets: number): boolean => {
+    const match = new Match(rules, italy, 4);
+    const { world } = match;
+    const computer = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((seed) => new Computer(1, levels.normal, seed, 'consortium')).find((c) => !c.peaceful)!;
+    const point = italy.connections[0]!;
+    const put = (type: string, x: number, y: number) => {
+      const b = world.addBuilding(type, 0, x, y);
+      b.hp = rules.buildings[type]!.hp;
+      finish(world, b);
+      return b;
+    };
+    const link = put('gridLink', point.x - 2, point.y - 2);
+    for (let i = 0; i < turrets; i++) put('gunTurret', point.x - 6 + i * 5, point.y + 6);
+    const at = world.middle(link);
+    world.addUnit('buggy', 1, at.x + 1500, at.y - 1500);
+    const hq = world.middle(world.buildingsOf(1, (_, b) => b.type === 'headquarters')[0]!);
+    for (let i = 0; i < 5; i++) world.addUnit('tank', 1, hq.x + 2500, hq.y - 2000 + i * 900);
+    for (let i = 0; i < 1500 && world.buildings.has(link.id); i++) {
+      for (const order of computer.think(world)) if (order.kind !== 'build' && order.kind !== 'train') match.order(1, order);
+      match.step();
+    }
+    return !world.buildings.has(link.id);
+  };
+  expect(raided(0)).toBe(true);
+  expect(raided(3)).toBe(false);
 });
 
 test('a computer sends haulers to wrecks it sees, unless an enemy stands there', () => {

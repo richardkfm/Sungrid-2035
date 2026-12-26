@@ -1,21 +1,28 @@
 {
   "hashes": [
-    "0b50e8e7 b2bf5f13 e06457d5",
-    "ccf0d3f6 fbe600ab 31efff52",
-    "fda61e05 5e892721 9af18198",
-    "18721779 a65394ee f6115dee",
-    "8259c961 412feb53 e4e91584",
-    "0cc9d849 87519498 52406c6d",
-    "34882180 77649d97 d4b13e66",
-    "756d5be1 dde6959b ae71c77a",
-    "1c7ef4db c7d4ab82 91449271",
-    "48c8cd7d a8bacf16 9164c479",
-    "d30f75ef b7f30b26 4f77cfa6"
+    "7e277b5b 7f15bce9 4f6d7a40",
+    "bca02e0b e9fdbb93 8dbe710a",
+    "0b444b8a 2e8841a5 a9d5b17",
+    "72150def 9382ccc 3fef95b5",
+    "6db92ab3 5917fe3 4ddd21d0",
+    "a93e6bda ae7d54dc e2770e4a",
+    "0cea4fb5 61ea5729 838a3cac",
+    "76eb8690 23766e95 cb9e84a4",
+    "4954f85a d29ebe95 8e9b8eb9",
+    "d69d999c 2b89ee17 a9052c4a",
+    "439fad04 7b8f06b2 f327d52",
+    "eadb09dc a3b675e2 8e69caa2",
+    "3caa1714 4caf20a 93e71b7a",
+    "b04ad29b db482de0 f3dc044c",
+    "4af91bbc 40ad62e4 6b69a14b",
+    "4ffc17d6 68895347 9d589ebf",
+    "b561bb8e f1eca58 11c8da16",
+    "86c8f64f b7e959b2 b0fc0935",
+    "dc1df28f 748ff3a5 9c154e94",
+    "024b8038 f9c67683 8fc99db2",
+    "024b8038 f9c67683 8fc99db2"
   ],
-  "result": {
-    "winner": 0,
-    "how": "destruction"
-  },
+  "result": null,
   "about": "The Assembly against the Consortium, both normal.",
   "seed": 16,
   "sides": [

@@ -88,7 +88,7 @@ Fighting leaves something behind for the side that holds the ground. A destroyed
 - It sells up to 60 MW of power that you do not use. Your batteries fill first, and only the rest is sold. Press `M`, or use the power view, to sell first instead.
 - That is the choice: a full battery brings you closer to a Grid Lockdown, sold power pays for an army.
 - A MW brings 5 Credits a minute in full sun and up to 10 under clouds. The price is the same for both players and falls the more they sell together.
-- Stored power cannot be sold, and nobody can buy power in a shortage. The link stands alone out there, so guard it.
+- Stored power cannot be sold, and nobody can buy power in a shortage. The link stands alone out there, and the computer raids it on Normal and Hard, so guard it.
 
 ### Keeping the power on
 

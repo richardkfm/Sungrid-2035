@@ -93,7 +93,8 @@ test('two players meet through an invite, play, give up and play again', async (
   await ben.evaluate(() => window.sungrid.game.train('hauler'));
   await ben.waitForFunction(() => window.sungrid.game.ownBuildings.some((o) => o.queue.includes('hauler')));
   await ben.keyboard.press('Escape');
-  await expect(ben.locator('.menu')).toContainText('The match goes on');
+  // A test machine may drop the connection for a moment. The game dials again after six seconds of silence and then goes on.
+  await expect(ben.locator('.menu')).toContainText('The match goes on', { timeout: 20_000 });
   // Past the first comparison of both matches.
   await reach(ben, (await state(ben)).tick + 60);
   await press(ben, 'Give up');

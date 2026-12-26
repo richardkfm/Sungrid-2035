@@ -31,6 +31,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 - Everything that affects the outcome lives in the state that `Match.hash()` covers. Break ties by a fixed order, never by chance.
 - Players, the network and the computer opponent all act through `Order` in `src/sim/match.ts`. The computer opponent gets no shortcuts.
 - A new or changed `Order` also needs its fields in `ORDERS` in `src/net/wire.ts`. Never use anything from the other player before `readMessage` has checked it.
+- Besides its large attacks, the computer opponent sends small parties against a Grid Link (`raid` in `src/ai/computer.ts`, `raidCredits` in `data/computer.json`). Its scout is what finds the link, so do not park it for long.
 - The computer opponent reads the map through `src/ai/eyes.ts`, which knows only what its player has seen. A test checks this.
 
 ## Tests

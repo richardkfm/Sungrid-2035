@@ -150,7 +150,7 @@ export function validateRules(input: { factions: unknown; grid: unknown; match: 
 const level = object({
   name: text, about: text, thinkEveryTicks: whole(1), haulers: whole(1), trainAhead: whole(1), firstAttackTicks: whole(), attackEveryTicks: whole(1),
   attackCredits: whole(), attackGrowth: whole(), spareCredits: whole(), armyCreditsPerMinute: whole(), scoutFromTicks: whole(), picksTargets: yesNo, usesDrones: yesNo, buildAtOnce: whole(1),
-  surplusFromTicks: whole(), surplusLateTicks: whole(), surplusArmyCredits: whole(),
+  surplusFromTicks: whole(), surplusLateTicks: whole(), surplusArmyCredits: whole(), raidCredits: whole(),
 });
 
 export function validateLevels(value: unknown): Record<LevelId, ComputerLevel> {
