@@ -27,6 +27,8 @@ export interface IslandReport {
   wantedKw: number;
   /** Power drawn from stores. */
   storeKw: number;
+  /** Power that goes to the market. */
+  soldKw: number;
 }
 
 export interface GridInput {
@@ -44,6 +46,8 @@ export class Grid {
   switchTimers: Record<string, number> = {};
   /** The player's choice of what to switch off first. */
   defenceFirst = true;
+  /** The player's choice for surplus power: stores first, or the market first. */
+  sellFirst = false;
   islands: IslandReport[] = [];
   private last: GridInput = { sunPermille: 0, windPermille: 0, fuelPermille: new Map() };
   private readonly rules: GridRules;
@@ -66,6 +70,16 @@ export class Grid {
       storeEmpty: false,
     });
     for (const other of joinedTo) this.cables.push([other, id]);
+  }
+
+  /** Lays one more cable, unless there is one already. */
+  join(a: number, b: number): void {
+    if (!this.cables.some((c) => c.includes(a) && c.includes(b))) this.cables.push([a, b]);
+  }
+
+  /** How many hubs a building hangs on. */
+  hubsOf(id: number): number {
+    return this.cables.filter((c) => c.includes(id) && this.types[this.node(c[0] === id ? c[1] : c[0])!.type]!.hubReachCm !== undefined).length;
   }
 
   /** The building fell or was sold. Its cables go with it, and whatever hung on this hub alone goes dark for `darkTicks`. */
@@ -212,7 +226,8 @@ export class Grid {
     for (const n of island) n.milliHz = milliHz;
 
     const spareKw = supplyKw - usedKw();
-    this.flow(stores, spareKw);
+    const marketKw = Math.min(Math.max(0, spareKw), sum(island, (n) => this.types[n.type]!.exportKw ?? 0));
+    const leftKw = this.flow(stores, this.sellFirst ? spareKw - marketKw : spareKw);
     return {
       members: island.map((n) => n.id),
       dark: false,
@@ -221,11 +236,12 @@ export class Grid {
       usedKw: usedKw(),
       wantedKw: sum(loads, (n) => this.loadOf(n)!.kw),
       storeKw: stores.length > 0 ? Math.max(0, -spareKw) : 0,
+      soldKw: this.sellFirst ? marketKw : Math.min(marketKw, leftKw),
     };
   }
 
-  /** Surplus fills stores in building order. A shortage draws on all of them according to their strength. */
-  private flow(stores: GridNode[], spareKw: number): void {
+  /** Surplus fills stores in building order, and what they cannot take is returned. A shortage draws on all of them according to their strength. */
+  private flow(stores: GridNode[], spareKw: number): number {
     if (spareKw >= 0) {
       let left = spareKw;
       for (const n of stores) {
@@ -235,7 +251,7 @@ export class Grid {
         n.chargeKwTicks = clamp(n.chargeKwTicks + permille(kw, store.keptPermille), 0, store.capacityKwTicks);
         left -= kw;
       }
-      return;
+      return left;
     }
     const ready = stores.filter((n) => !n.storeEmpty);
     const reachKw = sum(ready, (n) => this.types[n.type]!.store!.dischargeKw);
@@ -244,6 +260,7 @@ export class Grid {
       const kw = Math.min(store.dischargeKw, ceilDiv(-spareKw * store.dischargeKw, reachKw));
       n.chargeKwTicks = Math.max(0, n.chargeKwTicks - kw);
     }
+    return 0;
   }
 
   private darkReport(island: GridNode[]): IslandReport {
@@ -255,6 +272,7 @@ export class Grid {
       usedKw: 0,
       wantedKw: sum(island, (n) => this.loadOf(n)?.kw ?? 0),
       storeKw: 0,
+      soldKw: 0,
     };
   }
 

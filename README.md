@@ -80,6 +80,16 @@ Both are meant to work, so decide early. An army costs Credits that the batterie
 
 Fighting leaves something behind for the side that holds the ground. A destroyed vehicle leaves 40% of its price as a wreck, a building 50%. Select Haulers and right click or tap the wreck to fetch it. They load three times as much there as at a scrap pile and then clear the wrecks around it.
 
+### Selling power
+
+![A Grid Link on a connection point outside the base](docs/images/grid-link.jpg)
+
+- Two connection points to the national grid lie outside the bases. They are yellow diamonds on the map. Send a unit there and build a **Grid Link** on one, 1,000 Credits, one per player.
+- It sells up to 60 MW of power that you do not use. Your batteries fill first, and only the rest is sold. Press `M`, or use the power view, to sell first instead.
+- That is the choice: a full battery brings you closer to a Grid Lockdown, sold power pays for an army.
+- A MW brings 5 Credits a minute in full sun and up to 10 under clouds. The price is the same for both players and falls the more they sell together.
+- Stored power cannot be sold, and nobody can buy power in a shortage. The link stands alone out there, so guard it.
+
 ### Keeping the power on
 
 ![Clouds cut the solar supply: the scale shows 24 MW missing, and the Vehicle Works has no power](docs/images/shortage.jpg)
@@ -126,6 +136,7 @@ On a computer, map and cards are in a sidebar on the right. The setting "Panels"
 | `S` | Stop |
 | `B`, `V` | Build panel, train panel. The letters on the cards order them |
 | `G` | Power view |
+| `M` | Surplus power: batteries first, or market first. Needs a Grid Link |
 | `K`, `L` | Repair, sell: click your buildings one after another. Right click ends it |
 | `Ctrl` + `A` | All fighters on screen. Again: all of them |
 | `N` | All units of the selected type on screen. Again: on the whole map |
@@ -157,6 +168,7 @@ The game is an early version, and its name is a working title. Values and balanc
 
 - Two factions, the Consortium and the Assembly, with two buildings and one unit of their own each
 - The Italy map with base building, combat, weather, fog of war and Grid Lockdown
+- An energy market: sell surplus power or bank it for a Grid Lockdown
 - Three computer opponents
 - Online matches, one against one
 

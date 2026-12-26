@@ -1,5 +1,5 @@
 // What one player may know, copied out of the world. The picture and the interface get this and nothing else.
-import { lockdownCharge } from './surroundings.ts';
+import { lockdownCharge, priceMilli, soldKw } from './surroundings.ts';
 import { unlocked } from './construction.ts';
 import type { Result } from './match.ts';
 import type { PlayerId } from './types.ts';
@@ -46,8 +46,9 @@ export interface BuildingView {
 
 export interface GridView {
   cables: [number, number][];
-  islands: { members: number[]; dark: boolean; milliHz: number; supplyKw: number; usedKw: number; wantedKw: number; storeKw: number }[];
+  islands: { members: number[]; dark: boolean; milliHz: number; supplyKw: number; usedKw: number; wantedKw: number; storeKw: number; soldKw: number }[];
   defenceFirst: boolean;
+  sellFirst: boolean;
 }
 
 export interface PlayerView {
@@ -61,6 +62,8 @@ export interface PlayerView {
   oil: OilSeep[];
   weather: Weather;
   grid: GridView;
+  /** Thousandths of a Credit for a MW in one minute. Everybody sees the price, so it tells when somebody sells. */
+  priceMilli: number;
   /** Cables between enemy buildings the player knows. Working out the weak spot is part of scouting. */
   enemyCables: [number, number][];
   /** Building types that may be ordered now, Credits aside. */
@@ -129,7 +132,8 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     scrap: [...world.scrap.values()].filter((s) => !s.wreck || player.explored[world.map.cellOf(s.x, s.y)]),
     oil: world.oil,
     weather: world.weather,
-    grid: { cables: player.grid.cables, islands: player.grid.islands, defenceFirst: player.grid.defenceFirst },
+    grid: { cables: player.grid.cables, islands: player.grid.islands, defenceFirst: player.grid.defenceFirst, sellFirst: player.grid.sellFirst },
+    priceMilli: priceMilli(world.rules.match, world.weather.sunPermille, soldKw(player) + soldKw(enemy)),
     enemyCables: enemy.grid.cables.filter(([a, b]) => player.known.has(a) && player.known.has(b)),
     unlocked: Object.keys(world.rules.buildings).filter((type) => unlocked(world, id, type)),
     lockdown: { wins: world.rules.match.lockdown.wins, ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks, ownFull: fullHalls(world, player) },

@@ -5,7 +5,7 @@ import { stepEngineer, stepHauler, stepRearming, stepTanker } from './economy.ts
 import { floorDiv, mixHash } from './int.ts';
 import { cellMiddle } from './map.ts';
 import { formation, keepApart, startMoving } from './movement.ts';
-import { stepLockdown, stepPower, rustWrecks, stepWeather, updateSight } from './surroundings.ts';
+import { stepLockdown, stepMarket, stepPower, rustWrecks, stepWeather, updateSight } from './surroundings.ts';
 import { CELL_CM, type FactionId, type MapData, type Order, type PlayerId, type Rules } from './types.ts';
 import { World, type Building, type Unit } from './world.ts';
 
@@ -122,6 +122,9 @@ export class Match {
       case 'priority':
         world.players[player].grid.defenceFirst = order.defenceFirst;
         break;
+      case 'market':
+        world.players[player].grid.sellFirst = order.sellFirst;
+        break;
       case 'surrender':
         this.result = { winner: player === 0 ? 1 : 0, how: 'surrender' };
         break;
@@ -139,6 +142,7 @@ export class Match {
     rustWrecks(world);
     stepBuildings(world);
     for (const p of world.players) stepPower(world, p);
+    stepMarket(world);
     stepDefences(world);
     for (const u of [...world.units.values()]) if (u.hp > 0) this.stepUnit(u);
     keepApart(world);
@@ -154,8 +158,8 @@ export class Match {
     for (const b of world.buildings.values()) h = mixHash(h, b);
     for (const s of world.scrap.values()) h = mixHash(h, s);
     for (const p of world.players) {
-      const { nodes, cables, switchTimers, defenceFirst } = p.grid;
-      h = mixHash(h, [p.faction, p.milliCredits, p.lockdownTicks, p.exposed, nodes, cables, switchTimers, defenceFirst, [...p.known.values()]]);
+      const { nodes, cables, switchTimers, defenceFirst, sellFirst } = p.grid;
+      h = mixHash(h, [p.faction, p.milliCredits, p.lockdownTicks, p.exposed, nodes, cables, switchTimers, defenceFirst, sellFirst, [...p.known.values()]]);
       for (let c = 0, bits = 0; c < p.explored.length; c++) {
         bits = (bits << 1) | p.explored[c]!;
         if (c % 32 === 31) h = mixHash(h, bits);

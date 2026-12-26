@@ -42,6 +42,10 @@
     "name": "Pipeline", "about": "Joins an outpost to your Gas Plant. The pumping station halfway is its weak spot.",
     "credits": 800, "buildTicks": 140, "hp": 700, "size": [2, 2], "sightCm": 2400, "offGrid": "pipeline"
   },
+  "gridLink": {
+    "name": "Grid Link", "about": "Sells up to 60 MW of surplus power. Goes on a connection point outside the base, so guard it.",
+    "credits": 1000, "buildTicks": 160, "hp": 1000, "size": [5, 5], "sightCm": 3800, "limit": 1, "exportKw": 60000
+  },
   "salvageYard": {
     "name": "Salvage Yard", "about": "Turns scrap into Credits. Comes with one Hauler. Unloads at a third of the speed without power.",
     "credits": 1100, "buildTicks": 160, "hp": 1300, "size": [5, 4], "sightCm": 3000,

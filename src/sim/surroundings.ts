@@ -129,6 +129,27 @@ export function stepPower(world: World, player: Player): void {
   }
 }
 
+/** Power all grids of a player sell right now. */
+export const soldKw = (player: Player): number => player.grid.islands.reduce((sum, i) => sum + i.soldKw, 0);
+
+/** What a MW brings in one minute, in thousandths of a Credit. Dear under clouds, and cheaper the more both players sell. */
+export function priceMilli({ market, weather: w }: MatchRules, sunPermille: number, offeredKw: number): number {
+  const scarce = floorDiv((market.cloudCredits - market.clearCredits) * 1000 * (w.clearSunPermille - sunPermille), w.clearSunPermille - w.cloudSunPermille);
+  return floorDiv((market.clearCredits * 1000 + scarce) * Math.max(0, market.glutKw - offeredKw), market.glutKw);
+}
+
+/** Pays both players for what they sell, at one price. */
+export function stepMarket(world: World): void {
+  const rules = world.rules.match;
+  const offers = world.players.map(soldKw);
+  const price = priceMilli(rules, world.weather.sunPermille, offers[0]! + offers[1]!);
+  for (const p of world.players) {
+    const milli = floorDiv(offers[p.id]! * price, 1000 * 60 * rules.ticksPerSecond);
+    p.milliCredits += milli;
+    p.stats.milliSold += milli;
+  }
+}
+
 /** Counts down a Grid Lockdown. True when it is complete. */
 export function stepLockdown(world: World, player: Player): boolean {
   const { storedKwTicks, holdPermille, ticks, wins } = world.rules.match.lockdown;

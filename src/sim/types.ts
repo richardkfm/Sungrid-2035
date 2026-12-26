@@ -47,6 +47,8 @@ export interface BuildingType {
   windKw?: number;
   /** Output at full fuel flow. */
   fuelKw?: number;
+  /** Sells this much at most. Goes on a connection point, and its cable to the nearest hubs may be of any length. */
+  exportKw?: number;
   /** Priority 0 is never switched off. The highest number is switched off first. */
   load?: { kw: number; priority: number };
   /** Least distance to the next one of the same type. */
@@ -136,6 +138,8 @@ export interface MatchRules {
   highGroundDm: number;
   highGroundRangePermille: number;
   /** `wins`: false when the players agreed to play without it. */
+  /** Credits for a MW in one minute, and how much on offer from both players together would bring the price down to nothing. */
+  market: { clearCredits: number; cloudCredits: number; glutKw: number };
   lockdown: { storedKwTicks: number; holdPermille: number; ticks: number; wins: boolean };
   weather: {
     clearSunPermille: number;
@@ -170,6 +174,8 @@ export interface MapData {
   starts: [number, number][];
   scrap: { x: number; y: number; amount: number }[];
   oil: { x: number; y: number }[];
+  /** Where a Grid Link can join the national grid. */
+  connections: { x: number; y: number }[];
 }
 
 export interface Rules {
@@ -199,4 +205,6 @@ export type Order =
   | { kind: 'repair'; building: number; on: boolean }
   | { kind: 'setRunning'; building: number; running: boolean }
   | { kind: 'priority'; defenceFirst: boolean }
+  /** Where surplus power goes first: into the stores, or to the market. */
+  | { kind: 'market'; sellFirst: boolean }
   | { kind: 'surrender' };

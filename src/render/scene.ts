@@ -470,6 +470,11 @@ export class GameScene {
         if (Math.random() < seconds * 9) this.effects.smoke(x, y + 9, z, 5, 0.03, 5);
       }
     }
+    for (const c of italy.connections) {
+      const x = (c.x + 0.5) * (CELL_CM / METRE) - HALF;
+      const z = (c.y + 0.5) * (CELL_CM / METRE) - HALF;
+      if (!view.buildings.some((b) => rules.buildings[b.type]!.exportKw && Math.hypot(this.placeOf(b).x - x, this.placeOf(b).z - z) < 5)) this.crowd.add('connection', x, Math.max(...[[-4, -4], [4, -4], [-4, 4], [4, 4]].map(([i, j]) => this.heightAt(x + i!, z + j!))), z, 0, PLAIN);
+    }
     for (const b of view.buildings) this.drawBuilding(b, view, now, seconds, highlights);
     this.drawRuins(now);
     this.drawFallen(now);
@@ -537,9 +542,10 @@ export class GameScene {
 
   /** Whether cranes, robots and turbines have something to do. What the enemy trains is not known, so theirs rest. */
   private hasWork(b: BuildingView, view: PlayerView): boolean {
-    const { production, rearms, fuelKw } = rules.buildings[b.type]!;
+    const { production, rearms, fuelKw, exportKw } = rules.buildings[b.type]!;
     if (rearms && view.units.some((u) => u.task === 'rearm' && u.owner === b.owner && Math.hypot(toScene(u.x) - this.placeOf(b).x, toScene(u.y) - this.placeOf(b).z) < 9)) return true;
     if (production) return b.queue.length > 0;
+    if (exportKw && b.owner === view.player) return view.grid.islands.some((i) => i.soldKw > 0);
     return !fuelKw || b.owner !== view.player || b.outputKw > 0;
   }
 

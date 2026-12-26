@@ -60,6 +60,16 @@ export class Minimap {
       pen.strokeStyle = '#d8cfba';
       pen.stroke();
     }
+    pen.fillStyle = '#ffd25e';
+    pen.strokeStyle = '#0c0f10';
+    for (const c of italy.connections) {
+      const [x, y] = [(c.x + 0.5) * CELL_CM * scale, (c.y + 0.5) * CELL_CM * scale];
+      pen.beginPath();
+      for (const [i, j] of [[0, -9], [9, 0], [0, 9], [-9, 0]] as const) pen.lineTo(x + i, y + j);
+      pen.closePath();
+      pen.fill();
+      pen.stroke();
+    }
     for (const b of view.buildings) {
       const [w, d] = rules.buildings[b.type]!.size;
       pen.fillStyle = b.owner === view.player ? '#5fb2ff' : '#ff5540';

@@ -24,6 +24,9 @@ test('an unfair map is refused', () => {
   const row = map.terrain[3]!;
   map.terrain[3] = `${row[0] === '#' ? '.' : '#'}${row.slice(1)}`;
   expect(() => validateMap(map, 'map')).toThrow('unfair');
+  const moved = copy(italy);
+  moved.connections[0]!.x++;
+  expect(() => validateMap(moved, 'map')).toThrow('connections');
 });
 
 test('all three opponents are complete', () => {

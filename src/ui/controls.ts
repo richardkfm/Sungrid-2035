@@ -386,6 +386,7 @@ export class Controls {
     else if (key === 'k') game.takeTool('repair');
     else if (key === 'l') game.takeTool('sell');
     else if (key === 'g') game.power = !game.power;
+    else if (key === 'm') game.switchMarket();
     else if (key === 'b') game.tab = 'build';
     else if (key === 'v') game.tab = 'train';
     else if (key === 'h') this.goHome();

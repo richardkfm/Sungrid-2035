@@ -22,6 +22,7 @@ export interface Plan {
   oil: { x: number; y: number; burning: number }[];
   /** Old industrial sites, by cell. */
   scrap: { x: number; y: number }[];
+  connections: { x: number; y: number }[];
   player: PlayerId;
   sees: (cell: number) => boolean;
   /** Whether the planner knows of a building on this cell. An unseen enemy building may still be in the way. */
@@ -56,6 +57,10 @@ export function placementProblem(plan: Plan, type: string, cx: number, cy: numbe
     if (seep.burning > 0) return 'The well is still burning';
     if (!plan.sees(cy * map.size + cx)) return 'Send a unit there first';
   }
+  if (kind.exportKw) {
+    if (!plan.connections.some((c) => c.x === cx && c.y === cy)) return 'Goes on a connection point';
+    if (!plan.sees(cy * map.size + cx)) return 'Send a unit there first';
+  }
   for (let y = top; y < top + d; y++) {
     for (let x = left; x < left + w; x++) {
       if (map.terrain[y * map.size + x] !== OPEN) return 'Needs open, level ground';
@@ -65,9 +70,10 @@ export function placementProblem(plan: Plan, type: string, cx: number, cy: numbe
   for (let y = top - 1; y <= top + d; y++) {
     for (let x = left - 1; x <= left + w; x++) if (plan.occupied(y * map.size + x)) return 'Too close to another building';
   }
-  if (kind.offGrid !== 'well') {
+  if (kind.offGrid !== 'well' && !kind.exportKw) {
     if (plan.oil.some((o) => o.x >= left - 3 && o.x <= left + w + 2 && o.y >= top - 3 && o.y <= top + d + 2)) return 'Would block the oil seep';
     if (plan.scrap.some((s) => s.x >= left - 4 && s.x <= left + w + 3 && s.y >= top - 4 && s.y <= top + d + 3)) return 'Would block the scrap';
+    if (plan.connections.some((c) => c.x >= left - 3 && c.x <= left + w + 2 && c.y >= top - 3 && c.y <= top + d + 2)) return 'Would block the connection point';
     const [mx, my] = middle(rules, { type, x: left, y: top });
     const gapTo = (b: Site) => distance(mx, my, ...middle(rules, b));
     let near = false;
@@ -82,9 +88,12 @@ export function placementProblem(plan: Plan, type: string, cx: number, cy: numbe
   return undefined;
 }
 
+/** A second one keeps a building in the grid when the first falls. */
+const HUBS_PER_BUILDING = 2;
+
 /**
  * The cables a new building gets. A hub joins everything in its reach. Anything else joins the two nearest hubs
- * that reach it, or its nearest neighbour when there is no hub.
+ * that reach it, or its nearest neighbour when there is no hub. A Grid Link gets its cables at any distance.
  */
 export function cablesFor(rules: Rules, buildings: Iterable<Site>, player: PlayerId, type: string, left: number, top: number): number[] {
   const kind = rules.buildings[type]!;
@@ -100,7 +109,7 @@ export function cablesFor(rules: Rules, buildings: Iterable<Site>, player: Playe
   near.sort((a, b) => a.gap - b.gap || a.id - b.id);
   const { hubReachCm } = kind;
   if (hubReachCm) return near.filter((n) => n.gap <= hubReachCm).map((n) => n.id);
-  const hubs = near.filter((n) => n.gap <= n.reachCm).slice(0, 2);
+  const hubs = near.filter((n) => n.reachCm > 0 && (kind.exportKw || n.gap <= n.reachCm)).slice(0, HUBS_PER_BUILDING);
   if (hubs.length > 0) return hubs.map((n) => n.id);
   return near.filter((n) => n.gap <= rules.grid.neighbourReachCm).slice(0, 1).map((n) => n.id);
 }
@@ -111,7 +120,7 @@ export function planFor(world: World, player: PlayerId): Plan {
     const id = world.map.buildingAt[cell]!;
     return id !== 0 && (known.has(id) || world.buildings.get(id)?.owner === player);
   };
-  return { rules: world.rules, map: world.map, buildings: world.buildings.values(), oil: world.oil, scrap: world.scrapSites, player, sees: (cell) => visible[cell] === 1, occupied };
+  return { rules: world.rules, map: world.map, buildings: world.buildings.values(), oil: world.oil, scrap: world.scrapSites, connections: world.connections, player, sees: (cell) => visible[cell] === 1, occupied };
 }
 
 /** Whether the player has what a building needs, apart from Credits and ground. */
@@ -195,7 +204,7 @@ export const pipelineOf = (world: World, outpost: number): Building | undefined 
 
 /** Turrets, wells and pumps work without any connection. */
 export const usesGrid = (type: BuildingType): boolean =>
-  [type.hubReachCm, type.load, type.store, type.steadyKw, type.solarKw, type.windKw, type.fuelKw].some((x) => x !== undefined);
+  [type.hubReachCm, type.load, type.store, type.steadyKw, type.solarKw, type.windKw, type.fuelKw, type.exportKw].some((x) => x !== undefined);
 
 /** A finished building starts working: it joins the grid and brings its free unit. */
 export function finish(world: World, b: Building): void {
@@ -203,7 +212,10 @@ export function finish(world: World, b: Building): void {
   b.done = true;
   b.progress = type.buildTicks;
   if (usesGrid(type)) {
-    world.players[b.owner].grid.add(b.id, b.type, cablesFor(world.rules, others(world, b), b.owner, b.type, b.x, b.y));
+    const { grid } = world.players[b.owner];
+    grid.add(b.id, b.type, cablesFor(world.rules, others(world, b), b.owner, b.type, b.x, b.y));
+    // A Grid Link far outside is in no hub's reach, so a new hub takes it back in.
+    if (type.hubReachCm) for (const link of world.buildingsOf(b.owner, (t, o) => t.exportKw !== undefined && o.done)) if (grid.hubsOf(link.id) < HUBS_PER_BUILDING) grid.join(link.id, b.id);
   }
   if (type.freeUnit && world.unitCount(b.owner) < world.rules.match.unitLimit) release(world, b, type.freeUnit);
 }

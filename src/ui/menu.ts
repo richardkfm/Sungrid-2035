@@ -168,7 +168,7 @@ export class Menu {
       el('h1', {}, !result ? 'No result' : won ? 'Victory' : 'Defeat'),
       el('p.lead', {}, `${how} ${clock(view.tick)} minutes, ${against}.`),
       el('table', {}, el('tr', {}, el('td'), el('th', {}, 'You'), el('th', {}, 'Enemy')),
-        line('Credits from scrap', own.earned, enemy.earned), line('Of these from wrecks', own.salvaged, enemy.salvaged), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),
+        line('Credits from scrap', own.earned, enemy.earned), line('Of these from wrecks', own.salvaged, enemy.salvaged), line('Credits from energy', Math.floor(own.milliSold / 1000), Math.floor(enemy.milliSold / 1000)), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),
       ...more,
       el('div.row', {}, this.button('Play again', again, 'primary'), this.button('Start screen', () => this.onQuit?.())));
   }
@@ -199,6 +199,7 @@ export class Menu {
       ['K, L', 'Repair, sell: click your buildings one after another'],
       ['Ctrl + A, N', 'All fighters, all of the selected type: on screen, again on the whole map'],
       ['Ctrl + 1 to 9', 'Save a group (Shift works too). The number selects it, twice or with Alt jumps to it'],
+      ['M', 'With a Grid Link: surplus power to the market first, or into the batteries first'],
       ['Space, H, Home', 'Jump to the last alert, to your base, to the selected units'],
       ['Shift + F1 to F4', 'Save a camera place. F1 to F4 jump to it'],
       ['Arrows, screen edge', 'Move the camera. Mouse wheel zooms, comma, full stop or the middle button turn it'],
@@ -214,6 +215,8 @@ export class Menu {
           el('p', {}, 'Every building joins the grid through underground cables, best through a hub: the large Switchyard of the Consortium, or the small Grid Nodes of the Assembly. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only hub and everything it joined goes dark, then falls apart into islands. Factories stand still without power.'),
           el('h2', {}, 'Sources'),
           el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. The Assembly's Wind Turbines give less, but most of it under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`),
+          el('h2', {}, 'Bank or sell'),
+          el('p', {}, `Surplus power charges your batteries, for the clouds or for a Grid Lockdown. With a Grid Link you can sell it instead, up to ${rules.buildings.gridLink!.exportKw! / 1000} MW. A MW brings ${rules.match.market.clearCredits} Credits a minute in the sun and ${rules.match.market.cloudCredits} under clouds, and less when you and the enemy sell a lot. The Grid Link goes on a connection point outside the base. What is already stored cannot be sold.`),
           el('h2', {}, 'Credits'),
           el('p', {}, `Haulers collect scrap by themselves. Wrecks of vehicles and buildings are worth ${rules.match.unitWreckPermille / 10}% and ${rules.match.buildingWreckPermille / 10}% of the price: win a fight, then send Haulers there. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.`)),
         el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),

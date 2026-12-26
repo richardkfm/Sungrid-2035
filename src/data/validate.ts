@@ -73,7 +73,7 @@ const weapon = object({
 
 const building = object({
   name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), size: list(whole(1), 2), sightCm: whole(1),
-  'limit?': whole(), 'needs?': text, 'hubReachCm?': whole(1), 'steadyKw?': whole(), 'solarKw?': whole(), 'windKw?': whole(), 'fuelKw?': whole(),
+  'limit?': whole(), 'needs?': text, 'hubReachCm?': whole(1), 'steadyKw?': whole(), 'solarKw?': whole(), 'windKw?': whole(), 'fuelKw?': whole(), 'exportKw?': whole(1),
   'load?': object({ kw: whole(1), priority: whole() }),
   'apartCm?': whole(1), 'unpoweredPermille?': whole(),
   'store?': object({ dischargeKw: whole(1), chargeKw: whole(1), capacityKwTicks: whole(1), startKwTicks: whole(), keptPermille: whole(1) }),
@@ -99,6 +99,7 @@ const match = object({
  hubLossTicks: whole(), scrapLowPermille: whole(), wreckRustPerSecond: whole(), sellPermille: whole(), unitWreckPermille: whole(), buildingWreckPermille: whole(), wreckLoad: whole(1), wreckSearchCm: whole(), repairHpPerTick: whole(1), repairHpPerCredit: whole(1),
   fuelCreditsPerMinute: whole(), pipelineFuelPermille: whole(), tankerFuelPermille: whole(), tankerReplaceTicks: whole(1), wellBurnTicks: whole(),
   engineerDousesTicks: whole(1), highGroundDm: whole(1), highGroundRangePermille: whole(1000),
+  market: object({ clearCredits: whole(1), cloudCredits: whole(1), glutKw: whole(1) }),
   lockdown: object({ storedKwTicks: whole(1), holdPermille: whole(1), ticks: whole(1), wins: yesNo }),
   weather: object({ clearSunPermille: whole(1), cloudSunPermille: whole(), clearWindPermille: whole(), cloudWindPermille: whole(), clearTicks: range, warningTicks: whole(1), cloudTicks: range, fadeTicks: whole(1) }),
   startUnits: list(text),
@@ -168,7 +169,7 @@ export function validateChoices(value: unknown, rules: Rules): Choices {
 
 const mapShape = object({
   name: text, country: text, size: whole(16), terrain: list(text), heightDm: list(list(whole())), starts: list(list(whole(), 2), 2),
-  scrap: list(object({ x: whole(), y: whole(), amount: whole(1) })), oil: list(object({ x: whole(), y: whole() })),
+  scrap: list(object({ x: whole(), y: whole(), amount: whole(1) })), oil: list(object({ x: whole(), y: whole() })), connections: list(object({ x: whole(), y: whole() })),
 });
 
 export function validateMap(value: unknown, path: string): MapData {
@@ -177,8 +178,11 @@ export function validateMap(value: unknown, path: string): MapData {
   const { size } = map;
   if (map.terrain.length !== size || map.terrain.some((row) => row.length !== size || /[^.g#]/.test(row))) fail(`${path}.terrain`, `must be ${size} rows of ${size} marks`);
   if (map.heightDm.length !== size || map.heightDm.some((row) => row.length !== size)) fail(`${path}.heightDm`, `must be ${size} rows of ${size} numbers`);
-  const spots = [...map.starts.map(([x, y]) => ({ x, y })), ...map.scrap, ...map.oil];
-  for (const { x, y } of spots) if (map.terrain[y]?.[x] !== '.') fail(path, `has a start, scrap or oil on blocked ground at ${x}, ${y}`);
+  const spots = [...map.starts.map(([x, y]) => ({ x, y })), ...map.scrap, ...map.oil, ...map.connections];
+  for (const { x, y } of spots) if (map.terrain[y]?.[x] !== '.') fail(path, `has a start, scrap, oil or a connection point on blocked ground at ${x}, ${y}`);
+  for (const { x, y } of map.connections) {
+    if (!map.connections.some((c) => c.x === size - 1 - x && c.y === size - 1 - y)) fail(`${path}.connections`, `is unfair: ${x}, ${y} has no mirror image`);
+  }
   // Both sides must get the same ground: the map looks the same after half a turn.
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {

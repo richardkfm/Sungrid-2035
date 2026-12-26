@@ -153,6 +153,29 @@ export class Eyes {
     });
   }
 
+  connections(): (Point & { at: Point; seen: boolean; taken: boolean })[] {
+    const links = [...this.buildings((t) => t.exportKw !== undefined).map((b) => this.middle(b)), ...this.knownBuildings().filter((k) => k.kind.exportKw)];
+    return this.world.connections.map((c) => {
+      const at = { x: cellMiddle(c.x), y: cellMiddle(c.y) };
+      return { ...c, at, seen: this.world.sees(this.player, at.x, at.y), taken: links.some((p) => distance(p.x, p.y, at.x, at.y) < 1500) };
+    });
+  }
+
+  get sellsFirst(): boolean {
+    return this.world.players[this.player].grid.sellFirst;
+  }
+
+  /** How full its stores are together, in permille. Without any, they count as full. */
+  storedPermille(): number {
+    let charge = 0;
+    let room = 0;
+    for (const n of this.world.players[this.player].grid.nodes) {
+      charge += n.chargeKwTicks;
+      room += this.rules.buildings[n.type]!.store?.capacityKwTicks ?? 0;
+    }
+    return room === 0 ? 1000 : floorDiv(charge * 1000, room);
+  }
+
   hasPipeline(outpost: number): boolean {
     return pipelineOf(this.world, outpost) !== undefined;
   }

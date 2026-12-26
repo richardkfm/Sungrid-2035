@@ -3,7 +3,7 @@ import { rules } from '../data/index.ts';
 import { windPermille } from '../sim/surroundings.ts';
 import type { PlayerView } from '../sim/view.ts';
 import { el, setText } from './dom.ts';
-import { megawatts } from './words.ts';
+import { megawatts, saleRate } from './words.ts';
 
 /** The dial shows this much below and above 50 Hz, in mHz. */
 const DIAL_SPAN = 2500;
@@ -23,6 +23,7 @@ export class PowerPanel {
   private readonly scale: HTMLElement;
   private readonly sun = el('span');
   private readonly stored = el('span');
+  private readonly sold = el('span');
   private readonly dark = el('span.bad');
   private readonly frequency = el('b');
   private readonly needle: SVGLineElement;
@@ -35,7 +36,7 @@ export class PowerPanel {
     const { sun, wind, own, gas, store } = this.sources;
     this.scale = el('div.scale', { title: 'Supply by source. The line shows what your buildings want' }, sun, wind, own, gas, store, this.planned, this.needThen, this.need);
     this.root = el('section.power.panel', { 'aria-label': 'Power' },
-      el('div', {}, el('div.balance', {}, this.balance, this.sums), this.scale, el('div.sky', {}, this.sun, this.stored, this.dark)), dial);
+      el('div', {}, el('div.balance', {}, this.balance, this.sums), this.scale, el('div.sky', {}, this.sun, this.stored, this.sold, this.dark)), dial);
   }
 
   /** `plan`: a building the player is looking at or placing. The scale shows what it would change. */
@@ -89,6 +90,8 @@ export class PowerPanel {
     const charge = stores.reduce((sum, b) => sum + b.chargeKwTicks, 0);
     const room = stores.reduce((sum, b) => sum + rules.buildings[b.type]!.store!.capacityKwTicks, 0);
     setText(this.stored, room ? `Stored ${Math.round((charge / room) * 100)}%` : '');
+    const sold = islands.reduce((sum, i) => sum + i.soldKw, 0);
+    setText(this.sold, sold > 0 ? `Selling ${megawatts(sold)} MW, +${saleRate(sold, view.priceMilli)} a minute` : '');
     const dark = islands.filter((i) => i.dark).length;
     setText(this.dark, dark ? `${dark} ${dark === 1 ? 'part' : 'parts'} dark` : '');
   }
