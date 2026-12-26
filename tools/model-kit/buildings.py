@@ -492,3 +492,19 @@ def data_centre():
     vol(p, -4.0, -6.4, .2, 2.4, 1.4, 1.5, 'clad', .12, 2); [p.box(-4.9 + i * .3, -7.14, .4, .12, .06, 1.1, 'gun') for i in range(7)]; [tube(p, (-4.6 + i * .6, -6.4, 1.7), (-4.6 + i * .6, -6.4, 2.3), .07, 'ceram', n=6) for i in range(3)]
     dish(p, 6.6, 5.4, 5.5, 1.0); dish(p, 4.3, 5.6, 5.5, .7); tube(p, (8.9, 6.9, .2), (8.9, 6.9, 11), .09, 'alloy', .04, 6); p.box(8.9, 6.9, 11, .16, .16, .16, 'tail')
     [vol(p, x, -7.0, .2, 2.0, .7, .5, 'conc', .15, 2) for x in (2.6, 5.0)]; [light(p, x, -7.3, 3.6, 0, 1) for x in (-2, 2)]; screen(p, -9.4, 7.5, 9.4, 7.5, 1.6); return p
+
+DRONE_CELLS = [(-6.3 + 2.52 * i, 1.35 + 2.05 * j) for j in range(3) for i in range(6)]
+def swarm_hangar():
+    """A shelf for drones: three rows of open cells above a landing deck. The drones in it belong to the units, see src/render/flock.ts. 5 x 4 cells."""
+    p = Part(); yard(p, 19.4, 15.4, 'conc'); X0, X1, Y0, Y1 = -7.56, 7.56, .6, 5.4
+    vol(p, 0, 5.2, .2, 16.0, 2.6, 7.4, 'cladD', .4, 3); p.box(0, 3.85, .2, 15.4, .2, 7.2, 'gun')
+    for i in range(7): x = X0 + 2.52 * i; p.box(x, 2.0, .2, .2, 4.4, 6.9, 'clad'); p.box(x, -.22, .2, .24, .08, 6.9, 'blue' if i in (0, 6) else 'alloy')
+    for j in range(4): p.box(0, 2.0, .75 + 2.05 * j, 15.2, 4.4, .16, 'clad' if j else 'gun'); p.box(0, -.24, .77 + 2.05 * j, 15.1, .05, .1, 'seam')
+    for x, z in DRONE_CELLS: p.box(x, 1.7, z - .42, .9, 1.7, .07, 'gun'); p.box(x, 3.72, z + .2, 1.1, .05, .5, 'lit'); p.box(x + 1.0, -.27, z - .3, .16, .04, .16, 'go')
+    top = roof(p, 0, 2.7, 7.6, 17.0, 7.8, .7, .34); green(p, -4.8, 3.4, top, 5.6, 5.2, 9); chiller(p, 1.2, 4.8, top, 3, True, .5); duct(p, 1.2, 2.6, 5.2, 2.6, top)
+    with moving(p, TURN, (6.6, 4.6, top + 1.0), 16): vol(p, 6.6, 4.6, top + 1.0, 2.0, .24, .5, 'ceram', .1, 2)
+    tube(p, (6.6, 4.6, top), (6.6, 4.6, top + 1.0), .12, 'gun', n=8); dish(p, 5.0, 1.0, top, .7)
+    # landing deck with a lit ring, charging posts and two robots that swap batteries
+    vol(p, 0, -4.4, .2, 15.4, 6.0, .3, 'cladD', .8); vol(p, 0, -4.4, .5, 15.0, 5.6, .03, 'asphalt', .7); loft(p, [rr(15.42, 6.02, .8, .36, 0, -4.4), rr(15.42, 6.02, .8, .42, 0, -4.4)], 'seam', caps=(False, False))
+    for i in range(6): hoop(p, (-6.3 + 2.52 * i, -4.6, .54), UP, .95, .012, .1, 'clad', 24); p.box(-6.3 + 2.52 * i, -4.6, .535, .5, .1, .012, 'clad')
+    arm(p, -7.9, -1.3, .2, 0., .85, 'lampB'); arm(p, 7.9, -1.3, .2, 0., .85, 'lampB'); [cabinet(p, s * 8.8, -5.6, .2, .8, 1.4, 1.5) for s in (-1, 1)]; return p

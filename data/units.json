@@ -59,6 +59,11 @@
     "credits": 700, "buildTicks": 110, "hp": 600, "armour": "light", "speedCm": 105, "radiusCm": 310, "sightCm": 2600, "move": "wheels",
     "cargo": 120, "loadPerTick": 1
   },
+  "swarm": {
+    "name": "Swarm", "about": "Twelve small drones that fight as one, against anything on the ground. They fly home to reload. Lasers and Jammers tear them apart.",
+    "credits": 500, "buildTicks": 160, "hp": 560, "armour": "air", "speedCm": 190, "radiusCm": 320, "sightCm": 3600, "move": "air", "ammo": 12, "offlinePermille": 2000,
+    "weapon": { "kind": "missile", "damage": 42, "rangeCm": 1800, "cooldownTicks": 5, "vs": { "infantry": 900, "light": 1100, "heavy": 700, "building": 700, "air": 0 } }
+  },
   "drone": {
     "name": "Strike Drone", "about": "Flies over walls and hits one building hard, then returns to its pad to reload.",
     "credits": 450, "buildTicks": 120, "hp": 260, "armour": "air", "speedCm": 230, "radiusCm": 260, "sightCm": 3600, "move": "air", "ammo": 3,

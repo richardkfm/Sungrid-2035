@@ -73,7 +73,7 @@ Good to know:
 
 ### Winning
 
-- **Destruction:** destroy every enemy building that makes units. These are the Headquarters, Barracks, Vehicle Works and Drone Pads.
+- **Destruction:** destroy every enemy building that makes units. These are the Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars.
 - **Grid Lockdown:** charge six Battery Halls and hold them for 150 seconds. The enemy is warned from half charge on and will come for them.
 
 Both are meant to work, so decide early. An army costs Credits that the batteries need, and the other way round. The computer decides as well: about one time in three it stays at home and charges instead of attacking.
@@ -115,6 +115,7 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 ### The Data Centre
 
 - It comes after the Vehicle Works, costs 1,200 Credits and needs 24 MW. You can have one.
+- The Consortium can add a **Swarm Hangar** after it, 700 Credits and 8 MW, which builds and reloads Swarms.
 - While it has power, the Vehicle Works builds the advanced unit of your faction, and it earns 140 Credits a minute.
 - Without power, or when it is destroyed, no advanced units can be built, and those you have shoot half as often. So it is a target worth a raid, and the first thing to protect from a blackout.
 - Against swarms, combine Lasers with a Jammer. Neither stops them alone.
@@ -133,6 +134,7 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 | Strike Drone | Consortium only. Flies over everything and hits one building hard, then reloads at its pad |
 | Jammer | Hits all enemy drones within 32 m at once, nothing on the ground |
 | Rail Tank | Consortium only, needs a Data Centre. Reaches 42 m, further than any turret, once another unit shows it the target. Infantry beats it |
+| Swarm | Consortium only, needs a Swarm Hangar and a running Data Centre. Twelve small drones that fight as one against anything on the ground, best against light vehicles, and fly home to reload |
 | Swarm Truck | Assembly only, needs a Data Centre. Launches six drones up to 55 m far, each flies once. Weak when somebody gets close |
 | Hauler | Collects scrap for Credits |
 
@@ -180,14 +182,13 @@ The game is an early version, and its name is a working title. Values and balanc
 
 - Two factions, the Consortium and the Assembly, each with buildings and units of its own
 - The Italy map with base building, combat, weather, fog of war and Grid Lockdown
-- A Data Centre with an advanced unit for each faction, and a Jammer against drones
+- A Data Centre with advanced units for each faction, among them drone swarms, and a Jammer against them
 - An energy market: sell surplus power or bank it for a Grid Lockdown
 - Three computer opponents
 - Online matches, one against one
 
 **Next: more advanced buildings and units**
 
-- A Swarm Hangar for the Consortium, whose swarms come back to reload
 - Tasks for the Data Centre, a cyber attack that switches off one building for a short time, and a Sensor Mast
 - The Mobile Rig and Battery Truck of the Assembly. Until then it uses the Laser and Oil Outpost as the Consortium does
 

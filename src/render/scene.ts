@@ -9,6 +9,7 @@ import type { Assets } from './assets.ts';
 import { CameraRig, LENS } from './camera.ts';
 import { Crowd, PLAIN, type Info } from './crowd.ts';
 import { Effects, spread } from './effects.ts';
+import { FLOCK, cellOf, driftOf, flockOf, type Spot } from './flock.ts';
 import { Markers, Ribbons, circle, type Ribbon } from './markers.ts';
 import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, sharedUniforms, type Shared } from './materials.ts';
 import { CLOCK, ease, follow, followTurn, recoil, settle, tiltFor, type Follower, type Pose, type Springs } from './rig.ts';
@@ -81,8 +82,11 @@ interface Actor {
   craneTurn: number;
   loadUntil: number;
   springs: Springs;
+  /** The Swarm Hangar where a Swarm reloads, and how far its drones have settled into the cells, 0 to 1. */
+  berth: Spot | undefined;
+  parked: number;
   soldiers: Soldier[] | undefined;
-  /** Soldiers of a squad that stood at the last tick. */
+  /** Soldiers of a squad, or drones of a Swarm, that stood at the last tick. */
   standing: number;
 }
 
@@ -103,6 +107,7 @@ const HANDLING: Record<string, Handling> = {
   hauler: { turn: 9, stiff: 90, damp: 6, rough: 0.35, lean: 0.4 },
   tanker: { turn: 9, stiff: 70, damp: 4.5, rough: 0.3, lean: 0.45 },
   drone: { turn: 7, stiff: 30, damp: 8, rough: 0, lean: 0 },
+  swarm: { turn: 8, stiff: 40, damp: 8, rough: 0, lean: 0 },
   swarmDrone: { turn: 12, stiff: 40, damp: 8, rough: 0, lean: 0 },
 };
 /** How quickly the picture of a unit follows the simulation, per second. */
@@ -245,13 +250,15 @@ export class GameScene {
     for (const name of names) {
       const { radius, height: tall } = this.crowd.model(name);
       const squad = SQUAD[name]?.places;
-      const reach = squad ? 2.6 : radius * 0.92;
+      const flock = name === 'swarm';
+      const reach = squad ? 2.6 : flock ? 4.8 : radius * 0.92;
       camera.position.set(reach * 2.9, reach * 2.3 + tall * 0.4, reach * 3.6);
       camera.lookAt(0, tall * 0.36, 0);
       camera.updateMatrixWorld();
       crowd.begin(camera);
       const pose: Pose = [0.6, name in rules.buildings && !rules.buildings[name]!.windKw ? 1 : 0, squad ? 0 : rules.units[name]?.ammo ?? 0.7, squad ? 1 : name === 'solarField' ? 0.5 : 0];
       if (squad) for (const [x, z] of squad) crowd.add(name, x, 0, z, 0.3, [1, 1, 0, 1000], 1, 0, 0, pose);
+      else if (flock) for (let i = 0; i < FLOCK; i++) crowd.add(name, driftOf(i, 1, 0).x, driftOf(i, 1, 0).y + 1.5, driftOf(i, 1, 0).z, 0.35, [1, 1, 0, 1000], 1, 0, 0, pose);
       else crowd.add(name, 0, 0, 0, name in rules.units ? 0.35 : 0, [1, 1, 0, 1000], 1, 0, 0, name === 'drone' || name in rules.buildings ? pose : undefined);
       const turret = TURRETS[name];
       if (turret) crowd.add(`${name}Top`, Math.sin(0.35) * turret[1], turret[0], Math.cos(0.35) * turret[1], 0.35, [1, 1, 0, 1000], 1, 0, 0, name === 'hauler' ? pose : undefined);
@@ -625,6 +632,7 @@ export class GameScene {
     if (squad) this.moveSquad(u, old, a, info[0], now, seconds);
     if (!this.crowd.inView(x, y, z, 8)) return;
     if (squad) this.drawSquad(u, a, info, now, seconds);
+    else if (u.type === 'swarm') this.drawFlock(u, view, a, info, seconds);
     else this.drawVehicle(u, old, a, health, info, now, seconds, flies);
     const selected = highlights.selected.has(u.id);
     const hovered = highlights.hovered === u.id;
@@ -692,6 +700,34 @@ export class GameScene {
     }
     const { at } = a.soldiers![0]!.face;
     if (working && Math.random() < seconds * 7) this.effects.flash(a.x.at + Math.sin(at) * 1.1, a.y + 1.1, a.z.at + Math.cos(at) * 1.1, 0.35);
+  }
+
+  /** The drones of a Swarm, one by one. While it reloads they sit in the cells of the hangar. */
+  private drawFlock(u: UnitView, view: PlayerView, a: Actor, info: Info, seconds: number): void {
+    const hangar = u.task === 'rearm' ? view.buildings.find((b) => b.type === 'swarmHangar' && b.owner === u.owner && b.done && Math.hypot(this.placeOf(b).x - a.x.at, this.placeOf(b).z - a.z.at) < 9) : undefined;
+    if (hangar) a.berth = this.placeOf(hangar);
+    a.parked += ((hangar ? 1 : 0) - a.parked) * ease(seconds, 2.5);
+    const time = this.shared.uTime.value;
+    const left = flockOf(u.hp);
+    const drone = (i: number): Spot => {
+      const at = driftOf(i, u.id, time);
+      const free = { x: a.x.at + at.x, y: a.y + at.y, z: a.z.at + at.z };
+      if (!a.berth || a.parked < 0.01) return free;
+      const cell = cellOf(i, u.id);
+      const mix = (from: number, to: number) => from + (to - from) * a.parked;
+      return { x: mix(free.x, a.berth.x + cell.x), y: mix(free.y, a.berth.y + cell.y), z: mix(free.z, a.berth.z + cell.z) };
+    };
+    for (let i = left; i < a.standing; i++) {
+      const { x, y, z } = drone(i);
+      this.effects.boom(x, y, z, 0.9);
+    }
+    a.standing = left;
+    for (let i = 0; i < left; i++) {
+      const { x, y, z } = drone(i);
+      const calm = 1 - a.parked;
+      // In its cell a drone looks out of the shelf, and its rotors rest.
+      this.crowd.add('swarm', x, y, z, a.hull.at * calm + 0.25 * calm * Math.sin(time * 0.9 + i * 2), info, 1, a.springs.x + a.steer * calm, a.springs.z, [a.parked > 0.95 ? 0 : a.left + i, a.steer, 0, 0]);
+    }
   }
 
   private drawVehicle(u: UnitView, old: UnitView, a: Actor, health: number, info: Info, now: number, seconds: number, flies: boolean): void {
@@ -850,8 +886,10 @@ export class GameScene {
     this.gone.delete(u.id);
     const top = TURRETS[type];
     const speed = (v: number) => Math.max(-18, Math.min(18, v));
-    this.wrecks.add({
-      type, team: u.owner === this.view?.player ? 1 : 2, x: a.x.at, y: a.y, z: a.z.at, speedX: speed(a.x.speed), speedZ: speed(a.z.speed), turn: a.hull.at, high: high && Math.max(3, a.y - this.heightAt(a.x.at, a.z.at)),
+    // Of a Swarm only a few drones are seen falling.
+    const fallen = type === 'swarm' ? [0, 3, 6, 9].map((i) => driftOf(i, u.id, this.shared.uTime.value)) : [{ x: 0, y: 0, z: 0 }];
+    for (const off of fallen) this.wrecks.add({
+      type, team: u.owner === this.view?.player ? 1 : 2, x: a.x.at + off.x, y: a.y + off.y, z: a.z.at + off.z, speedX: speed(a.x.speed), speedZ: speed(a.z.speed), turn: a.hull.at, high: high && Math.max(3, a.y - this.heightAt(a.x.at, a.z.at)),
       top: top && { name: `${type}Top`, high: top[0], ahead: top[1], turn: type === 'hauler' ? a.hull.at : a.turret.at, flies: type !== 'hauler' }, seed: Math.random() * 6, at: performance.now(),
     });
   }
@@ -893,8 +931,9 @@ export class GameScene {
     const shooter = this.actors.get(e.by);
     const kind = this.view?.units.find((u) => u.id === e.by)?.type ?? '';
     // Shots start where the shooter stands in the picture. For a squad that is one of its soldiers.
+    const drone = kind === 'swarm' && shooter ? driftOf(Math.floor(Math.random() * Math.max(1, shooter.standing)), e.by, this.shared.uTime.value) : undefined;
     const man = shooter?.soldiers?.[Math.floor(Math.random() * shooter.standing)];
-    const [fromX, fromZ] = man ? [man.x.at, man.z.at] : kind && shooter ? [shooter.x.at, shooter.z.at] : [x, z];
+    const [fromX, fromZ] = man ? [man.x.at, man.z.at] : kind && shooter ? [shooter.x.at + (drone?.x ?? 0), shooter.z.at + (drone?.z ?? 0)] : [x, z];
     const angle = Math.atan2(tx - fromX, tz - fromZ);
     if (shooter) {
       const now = performance.now();
@@ -913,7 +952,7 @@ export class GameScene {
     // The mouth of a raised gun is higher and closer. It turns on a hinge that far in front of the centre. Soldiers and drones keep theirs level.
     const raised = shooter && !man && !e.high ? shooter.aimHigh : 0;
     const out = hinge + (reach - hinge) * Math.cos(raised);
-    const from = new THREE.Vector3(fromX + Math.sin(angle) * out, y + lift + (reach - hinge) * Math.sin(raised) - (man ? man.kneel * 0.6 : 0), fromZ + Math.cos(angle) * out);
+    const from = new THREE.Vector3(fromX + Math.sin(angle) * out, y + lift + (reach - hinge) * Math.sin(raised) - (man ? man.kneel * 0.6 : 0) + (drone?.y ?? 0), fromZ + Math.cos(angle) * out);
     const blur = e.weapon === 'laser' || e.weapon === 'rail' ? 0.3 : 1.1;
     const to = new THREE.Vector3(tx + spread(blur), this.heightAt(tx, tz) + (e.toHigh ? FLIGHT : 1.4), tz + spread(blur));
     const hit = (size: number) => () => this.effects.boom(to.x, to.y - 0.5, to.z, size);
@@ -976,7 +1015,7 @@ export class GameScene {
       a = {
         x: { at: x, speed: 0 }, y, z: { at: z, speed: 0 }, hull: { at: turn, speed: 0 }, turret: { at: turn, speed: 0 }, aim: turn, aimHigh: 0, aimUntil: 0, watch: undefined, flinch: 0, raised: 0,
         moving: false, pace: 0, left: id % 7, right: id % 7, steer: 0, slopeX: 0, slopeZ: 0, power: 0, busy: 0, firedAt: -1e6, tipped: 0, tipUntil: 0, load: 0,
-        crane: 0, craneTurn: Math.PI, loadUntil: 0, springs: { x: 0, z: 0, speedX: 0, speedZ: 0 }, soldiers: undefined, standing: 0,
+        crane: 0, craneTurn: Math.PI, loadUntil: 0, springs: { x: 0, z: 0, speedX: 0, speedZ: 0 }, berth: undefined, parked: 0, soldiers: undefined, standing: 0,
       };
       this.actors.set(id, a);
     }

@@ -175,5 +175,6 @@ if __name__ == '__main__':
         q = Part(); r = random.Random(k); _ball(q, 0, 0, .3, 1.2, 'lime', 7, 5, .7); q.v = [tuple(np.array(v) * (1 + .3 * r.uniform(-1, 1))) for v in q.v]; q.smooth = [False] * len(q.f); export(f'rock{k}', q)
     export('dataCentre', buildings.data_centre(), limit=3., smooth_paint=True)
     for n, f, k in (('jammer', units.carrier_hull, 1.1), ('jammerTop', units.jammer_top, 1.1), ('railTank', units.rail_tank_hull, 1.35), ('railTankTop', units.rail_tank_top, 1.35), ('swarmTruck', units.swarm_truck, 1.05), ('swarmDrone', units.swarm_drone, 1.7)): export(n, f(), k, ground=False, smooth_paint=True)
+    export('swarmHangar', buildings.swarm_hangar(), limit=3., smooth_paint=True); export('swarm', units.swarm_drone('ceram', True), 1.3, ground=False, smooth_paint=True)
     open(os.path.join(OUT, 'models.bin'), 'wb').write(blob); json.dump({'unit': UNIT, 'stride': 20, 'models': index}, open(os.path.join(OUT, 'models.json'), 'w'), separators=(',', ':'))
     print('bytes', len(blob))

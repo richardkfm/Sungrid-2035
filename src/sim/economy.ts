@@ -183,6 +183,7 @@ export function stepRearming(world: World, u: Unit): void {
   }
   const at = world.middle(pad);
   if (!moveTowards(world, u, at.x, at.y, 500) || !grid.powered(pad.id)) return;
+  if (world.unitType(u).offlinePermille && !world.online(u.owner)) return;
   u.cooldown++;
   if (u.cooldown < REARM_TICKS) return;
   u.cooldown = 0;

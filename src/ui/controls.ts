@@ -370,14 +370,15 @@ export class Controls {
       return;
     }
     if (e.repeat) return;
-    const digit = /^Digit(\d)$/.exec(e.code)?.[1];
+    const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
     if (digit) return this.group(digit, e.shiftKey);
     if (/^F[1-4]$/.test(e.code)) {
       e.preventDefault();
       return this.place(e.code, e.shiftKey);
     }
     if (e.code === 'Home') return this.lookAtUnits(game.squad);
-    const key = e.key.toLowerCase();
+    // On some keyboards the digits need Shift, so the place of the key counts.
+    const key = e.code === 'Digit0' ? '0' : e.key.toLowerCase();
     if (key === ' ' || key === 'tab') e.preventDefault();
     if (key === 'a') {
       if (game.squad.length > 0) game.aim();
@@ -405,7 +406,7 @@ export class Controls {
   /** Keys together with Ctrl or Alt. All others stay with the browser. */
   private chord(e: KeyboardEvent): void {
     if (this.blocked) return;
-    const digit = /^Digit(\d)$/.exec(e.code)?.[1];
+    const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
     const all = e.ctrlKey && e.key.toLowerCase() === 'a';
     // Alt alone would open the menu bar of some browsers when a forced move is over.
     if (digit || all || e.key === 'Alt') e.preventDefault();

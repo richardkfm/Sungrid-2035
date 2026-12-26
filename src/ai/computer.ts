@@ -1,7 +1,7 @@
 // The computer opponent. It sees what a player sees and answers with the same orders a player gives.
 import { ceilDiv, distance, floorDiv, mixHash, nextRandom, permille } from '../sim/int.ts';
 import { usesGrid } from '../sim/construction.ts';
-import { CELL_CM, type FactionId, type Order, type PlayerId } from '../sim/types.ts';
+import { CELL_CM, type FactionId, type Order, type PlayerId, type UnitType } from '../sim/types.ts';
 import type { Unit, World } from '../sim/world.ts';
 import { Eyes, type KnownBuilding, type Point } from './eyes.ts';
 
@@ -41,12 +41,12 @@ type Plan = [type: string, count: number][];
 
 const OPENING: Plan = [['barracks', 1], ['gunTurret', 1], ['solarField', 2], ['vehicleWorks', 1]];
 const CLEAN: Plan = [
-  ['switchyard', 2], ['batteryHall', 1], ['solarField', 3], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
-  ['solarField', 4], ['gunTurret', 2], ['hydrogenPlant', 1], ['laser', 2], ['solarField', 5], ['laser', 4], ['vehicleWorks', 3], ['dronePad', 2], ['solarField', 7], ['batteryHall', 7], ['solarField', 9],
+  ['switchyard', 2], ['batteryHall', 1], ['solarField', 3], ['gridLink', 1], ['dataCentre', 1], ['swarmHangar', 1], ['vehicleWorks', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
+  ['solarField', 4], ['gunTurret', 2], ['hydrogenPlant', 1], ['laser', 2], ['solarField', 5], ['laser', 4], ['vehicleWorks', 3], ['solarField', 7], ['batteryHall', 7], ['solarField', 9],
 ];
 const FOSSIL: Plan = [
-  ['switchyard', 2], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
-  ['gasPlant', 2], ['gunTurret', 3], ['laser', 2], ['batteryHall', 1], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
+  ['switchyard', 2], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['dataCentre', 1], ['swarmHangar', 1], ['vehicleWorks', 2], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
+  ['gasPlant', 2], ['gunTurret', 3], ['laser', 2], ['batteryHall', 1], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['laser', 3], ['vehicleWorks', 3], ['batteryHall', 7], ['solarField', 6],
 ];
 
 // Turbines carry it through clouds, so batteries and further Solar Fields can wait.
@@ -75,7 +75,7 @@ const HALLS_FOR_CLOUDS = 2;
 /** How much a loss would hurt: the reason this game is about choosing the right building. */
 const TARGET_WORTH: Record<string, number> = {
   switchyard: 100, gasPlant: 80, batteryHall: 60, pipeline: 70, fuelOutpost: 75, hydrogenPlant: 55, solarField: 45, vehicleWorks: 70, headquarters: 40,
-  dataCentre: 90, gridNode: 50, windTurbine: 30, gridLink: 65, barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
+  dataCentre: 90, swarmHangar: 60, gridNode: 50, windTurbine: 30, gridLink: 65, barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
 };
 
 /** Credits in a wreck that are worth sending a hauler for. */
@@ -101,6 +101,12 @@ const NEARLY_CREDITS = 700;
 /** Jammers it wants, and how long after it last saw drones. */
 const JAMMERS = 2;
 const DRONES_REMEMBERED_TICKS = 1800;
+
+/** With an army worth this much it saves for the next Swarm. */
+const ENOUGH_FOR_SWARMS_CREDITS = 2000;
+/** Swarms it keeps, and how far they stay from Jammers and from buildings that shoot at drones. */
+const SWARMS = 3;
+const SWARM_AVOIDS_CM = 4800;
 
 /** Attacks never need to be larger than this. */
 const MOST_ATTACK_CREDITS = 15000;
@@ -162,7 +168,7 @@ export class Computer {
   think(world: World): Order[] {
     if ((world.tick + this.player * 5) % this.level.thinkEveryTicks !== 0) return [];
     const eyes = new Eyes(world, this.player);
-    return [...this.construct(eyes), ...this.recruit(eyes), ...this.maintain(eyes), ...this.trade(eyes), ...this.salvage(eyes), ...this.scout(eyes), ...this.command(eyes), ...this.fly(eyes)];
+    return [...this.construct(eyes), ...this.recruit(eyes), ...this.maintain(eyes), ...this.trade(eyes), ...this.salvage(eyes), ...this.scout(eyes), ...this.command(eyes), ...this.fly(eyes), ...this.swarm(eyes)];
   }
 
   // ---- base
@@ -365,6 +371,10 @@ export class Computer {
     const breakers = count(breaker);
     if (enemies.some((e) => e.type.armour === 'air')) this.metDrones = eyes.tick;
     if (this.level.usesDrones && eyes.tick - this.metDrones < DRONES_REMEMBERED_TICKS && count('jammer') < JAMMERS) train('vehicleWorks', 'jammer');
+    if (eyes.online && eyes.count('swarmHangar') > 0 && count('swarm') < SWARMS) {
+      const price = eyes.rules.units.swarm!.credits;
+      if (!train('swarmHangar', 'swarm') && credits < price + this.level.spareCredits && worth > ENOUGH_FOR_SWARMS_CREDITS && !this.threat(eyes)) return orders;
+    }
     if (eyes.online && eyes.count('vehicleWorks') > 0 && count(advanced) < 2 + floorDiv(breakers, perAdvanced)) {
       const price = eyes.rules.units[advanced]!.credits;
       if (!train('vehicleWorks', advanced) && credits < price + this.level.spareCredits && credits > price - NEARLY_CREDITS && worth > SAFE_ARMY_CREDITS && !this.threat(eyes)) return orders;
@@ -540,10 +550,27 @@ export class Computer {
   }
 
   private fly(eyes: Eyes): Order[] {
-    const ready = eyes.units((t, u) => t.move === 'air' && u.task === 'idle' && u.ammo === t.ammo);
+    const ready = eyes.units((t, u) => u.type === 'drone' && u.task === 'idle' && u.ammo === t.ammo);
     if (ready.length < 3) return [];
     const goal = this.strikeGoal(eyes);
     return goal ? [{ kind: 'attack', units: ids(ready), target: goal.id }] : [];
+  }
+
+  /** Swarms hunt what is out in the open: whoever comes close to the base first, then what stands against the army, then Haulers. */
+  private swarm(eyes: Eyes): Order[] {
+    const ready = eyes.units((t, u) => u.type === 'swarm' && u.task === 'idle' && u.ammo === t.ammo);
+    if (ready.length === 0) return [];
+    const weapon = eyes.rules.units.swarm!.weapon!;
+    const enemies = eyes.visibleEnemies();
+    const guards: Point[] = [...enemies.filter((e) => e.type.weapon?.kind === 'pulse').map((e) => e.unit), ...eyes.knownBuildings().filter((k) => k.kind.weapon && k.kind.weapon.vs.air > 0)];
+    const own = eyes.buildings().map((b) => eyes.middle(b));
+    const army = this.army(eyes);
+    const score = ({ unit, type }: { unit: Unit; type: UnitType }): number => {
+      const close = (all: Point[], within: number) => all.some((p) => gap(p, unit) < within);
+      return floorDiv(type.credits * weapon.vs[type.armour], 1000) + (close(own, 5500) ? 1000 : close(army, 5000) ? 500 : 0) + (type.cargo ? 300 : 0) - floorDiv(gap(unit, ready[0]!), 50);
+    };
+    const goal = best(enemies.filter((e) => weapon.vs[e.type.armour] > 0 && !guards.some((g) => gap(g, e.unit) < SWARM_AVOIDS_CM)), score);
+    return goal ? [{ kind: 'attack', units: ids(ready), target: goal.unit.id }] : [];
   }
 
   /** A building worth a flight that no known turret covers. */
