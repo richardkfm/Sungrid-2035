@@ -104,7 +104,8 @@ vec3 veil(vec3 colour, vec2 at) {
 const SURFACES = /* glsl */ `
 uniform highp sampler2DArray uSurface;
 vec4 surface(vec2 at, int layer) {
-  vec4 s = texture(uSurface, vec3(at, float(layer)));
+  // Slightly sharper than the graphics card would choose.
+  vec4 s = texture(uSurface, vec3(at, float(layer)), -0.3);
   return vec4(s.rgb * s.rgb * 4.0, s.a);
 }`;
 
@@ -216,7 +217,7 @@ float lamp = 0.0, relief = 0.5; bool cut = false;
 
 export function modelMaterial(shared: Shared, physical: boolean): THREE.Material {
   const material = physical
-    ? new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.55 })
+    ? new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, envMapIntensity: 0.6 })
     : new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shared);
@@ -277,7 +278,27 @@ export function ghostMaterial(): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.42, depthWrite: false });
 }
 
-export function groundMaterial(shared: Shared, near: THREE.Texture, far: THREE.Texture, cover: THREE.Texture, origin: number, extent: number, nearRange: [number, number]): THREE.Material {
+/**
+ * The surfaces of the ground again, about twice as large and turned. From the usual height the small ones blur away,
+ * most of all on a phone. Only what covers a spot is read there, so this costs little.
+ */
+const LARGE_GROUND = /* glsl */ `
+          {
+            vec2 to = mat2(0.8, -0.6, 0.6, 0.8) * vWorld.xz;
+            vec2 dx = dFdx(to) * 0.8, dy = dFdy(to) * 0.8;
+            vec4 large = vec4(0.0);
+            if (top.x > 0.01) large += top.x * largeSurface(to, dx, dy, 21.0, ${SURFACE.dryGrass});
+            if (top.y > 0.01) large += top.y * largeSurface(to, dx, dy, 19.0, ${SURFACE.greenGrass});
+            if (top.z > 0.01) large += top.z * largeSurface(to, dx, dy, 23.0, ${SURFACE.earth});
+            if (top.w > 0.01) large += top.w * largeSurface(to, dx, dy, 37.0, ${SURFACE.rock});
+            c *= mix(vec3(1.0), large.rgb, 0.4);
+            // Darker clumps of grass with a clear edge.
+            float clump = texture2D(uNoise, vWorld.xz * 0.031).g * 0.6 + texture2D(uNoise, to * 0.11).g * 0.4;
+            float tufts = smoothstep(0.50, 0.56, clump + (large.a - 0.5) * 0.25 + (s0.a - 0.5) * 0.15);
+            c = mix(c, c * vec3(0.66, 0.84, 0.56), tufts * 0.5 * (top.x + top.y) * (1.0 - bare) * (1.0 - wear.r));
+          }`;
+
+export function groundMaterial(shared: Shared, detailed: boolean, near: THREE.Texture, far: THREE.Texture, cover: THREE.Texture, origin: number, extent: number, nearRange: [number, number]): THREE.Material {
   const material = new THREE.MeshLambertMaterial();
   const half = shared.uMapSize.value / 2;
   material.onBeforeCompile = (shader) => {
@@ -286,7 +307,12 @@ export function groundMaterial(shared: Shared, near: THREE.Texture, far: THREE.T
       .replace('#include <common>', `#include <common>\n${COMMON}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = transformed;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}\nuniform sampler2D uNear, uFar, uCover, uWear;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}
+uniform sampler2D uNear, uFar, uCover, uWear;
+vec4 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
+  vec4 s = textureGrad(uSurface, vec3(at / metres, float(layer)), dx / metres, dy / metres);
+  return vec4(s.rgb * s.rgb * 4.0, s.a);
+}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', /* glsl */ `
         vec4 diffuseColor = vec4(1.0);
         {
@@ -329,6 +355,8 @@ export function groundMaterial(shared: Shared, near: THREE.Texture, far: THREE.T
           float wave = texture2D(uNoise, vec2(vWorld.x * 0.020 - uTime * 0.115, vWorld.z * 0.034 - uTime * 0.045)).g * 0.6 + texture2D(uNoise, vec2(vWorld.x * 0.055 - uTime * 0.27, vWorld.z * 0.085 - uTime * 0.10)).b * 0.4;
           c *= 1.0 + 0.55 * (wave - 0.5) * (top.x * 0.8 + top.y) * (1.0 - bare * 0.7) * (0.7 + 0.6 * max(s0.a, s1.a));
           c *= 1.0 - 0.5 * wear.g * wear.g;
+          ${detailed ? LARGE_GROUND : ''}
+          c *= mix(vec3(1.0), vec3(0.80, 0.98, 0.84), top.y);
           c = mix(c, vec3(0.022, 0.02, 0.018), clamp(wear.b * (0.7 + 0.6 * s2.a), 0.0, 0.88));
           diffuseColor.rgb = c;
         }`)

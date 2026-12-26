@@ -14,15 +14,18 @@ import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, share
 import { CLOCK, ease, follow, followTurn, recoil, settle, tiltFor, type Follower, type Pose, type Springs } from './rig.ts';
 import { Life } from './life.ts';
 import { SQUAD, dying, march, muster, poseOf, type Soldier } from './squad.ts';
+import { useOwnTones } from './tone.ts';
 import { Trails } from './trails.ts';
 import { Wear } from './wear.ts';
 import { HULK_MS, Wrecks, hullAt } from './wrecks.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
+/** `pixels` is the most for each unit of the page in both directions, `budget` the most for the whole screen. */
 const QUALITY = {
-  low: { physical: false, shadows: 0, pixels: 1, antialias: false, smoke: 0.5 },
-  medium: { physical: true, shadows: 1536, pixels: 1, antialias: true, smoke: 1 },
-  high: { physical: true, shadows: 3072, pixels: 2, antialias: true, smoke: 1 },
+  low: { physical: false, shadows: 0, pixels: 1, budget: Infinity, antialias: false, smoke: 0.5 },
+  // Sharp on a phone, whose small screen packs many pixels, without asking four times the work of a large one.
+  medium: { physical: true, shadows: 1536, pixels: 2, budget: 2_000_000, antialias: true, smoke: 1 },
+  high: { physical: true, shadows: 3072, pixels: 2, budget: Infinity, antialias: true, smoke: 1 },
 };
 
 /** What the interface wants highlighted. */
@@ -104,6 +107,10 @@ const GLIDE = 12;
 const LOST = 14;
 
 const HAZE = 0xb9c6cc;
+const SUNSHINE = 4.3;
+const SKYLIGHT = 0.85;
+/** The low picture has no reflections of the sky, so its plain light has to stand in for them. */
+const PLAIN_SKYLIGHT = 1.5;
 const SUNNY = new THREE.Color(0xffe2b8);
 const BLUE_SKY = new THREE.Color(0xb4cdf0);
 const OVERCAST = new THREE.Color(0x93a7bb);
@@ -143,8 +150,8 @@ export class GameScene {
   private readonly lines: Ribbons;
   private readonly pipes = new THREE.Group();
   private readonly ghost = new THREE.Mesh(new THREE.BufferGeometry(), ghostMaterial());
-  private readonly sun = new THREE.DirectionalLight(0xffe2b8, 3.4);
-  private readonly sky = new THREE.HemisphereLight(0xb4cdf0, 0x8a7350, 1.35);
+  private readonly sun = new THREE.DirectionalLight(SUNNY, SUNSHINE);
+  private readonly sky = new THREE.HemisphereLight(BLUE_SKY, 0x8a7350, SKYLIGHT);
   private readonly fog: { texture: THREE.DataTexture; goal: Uint8Array };
   private readonly actors = new Map<number, Actor>();
   private readonly fallen: { type: string; x: number; y: number; z: number; turn: number; phase: number; team: number; at: number }[] = [];
@@ -178,10 +185,9 @@ export class GameScene {
     this.assets = assets;
     this.quality = QUALITY[quality];
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.quality.antialias, powerPreference: 'high-performance', stencil: false });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    useOwnTones(this.renderer);
     this.renderer.info.autoReset = false;
-    this.pace = new Pace(Math.min(window.devicePixelRatio, this.quality.pixels));
+    this.pace = new Pace(mostPixels(quality, window.devicePixelRatio, window.screen.width, window.screen.height));
     const cells = italy.size * italy.size;
     const texture = new THREE.DataTexture(new Uint8Array(cells).fill(255), italy.size, italy.size, THREE.RedFormat);
     texture.magFilter = texture.minFilter = THREE.LinearFilter;
@@ -423,9 +429,9 @@ export class GameScene {
     const { clearSunPermille, cloudSunPermille } = rules.match.weather;
     const sun = this.view?.weather.sunPermille ?? clearSunPermille;
     uCloud.value = (clearSunPermille - sun) / (clearSunPermille - cloudSunPermille);
-    this.sun.intensity = 3.4 - 3 * uCloud.value;
+    this.sun.intensity = SUNSHINE * (1 - 0.88 * uCloud.value);
     this.sun.color.copy(SUNNY).lerp(OVERCAST, uCloud.value);
-    this.sky.intensity = 1.35 - 0.3 * uCloud.value;
+    this.sky.intensity = (this.quality.physical ? SKYLIGHT : PLAIN_SKYLIGHT) + 0.35 * uCloud.value;
     this.sky.color.copy(BLUE_SKY).lerp(OVERCAST, uCloud.value);
     this.rig.step(seconds);
     this.crowd.begin(this.rig.camera);
@@ -1004,7 +1010,7 @@ export class GameScene {
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
     geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, groundMaterial(this.shared, near, far, cover, origin, extent, nearRange));
+    const mesh = new THREE.Mesh(geometry, groundMaterial(this.shared, this.quality.physical, near, far, cover, origin, extent, nearRange));
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     return mesh;
@@ -1075,6 +1081,12 @@ export class GameScene {
     caster.setFromCamera(new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, 1 - ((clientY - box.top) / box.height) * 2), this.rig.camera);
     return caster.ray;
   }
+}
+
+/** Pixels drawn for each unit of the page: as many as the screen has, up to the limits of the chosen quality. */
+export function mostPixels(quality: Quality, density: number, width: number, height: number): number {
+  const { pixels, budget } = QUALITY[quality];
+  return Math.min(density, pixels, Math.max(1, Math.sqrt(budget / (width * height))));
 }
 
 /** Keeps the frame rate up by drawing fewer pixels when frames take too long, and more again when there is room. */
