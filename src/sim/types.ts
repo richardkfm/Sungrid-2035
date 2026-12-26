@@ -113,12 +113,18 @@ export interface MatchRules {
   queueLimit: number;
   /** How long buildings stay dark when they lose their last hub. */
   hubLossTicks: number;
-  /** What a wreck loses every second, so that battlefields clear up. */
   /** Share left in a scrap pile when its players are warned. */
   scrapLowPermille: number;
+  /** What a wreck loses every second, so that battlefields clear up. */
   wreckRustPerSecond: number;
   sellPermille: number;
-  wreckPermille: number;
+  /** Share of the price that lies in a wreck. */
+  unitWreckPermille: number;
+  buildingWreckPermille: number;
+  /** A hauler loads this many times as much from a wreck as from a pile. Otherwise the long way would never be worth it. */
+  wreckLoad: number;
+  /** How far a hauler looks for the next wreck when the one it was sent to is empty. */
+  wreckSearchCm: number;
   repairHpPerTick: number;
   repairHpPerCredit: number;
   fuelCreditsPerMinute: number;

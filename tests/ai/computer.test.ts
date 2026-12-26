@@ -53,3 +53,34 @@ test.each(['consortium', 'assembly'] as const)('every level builds a working bas
     expect(world.players[1].grid.islands.filter((i) => i.dark)).toEqual([]);
   }
 });
+
+test('a computer that wants to win by energy reaches a Grid Lockdown if nobody stops it, and leaves the enemy alone', () => {
+  const match = new Match(rules, italy, 4);
+  const computer = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((seed) => new Computer(1, levels.hard, seed, 'consortium')).find((c) => c.peaceful)!;
+  for (let i = 0; i < 12_000 && !match.result; i++) {
+    for (const order of computer.think(match.world)) match.order(1, order);
+    match.step();
+  }
+  expect(match.result).toEqual({ winner: 1, how: 'lockdown' });
+  expect(match.world.players[0].stats.lost).toBe(0);
+});
+
+test('a computer sends haulers to wrecks it sees, unless an enemy stands there', () => {
+  const sent = (guarded: boolean): boolean => {
+    const match = new Match(rules, italy, 2);
+    const { world } = match;
+    const hauler = [...world.units.values()].find((u) => u.owner === 1 && u.type === 'hauler')!;
+    world.addUnit('hauler', 1, hauler.x, hauler.y);
+    match.step();
+    world.addScrap(hauler.x, hauler.y + 1500, 900, true);
+    const wreck = [...world.scrap.values()].find((s) => s.wreck)!.id;
+    if (guarded) world.addUnit('tank', 0, hauler.x, hauler.y + 2000);
+    const computer = new Computer(1, levels.hard, 3, 'consortium');
+    for (let i = 0; i < 30; i++) {
+      for (const order of computer.think(world)) if (order.kind === 'harvest' && order.scrap === wreck) return true;
+      match.step();
+    }
+    return false;
+  };
+  expect([sent(false), sent(true)]).toEqual([true, false]);
+});

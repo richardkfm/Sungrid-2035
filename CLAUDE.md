@@ -58,4 +58,5 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 - Online, each computer holds the whole match, so a changed game could look through the fog of war. Preventing that needs a server that runs the match.
 - Online relies on the free public PeerJS service. A server of our own would be another `Exchange`.
 - From the concept and not built: carriers transporting infantry, sun and light moving with the time of day.
-- Matches between equal computer players sometimes have no winner after 35 minutes.
+- Matches between equal computer players rarely have no winner after 35 minutes, more often when a Grid Lockdown does not win.
+- Winning by force and winning by energy are meant to be an equal choice (`peaceful` in `src/ai/computer.ts` marks the computer that goes for energy). Only computer players have tested that. Check both when changing `data/`.

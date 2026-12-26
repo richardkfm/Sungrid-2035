@@ -76,6 +76,10 @@ Good to know:
 - **Destruction:** destroy every enemy building that makes units. These are the Headquarters, Barracks, Vehicle Works and Drone Pads.
 - **Grid Lockdown:** charge six Battery Halls and hold them for 150 seconds. The enemy is warned from half charge on and will come for them.
 
+Both are meant to work, so decide early. An army costs Credits that the batteries need, and the other way round. The computer decides as well: about one time in three it stays at home and charges instead of attacking.
+
+Fighting leaves something behind for the side that holds the ground. A destroyed vehicle leaves 40% of its price as a wreck, a building 50%. Select Haulers and right click or tap the wreck to fetch it. They load three times as much there as at a scrap pile and then clear the wrecks around it.
+
 ### Keeping the power on
 
 ![Clouds cut the solar supply: the scale shows 24 MW missing, and the Vehicle Works has no power](docs/images/shortage.jpg)

@@ -168,7 +168,7 @@ export class Menu {
       el('h1', {}, !result ? 'No result' : won ? 'Victory' : 'Defeat'),
       el('p.lead', {}, `${how} ${clock(view.tick)} minutes, ${against}.`),
       el('table', {}, el('tr', {}, el('td'), el('th', {}, 'You'), el('th', {}, 'Enemy')),
-        line('Credits from scrap', own.earned, enemy.earned), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),
+        line('Credits from scrap', own.earned, enemy.earned), line('Of these from wrecks', own.salvaged, enemy.salvaged), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),
       ...more,
       el('div.row', {}, this.button('Play again', again, 'primary'), this.button('Start screen', () => this.onQuit?.())));
   }
@@ -215,7 +215,7 @@ export class Menu {
           el('h2', {}, 'Sources'),
           el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. The Assembly's Wind Turbines give less, but most of it under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`),
           el('h2', {}, 'Credits'),
-          el('p', {}, 'Haulers collect scrap by themselves. Wrecks can be collected too. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.')),
+          el('p', {}, `Haulers collect scrap by themselves. Wrecks of vehicles and buildings are worth ${rules.match.unitWreckPermille / 10}% and ${rules.match.buildingWreckPermille / 10}% of the price: win a fight, then send Haulers there. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.`)),
         el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
       this.button('Back', back, 'primary'));
   }

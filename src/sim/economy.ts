@@ -54,6 +54,18 @@ export function pickScrap(world: World, u: Unit): Scrap | undefined {
   return best;
 }
 
+/** The next wreck beside the last one, so that a hauler sent to a battlefield clears it. */
+function nextWreck(world: World, u: Unit): Scrap | undefined {
+  let best: Scrap | undefined;
+  let bestGap = world.rules.match.wreckSearchCm;
+  for (const s of world.scrap.values()) {
+    if (!s.wreck || !world.sees(u.owner, s.x, s.y)) continue;
+    const gap = distance(u.x, u.y, s.x, s.y);
+    if (gap < bestGap) [best, bestGap] = [s, gap];
+  }
+  return best;
+}
+
 export function stepHauler(world: World, u: Unit): void {
   const type = world.unitType(u);
   if (u.task === 'move') {
@@ -61,9 +73,11 @@ export function stepHauler(world: World, u: Unit): void {
     return;
   }
   if (u.task !== 'harvest') return;
-  const scrap = world.scrap.get(u.target) ?? pickScrap(world, u);
+  const scrap = world.scrap.get(u.target) ?? nextWreck(world, u) ?? pickScrap(world, u);
   u.target = scrap?.id ?? 0;
-  const full = u.cargo >= type.cargo! || (!scrap && u.cargo > 0);
+  const times = scrap?.wreck ? world.rules.match.wreckLoad : 1;
+  const room = type.cargo! * times;
+  const full = u.cargo >= room || (!scrap && u.cargo > 0);
   // `focus` remembers that it is on the way home, so a half unloaded hauler finishes first.
   if (full) u.focus = 1;
   if (u.focus === 1) {
@@ -84,13 +98,14 @@ export function stepHauler(world: World, u: Unit): void {
     if (moveTowards(world, u, scrap.x, scrap.y, 100)) startMoving(u);
     return;
   }
-  const amount = Math.min(type.loadPerTick!, scrap.amount, type.cargo! - u.cargo);
+  const amount = Math.min(type.loadPerTick! * times, scrap.amount, room - u.cargo);
   u.cargo += amount;
+  if (scrap.wreck) world.players[u.owner].stats.salvaged += amount;
   const low = permille(scrap.full, world.rules.match.scrapLowPermille);
   if (!scrap.wreck && scrap.amount > low && scrap.amount - amount <= low) warnOfLowScrap(world, scrap);
   scrap.amount -= amount;
   if (scrap.amount <= 0) world.scrap.delete(scrap.id);
-  if (u.cargo >= type.cargo!) startMoving(u);
+  if (u.cargo >= room) startMoving(u);
 }
 
 /** Tells everybody whose haulers live on this pile, not only the one who took the last load. */

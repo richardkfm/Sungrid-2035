@@ -5,7 +5,7 @@ import { cellMiddle } from '../sim/map.ts';
 import { windPermille } from '../sim/surroundings.ts';
 import { cablesFor, pipelineOf, placementProblem, planFor, unlocked, usesGrid } from '../sim/construction.ts';
 import type { BuildingType, PlayerId, Rules, UnitType } from '../sim/types.ts';
-import type { Building, OilSeep, Unit, World } from '../sim/world.ts';
+import type { Building, OilSeep, Scrap, Unit, World } from '../sim/world.ts';
 
 export interface Point {
   x: number;
@@ -57,6 +57,11 @@ export class Eyes {
     return this.world.players[this.player === 0 ? 1 : 0].exposed;
   }
 
+  /** Announced, too: the enemy's Grid Lockdown is counting down. */
+  get enemyCountdown(): boolean {
+    return this.world.players[this.player === 0 ? 1 : 0].lockdownTicks > 0;
+  }
+
   units(matches: (type: UnitType, u: Unit) => boolean = () => true): Unit[] {
     const out: Unit[] = [];
     for (const u of this.world.units.values()) if (u.owner === this.player && matches(this.world.unitType(u), u)) out.push(u);
@@ -103,7 +108,7 @@ export class Eyes {
   }
 
   /** `clearKw`: what sun and wind give in clear weather. */
-  power(): { supplyKw: number; wantedKw: number; clearKw: number; storesKw: number } {
+  power(): { supplyKw: number; wantedKw: number; clearKw: number; fuelKw: number; storesKw: number } {
     let supplyKw = 0;
     let wantedKw = 0;
     for (const i of this.world.players[this.player].grid.islands) {
@@ -114,17 +119,28 @@ export class Eyes {
     const wind = windPermille(this.rules.match, clearSunPermille);
     let clearKw = 0;
     let storesKw = 0;
+    let fuelKw = 0;
     for (const b of this.buildings()) {
       const type = this.rules.buildings[b.type]!;
       clearKw += permille(type.solarKw ?? 0, clearSunPermille) + permille(type.windKw ?? 0, wind);
+      if (type.fuelKw) {
+        const { grid } = this.world.players[this.player];
+        const node = grid.node(b.id);
+        if (node && !node.dark) fuelKw += grid.outputKw(node);
+      }
       storesKw += type.store?.dischargeKw ?? 0;
       if (!b.done) wantedKw += type.load?.kw ?? 0;
     }
-    return { supplyKw, wantedKw, clearKw, storesKw };
+    return { supplyKw, wantedKw, clearKw, fuelKw, storesKw };
   }
 
   scrapSites(): Point[] {
     return [...this.world.scrap.values()].filter((s) => !s.wreck);
+  }
+
+  /** Wrecks its units see right now. */
+  wrecks(): Scrap[] {
+    return [...this.world.scrap.values()].filter((s) => s.wreck && this.world.sees(this.player, s.x, s.y));
   }
 
   oil(): (OilSeep & { at: Point; seen: boolean; taken: boolean })[] {

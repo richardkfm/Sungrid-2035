@@ -46,8 +46,10 @@ export class Minimap {
     for (let i = 0; i < view.sight.length; i++) shade.data[i * 4 + 3] = [185, 95, 0][view.sight[i]!]!;
     this.fog.getContext('2d')!.putImageData(shade, 0, 0);
     pen.drawImage(this.fog, 0, 0, canvas.width, canvas.height);
-    pen.fillStyle = '#e8c872';
-    for (const s of view.scrap) if (!s.wreck) this.dot(s.x * scale, s.y * scale, 5);
+    for (const s of view.scrap) {
+      pen.fillStyle = s.wreck ? '#ff9a5c' : '#e8c872';
+      this.dot(s.x * scale, s.y * scale, s.wreck ? 3 : 5);
+    }
     pen.strokeStyle = '#0c0f10';
     pen.lineWidth = 3;
     for (const o of view.oil) {

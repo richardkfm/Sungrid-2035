@@ -1,19 +1,24 @@
 {
   "hashes": [
-    "ae718907 9b149142 8617dc73",
-    "67ffa18e 8558ba89 426d6d39",
-    "eee52b90 f7fb55d0 9396d82",
-    "9ef28549 da2e2ad5 9b5fdb19",
-    "4585c64c eccd88c1 e2b2de13",
-    "7a7cc441 cce79df6 2a3a83b8",
-    "ab012ac1 e1400ef6 2b29fccd",
-    "562a87b8 ee5fee7e f0729946",
-    "0e2c6b9b 6d5d5d64 3dba0660",
-    "92916c84 5495f2a4 a3f87e16"
+    "eb1d6093 7c2f56da 6f5cb3f5",
+    "b5c9f6d0 42d5f2dd 887072df",
+    "3c7769b4 fed2a240 d24293c0",
+    "0f4b3465 a95acc65 d24293c0",
+    "b22c7fb6 f83f0872 eb777a2a",
+    "1df778b4 69864d5 bf607f5c",
+    "fd282c8d 72cfb9e0 97f86c06",
+    "5a55ee18 226ee45f 97f86c06",
+    "b7d854e6 aabfaa67 74f75504",
+    "9f9d5292 b7b99836 9b79fb8e",
+    "09e1878c 3dcda34e 2b00f424",
+    "36755e54 bd880935 fe4ff703",
+    "8df8d330 976313f 9604b47",
+    "5ce30886 ee49ce0b c583f0ef",
+    "8df10152 528b11dc e216ba88"
   ],
   "result": {
     "winner": 1,
-    "how": "destruction"
+    "how": "lockdown"
   },
   "timeline": [],
   "about": "An easy computer against a hard one.",

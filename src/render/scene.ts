@@ -613,7 +613,7 @@ export class GameScene {
     const size = Math.max(1.9, type.radiusCm / METRE + 0.5) + (squad ? 0.5 : 0.6);
     if (selected || hovered) this.markers.ring(x, ground, z, size, size, size, colourOf(own), selected ? 1 : 0.5);
     if (selected || hovered || health < 1) this.markers.bar(x, y + 4.4, z, size * 1.7, health, own ? healthColour(health) : [0.95, 0.3, 0.2], 0.009);
-    if (type.cargo && own && u.cargo > 0) this.markers.bar(x, y + 5.3, z, size * 1.7, u.cargo / type.cargo, [0.95, 0.75, 0.25], 0.007);
+    if (type.cargo && own && u.cargo > 0) this.markers.bar(x, y + 5.3, z, size * 1.7, Math.min(1, u.cargo / type.cargo), [0.95, 0.75, 0.25], 0.007);
     if (type.ammo && own && (selected || hovered)) this.markers.bar(x, y + 5.3, z, size * 1.7, u.ammo / type.ammo, [0.5, 0.8, 1], 0.007);
   }
 
@@ -735,7 +735,7 @@ export class GameScene {
     const tipping = now < a.tipUntil;
     const loading = now < a.loadUntil && !a.moving;
     a.tipped += ((tipping ? 1 : 0) - a.tipped) * ease(seconds, tipping ? 3.2 : 1.8);
-    a.load += (u.cargo / room - a.load) * ease(seconds, tipping ? 2.2 : 6);
+    a.load += (Math.min(1, u.cargo / room) - a.load) * ease(seconds, tipping ? 2.2 : 6);
     a.crane += ((loading ? 1 : 0) - a.crane) * ease(seconds, loading ? 2.5 : 4);
     // It starts and ends over the bed, where it also lies when it is folded.
     if (loading) a.craneTurn = (a.craneTurn + seconds * 2.3) % (Math.PI * 2);

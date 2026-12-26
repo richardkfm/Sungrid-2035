@@ -28,7 +28,7 @@ const HALLS_NEEDED = Math.ceil(rules.match.lockdown.storedKwTicks / rules.buildi
 
 export class Hud {
   readonly root = el('div.hud');
-  readonly mapSlot = el('div.map-slot', { title: 'Yellow: scrap. White rings: oil seeps. Blue: you. Red: enemy' });
+  readonly mapSlot = el('div.map-slot', { title: 'Yellow: scrap. Small orange dots: wrecks. White rings: oil seeps. Blue: you. Red: enemy' });
   readonly selectionBox = el('div.selection-box');
   private readonly game: Game;
   private readonly sound: Sound;
@@ -454,7 +454,7 @@ export class Hud {
   private unitFacts(u: UnitView, view: PlayerView): [string, number] {
     const kind = rules.units[u.type]!;
     const facts = [`${u.hp} / ${kind.hp} health`];
-    if (u.owner === view.player && kind.cargo) facts.push(`${u.cargo} / ${kind.cargo} scrap`);
+    if (u.owner === view.player && kind.cargo) facts.push(`${u.cargo} Credits of scrap`);
     if (u.owner === view.player && kind.ammo) facts.push(`${u.ammo} / ${kind.ammo} missiles`);
     return [facts.join(' · '), u.hp / kind.hp];
   }
@@ -523,7 +523,7 @@ export class Hud {
     const left = bar();
     this.live = { facts, health: left, training: undefined };
     this.chosen.replaceChildren(el('div.head', {}, el('div', {}, el('h2', {}, wreck ? 'Wreck' : 'Scrap pile'), facts, left), this.closeButton()),
-      el('p', {}, wreck ? 'Haulers can collect it. It rusts away with time.' : 'Haulers turn it into Credits. It does not fill up again.'));
+      el('p', {}, wreck ? `Send a Hauler with a right click or a tap. It loads ${rules.match.wreckLoad} times as much here as at a scrap pile, then clears the wrecks around. They rust away with time.` : 'Haulers turn it into Credits. It does not fill up again.'));
   }
 
   /** Out of sight there is no news, because the amount would show what the enemy takes. */
