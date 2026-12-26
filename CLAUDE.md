@@ -27,6 +27,8 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 - `data/factions.json` says which buildings and units only one faction has (`own`) and what each starts with. Everything else is shared. `builds` in `construction.ts` decides, `BUILD_ORDER` and `TRAIN_ORDER` in `words.ts` need a slot for each, and `WAYS` in `src/ai/computer.ts` a plan for each faction.
 - The energy market (`market` in `data/match.json`, `priceMilli` in `surroundings.ts`) has one price for both players. Stores fill first unless the player sends the `market` order. A building with `exportKw` stands on one of the map's `connections`, which have to be mirrored, and gets its cables at any distance. In full sun the price has to stay below what gas costs, or burning gas to sell it pays all day. Stored power is never sold, and power is never bought.
 - A building with `brain` (Data Centre) makes its owner `online` in `world.ts` while the grid powers it. Units with `offlinePermille` are trained and reloaded only then, and shoot slowly without it. Its `earnsPerMinute` has to stay below what the gas for its power costs, or burning gas pays for it. A unit with `salvo` launches `oneWay` units, which take no orders, count for no limit and are gone after one hit.
+- The Data Centre runs one programme (`programmes.ts`): `hack` orders switch off a building through `hacked` in its grid node, or clouds show up earlier through `forecast`. The page gets the weather only through `forecast`, so it never learns how long a clear sky lasts. `hackable` keeps hubs and the Headquarters out of reach, and a hacked Battery Hall still counts for a Grid Lockdown.
+- A unit with `store` (Battery Truck) is a node of the grid while it is parked near one (`plugIn` in `economy.ts`), so a grid node is not always a building.
 - Wind is not in the state: `windPermille` in `surroundings.ts` derives it from the sun.
 - No clock, no `Math.random`, no `Math.sin` and similar. When chance is needed, add a seeded whole-number generator to the match state.
 - Everything that affects the outcome lives in the state that `Match.hash()` covers. Break ties by a fixed order, never by chance.
@@ -57,8 +59,8 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 
 - Frame rate has only been measured without a graphics card, apart from one phone (Mi 11 Lite 5G: 50 to 70 fps on High, outside a fight). The drawing budget is a stand-in until someone reads `?stats` on a laptop.
 - Only Italy and two players. No saved games.
-- The Assembly's Mobile Rig and Battery Truck are designed but not built, so it still uses the Laser and Oil Outpost.
-- Of the advanced stage, programmes for the Data Centre, the cyber attack and the Sensor Mast are designed but not built. The Easy computer builds no Data Centre.
+- The Assembly's Mobile Rig is designed but not built, so it still uses the Laser and Oil Outpost.
+- The Easy computer builds no Data Centre. The others never choose the forecast, and rarely get as far as a Sensor Mast.
 - Online, each computer holds the whole match, so a changed game could look through the fog of war. Preventing that needs a server that runs the match.
 - Online relies on the free public PeerJS service. A server of our own would be another `Exchange`.
 - From the concept and not built: carriers transporting infantry, sun and light moving with the time of day.

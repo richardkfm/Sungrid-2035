@@ -35,6 +35,8 @@ export interface BuildingType {
   /** Width and depth in map cells. */
   size: [number, number];
   sightCm: number;
+  /** Sees this far while it has power. */
+  sensorCm?: number;
   /** How many a player may build. Left out: no limit. */
   limit?: number;
   /** Must own a finished building of this type first. */
@@ -94,6 +96,9 @@ export interface UnitType {
   oneWay?: boolean;
   /** An advanced unit: trained only while a Data Centre runs. Without one its shots and launches take this much longer. */
   offlinePermille?: number;
+  /** Carries a battery. Parked within `plugCm` of a building of its own grid, it works as a store there. */
+  store?: Store;
+  plugCm?: number;
   cargo?: number;
   loadPerTick?: number;
   repairPerTick?: number;
@@ -152,6 +157,8 @@ export interface MatchRules {
   /** Credits for a MW in one minute, and how much on offer from both players together would bring the price down to nothing. */
   market: { clearCredits: number; cloudCredits: number; glutKw: number };
   lockdown: { storedKwTicks: number; holdPermille: number; ticks: number; wins: boolean };
+  /** A cyber attack: how long the Data Centre has to run for one, its price, and for how long the target is off. `guardedTicks`: when its owner has a running Data Centre too. */
+  hack: { chargeTicks: number; credits: number; ticks: number; guardedTicks: number };
   weather: {
     clearSunPermille: number;
     cloudSunPermille: number;
@@ -159,6 +166,8 @@ export interface MatchRules {
     cloudWindPermille: number;
     clearTicks: [number, number];
     warningTicks: number;
+    /** With the Grid programme of a Data Centre clouds show up this long ahead. */
+    earlyWarningTicks: number;
     cloudTicks: [number, number];
     fadeTicks: number;
   };
@@ -218,4 +227,8 @@ export type Order =
   | { kind: 'priority'; defenceFirst: boolean }
   /** Where surplus power goes first: into the stores, or to the market. */
   | { kind: 'market'; sellFirst: boolean }
+  /** What the Data Centre works on: `grid` forecasts the clouds, the other one prepares cyber attacks. */
+  | { kind: 'programme'; grid: boolean }
+  /** A cyber attack: switches off an enemy building for a while. */
+  | { kind: 'hack'; target: number }
   | { kind: 'surrender' };

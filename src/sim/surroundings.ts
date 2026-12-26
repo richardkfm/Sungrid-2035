@@ -33,7 +33,7 @@ export function updateSight(world: World, player: Player): void {
   for (const b of world.buildings.values()) {
     const at = world.middle(b);
     const type = world.buildingType(b);
-    if (b.owner === player.id) look(at.x, at.y, b.done ? type.sightCm : 1200);
+    if (b.owner === player.id) look(at.x, at.y, !b.done ? 1200 : type.sensorCm && player.grid.powered(b.id) ? type.sensorCm : type.sightCm);
     else if (enemy.exposed && type.lockdown) look(at.x, at.y, 1200);
   }
   for (let c = 0; c < player.visible.length; c++) if (player.visible[c]) player.explored[c] = 1;
@@ -49,7 +49,7 @@ export function updateSight(world: World, player: Player): void {
 
 export function lockdownCharge(world: World, player: Player): number {
   let sum = 0;
-  for (const n of player.grid.nodes) if (world.rules.buildings[n.type]!.lockdown && !n.dark) sum += n.chargeKwTicks;
+  for (const n of player.grid.nodes) if (world.rules.buildings[n.type]?.lockdown && !n.dark) sum += n.chargeKwTicks;
   return sum;
 }
 

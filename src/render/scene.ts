@@ -104,6 +104,7 @@ const HANDLING: Record<string, Handling> = {
   carrier: { turn: 10, stiff: 110, damp: 7, rough: 0.3, lean: 0.5 },
   jammer: { turn: 10, stiff: 110, damp: 7, rough: 0.3, lean: 0.5 },
   swarmTruck: { turn: 9, stiff: 90, damp: 6, rough: 0.35, lean: 0.4 },
+  batteryTruck: { turn: 9, stiff: 90, damp: 6, rough: 0.35, lean: 0.4 },
   hauler: { turn: 9, stiff: 90, damp: 6, rough: 0.35, lean: 0.4 },
   tanker: { turn: 9, stiff: 70, damp: 4.5, rough: 0.3, lean: 0.45 },
   drone: { turn: 7, stiff: 30, damp: 8, rough: 0, lean: 0 },
@@ -129,7 +130,7 @@ const FLIGHT = 17;
 /** Pictures lag one simulation step behind, so there is always a next position to move to. */
 const STEP_MS = 1000 / rules.match.ticksPerSecond;
 /** Where the upper part of a model sits on the lower one. */
-const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.72, -0.17], railTank: [2.02, -0.2], jammer: [2.62, -0.83], carrier: [2.62, -0.83], buggy: [2.52, -0.34], raider: [1.5, -1.12], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
+const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.72, -0.17], railTank: [2.02, -0.2], jammer: [2.62, -0.83], carrier: [2.62, -0.83], buggy: [2.52, -0.34], raider: [1.5, -1.12], batteryTruck: [0, 0], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
 
 /** Where shots leave the weapon: metres in front of the unit and above the ground. */
 const MUZZLES: Record<string, [reach: number, lift: number, hinge?: number]> = { tank: [7.05, 2.2, 1.5], railTank: [9.7, 2.7, 2.1], jammer: [0, 6.5], carrier: [2.8, 3], buggy: [1.4, 2.8], raider: [1.2, 2.9], rifle: [1.6, 2.2], missile: [1.3, 2.4] };
@@ -529,6 +530,7 @@ export class GameScene {
     a.busy += ((works && this.hasWork(b, view) ? 1 : 0) - a.busy) * ease(seconds, 1);
     // A wind turbine has nobody to serve. It looks for the wind.
     const second = type.windKw ? 0.3 + 0.35 * Math.sin(this.shared.uTime.value * 0.05 + b.id) : a.busy;
+    if (inside && b.hackedTicks > 0 && Math.random() < seconds * 7) this.effects.sparks(x + spread(type.size[0] * 1.6), y + Math.random() * Math.min(model.height, 8), z + spread(type.size[1] * 1.6), 3);
     if (inside && !b.remembered) this.sparks(b, a, x, y, z, height, seconds);
     this.crowd.add(b.type, x, y, z, 0, info, 1, 0, 0, [a.left, second, this.storeOf(b), b.type === 'solarField' ? this.sunTilt(b) : this.doorOf(b, a, now, seconds)]);
     const turret = TURRETS[b.type];
@@ -641,6 +643,7 @@ export class GameScene {
     if (selected || hovered) this.markers.ring(x, ground, z, size, size, size, colourOf(own), selected ? 1 : 0.5);
     if (selected || hovered || health < 1) this.markers.bar(x, y + 4.4, z, size * 1.7, health, own ? healthColour(health) : [0.95, 0.3, 0.2], 0.009);
     if (type.cargo && own && u.cargo > 0) this.markers.bar(x, y + 5.3, z, size * 1.7, Math.min(1, u.cargo / type.cargo), [0.95, 0.75, 0.25], 0.007);
+    if (type.store && own && (selected || hovered)) this.markers.bar(x, y + 5.3, z, size * 1.7, u.chargeKwTicks / type.store.capacityKwTicks, [0.35, 0.9, 0.5], 0.007);
     if (type.ammo && own && (selected || hovered)) this.markers.bar(x, y + 5.3, z, size * 1.7, u.ammo / type.ammo, [0.5, 0.8, 1], 0.007);
   }
 
@@ -756,6 +759,8 @@ export class GameScene {
       const [side, front] = [-roll * high, ahead + pitch * high];
       const at: [number, number, number] = [x + side * c + front * s, y + high - pitch * ahead, z - side * s + front * c];
       if (type.cargo) this.crowd.add(`${u.type}Top`, ...at, a.hull.at, info, 1, pitch - a.tipped * 0.75, roll, this.haul(u, old, a, type.cargo, now, seconds));
+      // The fans turn while it works for the grid, and the lamps show the charge.
+      else if (type.store) this.crowd.add(`${u.type}Top`, ...at, a.hull.at, info, 1, pitch, roll, [u.plugged ? (time * 9) % CLOCK : 0, 0, u.chargeKwTicks / type.store.capacityKwTicks, 0]);
       else {
         // At rest the gun sways a little to both sides of the way ahead.
         if (aiming) followTurn(a.turret, a.aim, 15, seconds);
@@ -831,6 +836,7 @@ export class GameScene {
     const lines: Ribbon[] = [];
     const cables: Ribbon[] = [];
     const at = new Map(view.buildings.map((b) => [b.id, this.placeOf(b)]));
+    for (const u of view.units) if (u.plugged) at.set(u.id, { x: toScene(u.x), y: 0, z: toScene(u.y) });
     const state = new Map<number, boolean>();
     for (const island of view.grid.islands) for (const id of island.members) state.set(id, island.dark);
     const cable = (a: number, b: number, look: Omit<Ribbon, 'points'>) => {
@@ -844,14 +850,17 @@ export class GameScene {
       }
       for (const [a, b] of view.enemyCables) cable(a, b, { colour: [1, 0.5, 0.25], speed: 0, dashed: false });
     }
+    // A selected Battery Truck shows where it is plugged in.
+    else for (const [a, b] of view.grid.cables) if (highlights.selected.has(b) && !view.buildings.some((o) => o.id === b)) cable(a, b, { colour: [0.2, 0.85, 1], speed: 16, dashed: false });
     const { ghost } = highlights;
     if (ghost) {
       for (const id of ghost.cables) {
         const p = at.get(id);
         if (p) cables.push({ points: [[ghost.x, ghost.z], [p.x, p.z]], colour: [0.98, 0.78, 0.3], speed: 0, dashed: false });
       }
-      const { weapon, hubReachCm } = rules.buildings[ghost.type]!;
+      const { weapon, hubReachCm, sensorCm } = rules.buildings[ghost.type]!;
       const range = weapon?.rangeCm;
+      if (sensorCm) lines.push({ points: circle(ghost.x, ghost.z, sensorCm / METRE), colour: [0.55, 0.95, 0.55], speed: 0, dashed: true });
       if (hubReachCm) lines.push({ points: circle(ghost.x, ghost.z, hubReachCm / METRE), colour: [0.2, 0.85, 1], speed: 0, dashed: true });
       if (range) lines.push({ points: circle(ghost.x, ghost.z, range / METRE), colour: [1, 0.55, 0.3], speed: 0, dashed: true });
     }

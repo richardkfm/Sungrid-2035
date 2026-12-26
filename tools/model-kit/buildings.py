@@ -376,12 +376,6 @@ def box_of(p, x, y, z, w, d, h, m='cladS', team=True):
 def leg(p, x, y, h=.9, out=.5, sx=0, sy=-1): sweep(p, [(x, y, h), (x + sx * out, y + sy * out, h)], .16, .16, 'gun'); tube(p, (x + sx * out, y + sy * out, .16), (x + sx * out, y + sy * out, h + .12), .07, 'alloy', n=8); turned(p, (x + sx * out, y + sy * out, .1), UP, [(.26, 0), (.26, .06), (.1, .1)], 'gun', 10, False)
 
 
-def reel(p, x, y, z, r=.6, w=.7, m='dark', flange='sandD'):
-    for s in (-1, 1): turned(p, (x + s * w / 2, y, z), (s, 0, 0), [(r, 0), (r, .06), (r * .3, .06), (r * .3, .12)], flange, 18, False)
-    turned(p, (x - w / 2, y, z), (1, 0, 0), [(r * .78, 0), (r * .78, w)], m, 16)
-    [turned(p, (x - w / 2 + w * (i + .5) / 6 - .03, y, z), (1, 0, 0), [(r * .8, 0), (r * .82, .03), (r * .8, .06)], 'gun', 16, True, (False, False)) for i in range(6)]
-
-
 def snake(p, pts, r=.09, m='dark'): [tube(p, a, b, r, m, n=6, caps=(False, False)) for a, b in zip(pts, pts[1:])]
 
 
@@ -508,3 +502,13 @@ def swarm_hangar():
     vol(p, 0, -4.4, .2, 15.4, 6.0, .3, 'cladD', .8); vol(p, 0, -4.4, .5, 15.0, 5.6, .03, 'asphalt', .7); loft(p, [rr(15.42, 6.02, .8, .36, 0, -4.4), rr(15.42, 6.02, .8, .42, 0, -4.4)], 'seam', caps=(False, False))
     for i in range(6): hoop(p, (-6.3 + 2.52 * i, -4.6, .54), UP, .95, .012, .1, 'clad', 24); p.box(-6.3 + 2.52 * i, -4.6, .535, .5, .1, .012, 'clad')
     arm(p, -7.9, -1.3, .2, 0., .85, 'lampB'); arm(p, 7.9, -1.3, .2, 0., .85, 'lampB'); [cabinet(p, s * 8.8, -5.6, .2, .8, 1.4, 1.5) for s in (-1, 1)]; return p
+
+def sensor_mast():
+    """A radar on a lattice mast, held by three legs. 2 x 2 cells."""
+    p = Part(); vol(p, 0, 0, 0, 7.4, 7.4, .22, 'conc', .8); H_ = 15.5
+    for k in range(3): a = TAU * k / 3 + pi / 6; c, s = math.cos(a), math.sin(a); tube(p, (c * 3.1, s * 3.1, .2), (c * .5, s * .5, 6.2), .13, 'ceram', n=8); vol(p, c * 3.1, s * 3.1, .2, .8, .8, .35, 'gun', .1, 2)
+    lattice(p, (0, 0, .3), (0, 0, H_), .95, 'ceram', 1.5); disc(p, 0, 0, H_, 1.5, 1.5, .18, 'gun', 20); turned(p, (0, 0, H_ - 1.3), UP, [(.8, 0), (.8, .5)], 'blue', 16, False)
+    with moving(p, TURN, (0, 0, H_ + .2), 22):
+        turned(p, (0, 0, H_ + .18), UP, [(.5, 0), (.4, .5)], 'gun', 14); vol(p, 0, -.1, H_ + .65, 4.2, .4, 1.5, 'ceram', .12, 2); p.box(0, -.32, H_ + .8, 3.9, .03, 1.2, 'gun'); [p.box(-1.8 + i * .4, -.35, H_ + .8, .05, .04, 1.2, 'alloy') for i in range(10)]; p.box(0, .14, H_ + 1.2, 2.6, .05, .35, 'blue')
+    orb(p, (0, 0, H_ + 2.6), .55, 'ceram', n=16, k=8); p.box(0, 0, H_ + 3.15, .12, .12, .2, 'tail'); [vol(p, math.cos(a) * 1.0, math.sin(a) * 1.0, H_ - 3.2, .34, .34, 1.3, 'ceram', .08, 2) for a in (.5, 2.6, 4.7)]
+    vol(p, -1.9, 2.1, .22, 2.4, 1.3, 1.7, 'clad', .12, 2); fan(p, -1.9, 2.1, 1.92, .46); cabinet(p, 1.9, -2.3, .22, 1.1, .6, 1.3); return p

@@ -3,6 +3,7 @@ import { italy, rules } from '../data/index.ts';
 import { USUAL, type MatchOptions } from '../data/options.ts';
 import type { Packet } from '../net/wire.ts';
 import { cablesFor, cornerFor, placementProblem, usesGrid } from '../sim/construction.ts';
+import { hackable } from '../sim/programmes.ts';
 import { GameMap } from '../sim/map.ts';
 import { CELL_CM, type FactionId, type Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
@@ -11,8 +12,8 @@ import { TRAINERS } from '../ui/words.ts';
 import type { FromSimulation, NetState, Opponent, ToSimulation } from './messages.ts';
 
 export type Tab = 'build' | 'train';
-/** What clicks on own buildings do until the player puts it away. */
-export type Tool = 'repair' | 'sell';
+/** What clicks on buildings do until the player puts it away: on own ones, or on an enemy one for a cyber attack. */
+export type Tool = 'repair' | 'sell' | 'hack';
 
 /** How close to the middle of a scrap pile a click has to be. */
 const SCRAP_REACH_CM = 900;
@@ -187,6 +188,8 @@ export class Game {
 
   /** Takes a tool in hand, or puts it away when it already is. */
   takeTool(tool: Tool): void {
+    const problem = tool === 'hack' ? this.hackProblem : undefined;
+    if (problem) return this.onRefused?.(problem);
     const next = this.tool === tool ? undefined : tool;
     this.dropTools();
     this.tool = next;
@@ -194,6 +197,7 @@ export class Game {
 
   /** Uses the tool on whatever was clicked. True when that did something. */
   useTool(id: number): boolean {
+    if (this.tool === 'hack') return this.hack(id);
     const b = this.ownBuildings.find((o) => o.id === id);
     if (!b) return false;
     const problem = this.tool === 'sell'
@@ -204,6 +208,36 @@ export class Game {
       return false;
     }
     this.order(this.tool === 'sell' ? { kind: 'sell', building: id } : { kind: 'repair', building: id, on: !b.repairing });
+    return true;
+  }
+
+  /** Whether the tool in hand does something with this building. */
+  fitsTool(id: number): boolean {
+    const b = this.building(id);
+    if (!b) return false;
+    return this.tool === 'hack' ? b.owner !== this.view!.player && b.done && hackable(rules.buildings[b.type]!) : b.owner === this.view!.player;
+  }
+
+  /** Why there can be no cyber attack right now. */
+  get hackProblem(): string | undefined {
+    const { view } = this;
+    const { chargeTicks, credits } = rules.match.hack;
+    if (!view?.online) return this.ownBuildings.some((b) => b.done && rules.buildings[b.type]!.brain) ? 'The Data Centre has no power' : 'Needs a Data Centre';
+    if (view.gridProgramme) return 'The Data Centre works on the weather forecast';
+    if (view.hackCharge < chargeTicks) return `Ready in ${Math.ceil((chargeTicks - view.hackCharge) / rules.match.ticksPerSecond)} s`;
+    return view.credits < credits ? 'Not enough Credits' : undefined;
+  }
+
+  private hack(id: number): boolean {
+    const b = this.building(id);
+    if (!b || b.owner === this.view!.player) return false;
+    const problem = this.hackProblem ?? (!b.done ? 'Still under construction' : !this.fitsTool(id) ? `A cyber attack cannot reach a ${rules.buildings[b.type]!.name}` : undefined);
+    if (problem) {
+      this.onRefused?.(problem);
+      return false;
+    }
+    this.order({ kind: 'hack', target: id });
+    this.dropTools();
     return true;
   }
 

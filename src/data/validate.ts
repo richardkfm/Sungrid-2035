@@ -71,12 +71,14 @@ const weapon = object({
   vs: object({ infantry: whole(), light: whole(), heavy: whole(), building: whole(), air: whole() }),
 });
 
+const store = object({ dischargeKw: whole(1), chargeKw: whole(1), capacityKwTicks: whole(1), startKwTicks: whole(), keptPermille: whole(1) });
+
 const building = object({
-  name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), size: list(whole(1), 2), sightCm: whole(1),
+  name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), size: list(whole(1), 2), sightCm: whole(1), 'sensorCm?': whole(1),
   'limit?': whole(), 'needs?': text, 'hubReachCm?': whole(1), 'steadyKw?': whole(), 'solarKw?': whole(), 'windKw?': whole(), 'fuelKw?': whole(), 'exportKw?': whole(1),
   'load?': object({ kw: whole(1), priority: whole() }),
   'apartCm?': whole(1), 'unpoweredPermille?': whole(),
-  'store?': object({ dischargeKw: whole(1), chargeKw: whole(1), capacityKwTicks: whole(1), startKwTicks: whole(), keptPermille: whole(1) }),
+  'store?': store,
   'lockdown?': flag, 'offGrid?': oneOf('well', 'pipeline'), 'trains?': list(text), 'freeUnit?': text, 'production?': flag, 'dropOff?': flag,
   'rearms?': flag, 'brain?': flag, 'earnsPerMinute?': whole(1), 'weapon?': weapon,
 });
@@ -84,7 +86,7 @@ const building = object({
 const unit = object({
   name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), armour: oneOf('infantry', 'light', 'heavy', 'air'),
   speedCm: whole(1), radiusCm: whole(1), sightCm: whole(1), move: oneOf('foot', 'wheels', 'air'),
-  'weapon?': weapon, 'ammo?': whole(1), 'salvo?': object({ unit: text, everyTicks: whole(1) }), 'oneWay?': flag, 'offlinePermille?': whole(1000), 'cargo?': whole(1), 'loadPerTick?': whole(1), 'repairPerTick?': whole(1),
+  'weapon?': weapon, 'ammo?': whole(1), 'salvo?': object({ unit: text, everyTicks: whole(1) }), 'oneWay?': flag, 'offlinePermille?': whole(1000), 'store?': store, 'plugCm?': whole(1), 'cargo?': whole(1), 'loadPerTick?': whole(1), 'repairPerTick?': whole(1),
 });
 
 const grid = object({
@@ -101,7 +103,8 @@ const match = object({
   engineerDousesTicks: whole(1), highGroundDm: whole(1), highGroundRangePermille: whole(1000),
   market: object({ clearCredits: whole(1), cloudCredits: whole(1), glutKw: whole(1) }),
   lockdown: object({ storedKwTicks: whole(1), holdPermille: whole(1), ticks: whole(1), wins: yesNo }),
-  weather: object({ clearSunPermille: whole(1), cloudSunPermille: whole(), clearWindPermille: whole(), cloudWindPermille: whole(), clearTicks: range, warningTicks: whole(1), cloudTicks: range, fadeTicks: whole(1) }),
+  hack: object({ chargeTicks: whole(1), credits: whole(), ticks: whole(1), guardedTicks: whole(1) }),
+  weather: object({ clearSunPermille: whole(1), cloudSunPermille: whole(), clearWindPermille: whole(), cloudWindPermille: whole(), clearTicks: range, warningTicks: whole(1), earlyWarningTicks: whole(1), cloudTicks: range, fadeTicks: whole(1) }),
   startUnits: list(text),
 });
 
@@ -118,7 +121,8 @@ export function validateRules(input: { factions: unknown; grid: unknown; match: 
   if (!(g.blackoutBelowMilliHz < g.shedBelowMilliHz && g.shedBelowMilliHz < g.restartMilliHz && g.restartMilliHz < g.nominalMilliHz)) {
     fail('grid', 'needs blackout < shed < restart < nominal frequency');
   }
-  const { clearSunPermille, cloudSunPermille } = rules.match.weather;
+  const { clearSunPermille, cloudSunPermille, warningTicks, earlyWarningTicks } = rules.match.weather;
+  if (earlyWarningTicks < warningTicks) fail('match.weather.earlyWarningTicks', 'is shorter than the usual warning');
   if (clearSunPermille <= cloudSunPermille) fail('match.weather', 'needs more sun in clear weather than under clouds');
   const known = (kind: 'buildings' | 'units', name: string, path: string) => {
     if (!Object.hasOwn(rules[kind], name)) fail(path, `names "${name}", which is not in ${kind}.json`);
@@ -131,6 +135,7 @@ export function validateRules(input: { factions: unknown; grid: unknown; match: 
   }
   for (const [id, u] of Object.entries(rules.units)) {
     if (u.cargo && !u.loadPerTick) fail(`units.${id}.loadPerTick`, 'is missing');
+    if (u.store && !u.plugCm) fail(`units.${id}.plugCm`, 'is missing');
     if (!u.salvo) continue;
     known('units', u.salvo.unit, `units.${id}.salvo.unit`);
     if (!u.ammo) fail(`units.${id}.ammo`, 'is missing');

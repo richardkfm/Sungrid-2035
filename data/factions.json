@@ -11,7 +11,7 @@
   },
   "assembly": {
     "name": "Assembly", "about": "Many small Grid Nodes instead of one big hub, turbines that turn fastest under clouds, and fast missile cars instead of tanks.",
-    "own": ["gridNode", "windTurbine", "raider", "swarmTruck"],
+    "own": ["gridNode", "windTurbine", "raider", "swarmTruck", "batteryTruck"],
     "startBuildings": [
       { "type": "headquarters", "x": 0, "y": 0 },
       { "type": "gridNode", "x": 5, "y": -4 },

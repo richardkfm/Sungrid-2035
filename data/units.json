@@ -54,6 +54,11 @@
     "credits": 0, "buildTicks": 1, "hp": 65, "armour": "air", "speedCm": 180, "radiusCm": 80, "sightCm": 1200, "move": "air", "oneWay": true,
     "weapon": { "kind": "ram", "damage": 70, "rangeCm": 300, "cooldownTicks": 1, "vs": { "infantry": 700, "light": 1000, "heavy": 900, "building": 1000, "air": 0 } }
   },
+  "batteryTruck": {
+    "name": "Battery Truck", "about": "A battery on wheels. Parked beside your buildings it joins their grid, gives up to 12 MW when power is short and recharges from surplus.",
+    "credits": 500, "buildTicks": 120, "hp": 450, "armour": "light", "speedCm": 100, "radiusCm": 320, "sightCm": 2600, "move": "wheels",
+    "store": { "dischargeKw": 12000, "chargeKw": 12000, "capacityKwTicks": 9000000, "startKwTicks": 9000000, "keptPermille": 900 }, "plugCm": 1500
+  },
   "hauler": {
     "name": "Hauler", "about": "Collects scrap and brings it to a Salvage Yard on its own.",
     "credits": 700, "buildTicks": 110, "hp": 600, "armour": "light", "speedCm": 105, "radiusCm": 310, "sightCm": 2600, "move": "wheels",
