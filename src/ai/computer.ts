@@ -30,6 +30,8 @@ export interface ComputerLevel {
   surplusLateTicks: number;
   /** Army worth it is content with while it wants to win by energy. */
   surplusArmyCredits: number;
+  /** Worth of the party it sends against a Grid Link while its army gathers. 0 for a level that never raids. */
+  raidCredits: number;
 }
 
 /** How many of each building it wants, in this order. */
@@ -91,6 +93,9 @@ const STORED_TOO_LITTLE = 300;
 /** Attacks never need to be larger than this. */
 const MOST_ATTACK_CREDITS = 15000;
 
+/** Every so many trips, the scout looks whether the enemy sells power. */
+const MARKET_TRIP_EVERY = 3;
+
 export class Computer {
   readonly player: PlayerId;
   /** Seeded like the match, so its choices can be replayed. */
@@ -101,6 +106,10 @@ export class Computer {
   /** Wants to win by energy: it defends itself and leaves the enemy alone. */
   readonly peaceful: boolean;
   private readonly wave = new Set<number>();
+  /** A few vehicles on their way to the enemy's Grid Link, and when the next party may leave. */
+  private readonly party = new Set<number>();
+  private partyGoal = 0;
+  private nextRaid = 0;
   private waveGoal: KnownBuilding | undefined;
   private waveStrength = 0;
   private waves = 0;
@@ -133,7 +142,7 @@ export class Computer {
 
   /** Fingerprint of everything it remembers, for replays and later for network play. */
   hash(): number {
-    return mixHash(this.rng, [[...this.wave], this.waveGoal ?? 0, this.waveStrength, this.waves, this.beaten, this.nextAttack, this.scoutStep, this.nextScout, this.flight, this.nextFlight, this.metArmour, this.metFoot]);
+    return mixHash(this.rng, [[...this.wave], [...this.party], this.partyGoal, this.nextRaid, this.waveGoal ?? 0, this.waveStrength, this.waves, this.beaten, this.nextAttack, this.scoutStep, this.nextScout, this.flight, this.nextFlight, this.metArmour, this.metFoot]);
   }
 
   think(world: World): Order[] {
@@ -179,7 +188,8 @@ export class Computer {
     return halls < most ? 'batteryHall' : undefined;
   }
 
-  private nextBuilding(eyes: Eyes): string | undefined {
+  /** `inSight`: leaves out a Grid Link while nobody sees its connection point. */
+  private nextBuilding(eyes: Eyes, inSight = true): string | undefined {
     const { supplyKw, wantedKw, clearKw, fuelKw, storesKw } = eyes.power();
     if (eyes.count(this.way.hub) === 0) return this.way.hub;
     if (eyes.count('salvageYard') === 0) return 'salvageYard';
@@ -200,7 +210,7 @@ export class Computer {
       if (type === 'fuelOutpost' && !eyes.oil().some((o) => !o.taken && o.burning === 0)) continue;
       if (type === 'pipeline' && !eyes.buildings((t, b) => t.offGrid === 'well' && b.done && !eyes.hasPipeline(b.id)).length) continue;
       if (type === 'gasPlant' && eyes.count('fuelOutpost') === 0) continue;
-      if (type === 'gridLink' && !(this.wantedConnection(eyes)?.seen && clearKw + fuelKw - wantedKw >= SURPLUS_FOR_MARKET_KW)) continue;
+      if (type === 'gridLink' && !((inSight ? this.wantedConnection(eyes)?.seen : this.wantedConnection(eyes)) && clearKw + fuelKw - wantedKw >= SURPLUS_FOR_MARKET_KW)) continue;
       if (type === 'batteryHall' && !eyes.rules.match.lockdown.wins && eyes.count(type) >= HALLS_FOR_CLOUDS) continue;
       if (eyes.unlocked(type)) return type;
     }
@@ -351,12 +361,15 @@ export class Computer {
     if (eyes.tick < this.level.scoutFromTicks) return [];
     const buggy = eyes.units((_, u) => u.type === 'buggy' && u.task === 'idle')[0];
     if (!buggy) return [];
-    const oil = eyes.count('fuelOutpost') < this.plan.filter(([t]) => t === 'fuelOutpost').length ? this.wantedOil(eyes) : undefined;
-    if (oil && !oil.seen) return [{ kind: 'move', units: [buggy.id], ...oil.at, attack: false }];
-    // Wait at the well while the outpost is still to be paid.
-    if (oil && eyes.count('vehicleWorks') > 0) return [];
-    const market = eyes.count('vehicleWorks') > 0 && eyes.count('gridLink') === 0 && !this.charging(eyes) ? this.wantedConnection(eyes) : undefined;
-    if (market) return market.seen ? [] : [{ kind: 'move', units: [buggy.id], ...market.at, attack: false }];
+    // Wells and connection points have to be in sight when it builds there. Until then the scout keeps looking around.
+    const next = this.nextBuilding(eyes, false);
+    const site = next === 'fuelOutpost' ? this.wantedOil(eyes) : next === 'gridLink' ? this.wantedConnection(eyes) : undefined;
+    if (site) return site.seen ? [] : [{ kind: 'move', units: [buggy.id], ...site.at, attack: false }];
+    const theirs = this.raids(eyes) && this.scoutStep % MARKET_TRIP_EVERY === 0 ? eyes.connections().filter((c) => !c.taken).sort((a, b) => gap(a.at, eyes.enemyStart) - gap(b.at, eyes.enemyStart))[0] : undefined;
+    if (theirs && !theirs.seen) {
+      this.scoutStep++;
+      return [{ kind: 'move', units: [buggy.id], ...theirs.at, attack: false }];
+    }
     const places = [...eyes.scrapSites(), ...eyes.connections().map((c) => c.at), towards(eyes.enemyStart, eyes.home, 6500), eyes.enemyStart];
     const goal = places[this.scoutStep++ % places.length]!;
     return [{ kind: 'move', units: [buggy.id], x: goal.x, y: goal.y, attack: false }];
@@ -370,15 +383,16 @@ export class Computer {
     if (attacking && this.wave.size === 0) this.lose(eyes);
     const orders: Order[] = [];
 
+    orders.push(...this.raid(eyes, army));
     const threat = this.threat(eyes);
     if (threat) {
-      const defenders = army.filter((u) => !this.wave.has(u.id) || gap(u, eyes.home) < 12000);
+      const defenders = army.filter((u) => !this.party.has(u.id)).filter((u) => !this.wave.has(u.id) || gap(u, eyes.home) < 12000);
       const free = defenders.filter((u) => u.focus === 0 && gap(u, threat) > 1500);
       if (free.length > 0) orders.push({ kind: 'move', units: ids(free), ...point(threat), attack: true });
     }
 
     if (this.wave.size > 0) orders.push(...this.lead(eyes, army.filter((u) => this.wave.has(u.id))));
-    const waiting = army.filter((u) => !this.wave.has(u.id));
+    const waiting = army.filter((u) => !this.wave.has(u.id) && !this.party.has(u.id));
     if (this.wave.size === 0 && !threat) {
       const worth = this.worth(eyes, waiting);
       // It wants more after every attack, and half as much again as what was beaten off. The longer it waits, the less it settles for.
@@ -401,6 +415,44 @@ export class Computer {
       const far = waiting.filter((u) => u.task === 'idle' && gap(u, post) > 3000);
       if (far.length > 0) orders.push({ kind: 'move', units: ids(far), ...post, attack: true });
     }
+    return orders;
+  }
+
+  private raids(eyes: Eyes): boolean {
+    return this.level.raidCredits > 0 && !(this.peaceful && eyes.rules.match.lockdown.wins);
+  }
+
+  /** Sends a few vehicles against a Grid Link, which stands alone outside the enemy's base. */
+  private raid(eyes: Eyes, army: Unit[]): Order[] {
+    const known = eyes.knownBuildings();
+    const guard = (at: Point) => known.filter((k) => k.kind.weapon && gap(k, at) < 5000).reduce((sum, k) => sum + k.kind.credits, 0);
+    if (this.party.size === 0) {
+      const goal = known.find((k) => k.kind.exportKw);
+      if (!goal || !this.raids(eyes) || eyes.enemyLockdown || eyes.tick < this.nextRaid || this.threat(eyes)) return [];
+      const free = army.filter((u) => !this.wave.has(u.id));
+      const party: Unit[] = [];
+      const vehicles = eyes.units((t) => t.armour !== 'infantry');
+      const first = (u: Unit) => (u.type === this.way.breaker ? 0 : 1);
+      for (const u of free.filter((v) => vehicles.includes(v)).sort((a, b) => first(a) - first(b))) if (this.worth(eyes, party) < this.level.raidCredits) party.push(u);
+      const strength = this.worth(eyes, party);
+      // As much again stays behind for the base.
+      if (strength < this.level.raidCredits || this.worth(eyes, free) < strength * 2 || guard(goal) * 2 > strength) return [];
+      for (const u of party) this.party.add(u.id);
+      this.partyGoal = goal.id;
+      this.nextRaid = eyes.tick + this.level.attackEveryTicks;
+    }
+    const group = army.filter((u) => this.party.has(u.id));
+    const goal = known.find((k) => k.id === this.partyGoal);
+    const met = eyes.visibleEnemies().filter((e) => e.type.weapon && group.some((u) => gap(e.unit, u) < 5000)).reduce((sum, e) => sum + e.type.credits, goal ? guard(goal) : 0);
+    if (!goal || group.length === 0 || met * 4 > this.worth(eyes, group) * 5) {
+      this.party.clear();
+      return group.length > 0 ? [{ kind: 'move', units: ids(group), ...towards(eyes.home, eyes.enemyStart, 5000), attack: false }] : [];
+    }
+    const close = group.filter((u) => gap(u, goal) < 4500 && u.target !== goal.id);
+    const marching = group.filter((u) => gap(u, goal) >= 4500 && u.focus === 0 && (u.task === 'idle' || gap({ x: u.goalX, y: u.goalY }, goal) > 3000));
+    const orders: Order[] = [];
+    if (close.length > 0) orders.push({ kind: 'attack', units: ids(close), target: goal.id });
+    if (marching.length > 0) orders.push({ kind: 'move', units: ids(marching), ...point(goal), attack: true });
     return orders;
   }
 
