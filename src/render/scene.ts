@@ -194,7 +194,8 @@ export class GameScene {
     texture.unpackAlignment = 1;
     texture.needsUpdate = true;
     this.fog = { texture, goal: new Uint8Array(cells).fill(255) };
-    if (!this.quality.physical) assets.surfaces.anisotropy = 1;
+    if (this.quality.physical) assets.ground.near.anisotropy = assets.ground.far.anisotropy = 8;
+    else assets.surfaces.anisotropy = 1;
     this.shared = sharedUniforms(HALF * 2, texture, assets.surfaces, this.wear.texture);
     this.crowd = new Crowd(assets, modelMaterial(this.shared, this.quality.physical), modelDepthMaterial(this.shared));
     this.effects = new Effects(this.shared.uNoise.value);

@@ -76,7 +76,7 @@ export async function loadAssets(base: string, map: string, progress: (share: nu
 async function loadPicture(url: string, colours: string = THREE.SRGBColorSpace): Promise<THREE.Texture> {
   const texture = await new THREE.TextureLoader().loadAsync(url);
   texture.colorSpace = colours;
-  texture.anisotropy = 8;
+  texture.anisotropy = 4;
   return texture;
 }
 
