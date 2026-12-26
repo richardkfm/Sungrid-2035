@@ -116,10 +116,14 @@ test('a broken connection comes back and the match goes on', async ({ people }) 
   await meet(people);
   await begin(people);
   for (const page of people) await reach(page, 20);
+  // Ben does not dial again before the test has looked at the menu. Otherwise the connection may be back first.
+  const redial = (allowed: boolean) => ben.evaluate((a) => void ((window.sungrid.room as unknown as { dialling: boolean }).dialling = !a), allowed);
+  await redial(false);
   await ben.evaluate(() => (window.sungrid.room as unknown as { link: { close(): void } }).link.close());
   await expect(ben.locator('.banner')).toContainText('Waiting for Anna', { timeout: 15_000 });
   await ben.keyboard.press('Escape');
   await expect(ben.locator('.menu')).toContainText('waiting for the other player');
+  await redial(true);
   const { tick } = await state(anna);
   for (const page of people) await reach(page, tick + 70);
   await expect(ben.locator('.banner')).toBeHidden();
