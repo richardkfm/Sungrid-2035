@@ -124,3 +124,37 @@ test('a scrap pile runs out, and only the player who lives on it is warned befor
   run(match, seconds(60), () => !world.scrap.has(pile.id));
   expect(world.scrap.has(pile.id)).toBe(false);
 });
+
+test('a hauler sent to a wreck fills up with more than a pile gives, and then clears the next one', () => {
+  const match = newMatch();
+  const { world } = match;
+  const hauler = [...world.units.values()].find((u) => u.owner === 0 && u.type === 'hauler')!;
+  const { cargo } = rules.units.hauler!;
+  const { wreckLoad } = rules.match;
+  world.scrap.clear();
+  world.addScrap(hauler.x + 1500, hauler.y, cargo! * wreckLoad - 100, true);
+  world.addScrap(hauler.x + 1500, hauler.y + 1000, 1000, true);
+  const [first, second] = [...world.scrap.keys()] as [number, number];
+  match.order(0, { kind: 'harvest', units: [hauler.id], scrap: first });
+  run(match, seconds(60), () => !world.scrap.has(first));
+  expect(world.scrap.has(first)).toBe(false);
+  expect(hauler.cargo).toBeGreaterThan(cargo!);
+  run(match, seconds(5));
+  expect(hauler.target).toBe(second);
+  run(match, seconds(60), () => world.players[0].stats.earned > cargo!);
+  expect(world.players[0].stats.earned).toBeGreaterThan(cargo!);
+  expect(world.players[0].stats.salvaged).toBeGreaterThan(cargo!);
+});
+
+test('vehicles and buildings leave their own share of the price as a wreck', () => {
+  const { world } = newMatch();
+  const left = (hurt: () => void): number => {
+    world.scrap.clear();
+    hurt();
+    return [...world.scrap.values()].reduce((sum, s) => sum + s.amount, 0);
+  };
+  const tank = world.addUnit('tank', 1, 20_000, 20_000);
+  const works = world.buildingsOf(1, (_, b) => b.type === 'vehicleWorks')[0] ?? world.buildingsOf(1)[0]!;
+  expect(left(() => world.hurtUnit(tank, 1e6, 0))).toBe((rules.units.tank!.credits * rules.match.unitWreckPermille) / 1000);
+  expect(left(() => world.hurtBuilding(works, 1e6, 0))).toBe((world.buildingType(works).credits * rules.match.buildingWreckPermille) / 1000);
+});

@@ -98,7 +98,8 @@ export interface Player {
   defeated: boolean;
   /** Tick of the last alert of each kind, so they do not repeat constantly. */
   alerts: Record<string, number>;
-  stats: { earned: number; lost: number; destroyed: number; unitsLost: number };
+  /** `salvaged`: Credits loaded from wrecks. */
+  stats: { earned: number; salvaged: number; lost: number; destroyed: number; unitsLost: number };
 }
 
 export type AlertKind =
@@ -152,7 +153,7 @@ export class World {
       exposed: false,
       defeated: false,
       alerts: {},
-      stats: { earned: 0, lost: 0, destroyed: 0, unitsLost: 0 },
+      stats: { earned: 0, salvaged: 0, lost: 0, destroyed: 0, unitsLost: 0 },
     });
     this.players = [player(0), player(1)];
     for (const s of data.scrap) this.addScrap(cellMiddle(s.x), cellMiddle(s.y), s.amount, false);
@@ -285,7 +286,7 @@ export class World {
     if (u.hp > 0) return;
     this.units.delete(u.id);
     this.events.push({ kind: 'boom', x: u.x, y: u.y, what: 'unit', type: u.type });
-    if (type.armour === 'light' || type.armour === 'heavy') this.addScrap(u.x, u.y, permille(type.credits, this.rules.match.wreckPermille), true);
+    if (type.armour === 'light' || type.armour === 'heavy') this.addScrap(u.x, u.y, permille(type.credits, this.rules.match.unitWreckPermille), true);
     this.players[u.owner].stats.unitsLost++;
     if (u.owner !== by) this.players[by].stats.destroyed++;
   }
@@ -300,7 +301,7 @@ export class World {
     }
     this.removeBuilding(b);
     this.events.push({ kind: 'boom', x: at.x, y: at.y, what: 'building', type: b.type });
-    this.addScrap(at.x, at.y, permille(this.buildingType(b).credits, this.rules.match.wreckPermille), true);
+    this.addScrap(at.x, at.y, permille(this.buildingType(b).credits, this.rules.match.buildingWreckPermille), true);
     if (this.buildingType(b).offGrid === 'well' && b.done) {
       const [w, d] = this.buildingType(b).size;
       const seep = this.oil.find((o) => o.x >= b.x && o.y >= b.y && o.x < b.x + w && o.y < b.y + d);

@@ -1,5 +1,5 @@
 // The computer opponent. It sees what a player sees and answers with the same orders a player gives.
-import { distance, floorDiv, mixHash, nextRandom } from '../sim/int.ts';
+import { ceilDiv, distance, floorDiv, mixHash, nextRandom, permille } from '../sim/int.ts';
 import { usesGrid } from '../sim/construction.ts';
 import { CELL_CM, type FactionId, type Order, type PlayerId } from '../sim/types.ts';
 import type { Unit, World } from '../sim/world.ts';
@@ -25,6 +25,11 @@ export interface ComputerLevel {
   picksTargets: boolean;
   usesDrones: boolean;
   buildAtOnce: number;
+  /** When it turns to batteries for a Grid Lockdown: one that wants to win by surplus, and one that has not won by force until then. */
+  surplusFromTicks: number;
+  surplusLateTicks: number;
+  /** Army worth it is content with while it wants to win by energy. */
+  surplusArmyCredits: number;
 }
 
 /** How many of each building it wants, in this order. */
@@ -68,6 +73,15 @@ const TARGET_WORTH: Record<string, number> = {
   gridNode: 50, windTurbine: 30, barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
 };
 
+/** Credits in a wreck that are worth sending a hauler for. */
+const WORTH_A_TRIP = 150;
+
+/** One in so many wants to win by a surplus of energy instead of by force. */
+const SURPLUS_ONE_IN = 3;
+/** Solar Fields for a Grid Lockdown, and the surplus in clear weather that charges one more Battery Hall. */
+const MOST_SOLAR = 12;
+const SURPLUS_PER_HALL_KW = 14_000;
+
 /** Attacks never need to be larger than this. */
 const MOST_ATTACK_CREDITS = 15000;
 
@@ -78,10 +92,14 @@ export class Computer {
   private readonly level: ComputerLevel;
   private readonly way: (typeof WAYS)[FactionId];
   private readonly plan: Plan;
+  /** Wants to win by energy: it defends itself and leaves the enemy alone. */
+  readonly peaceful: boolean;
   private readonly wave = new Set<number>();
   private waveGoal: KnownBuilding | undefined;
   private waveStrength = 0;
   private waves = 0;
+  /** Strength of the last attack that was beaten off. */
+  private beaten = 0;
   private nextAttack: number;
   /** Hundredths of enemy vehicles and squads seen at once, fading by one with every thought. */
   private metArmour = 0;
@@ -99,6 +117,7 @@ export class Computer {
     this.way = WAYS[faction];
     this.plan = [...OPENING, ...(nextRandom(this, 2) === 0 ? this.way.clean : this.way.fossil)];
     this.nextAttack = level.firstAttackTicks;
+    this.peaceful = nextRandom(this, SURPLUS_ONE_IN) === 0;
   }
 
   /** Which way it chose to power its base. */
@@ -108,13 +127,13 @@ export class Computer {
 
   /** Fingerprint of everything it remembers, for replays and later for network play. */
   hash(): number {
-    return mixHash(this.rng, [[...this.wave], this.waveGoal ?? 0, this.waveStrength, this.waves, this.nextAttack, this.scoutStep, this.nextScout, this.flight, this.nextFlight, this.metArmour, this.metFoot]);
+    return mixHash(this.rng, [[...this.wave], this.waveGoal ?? 0, this.waveStrength, this.waves, this.beaten, this.nextAttack, this.scoutStep, this.nextScout, this.flight, this.nextFlight, this.metArmour, this.metFoot]);
   }
 
   think(world: World): Order[] {
     if ((world.tick + this.player * 5) % this.level.thinkEveryTicks !== 0) return [];
     const eyes = new Eyes(world, this.player);
-    return [...this.construct(eyes), ...this.recruit(eyes), ...this.maintain(eyes), ...this.scout(eyes), ...this.command(eyes), ...this.fly(eyes)];
+    return [...this.construct(eyes), ...this.recruit(eyes), ...this.maintain(eyes), ...this.salvage(eyes), ...this.scout(eyes), ...this.command(eyes), ...this.fly(eyes)];
   }
 
   // ---- base
@@ -135,6 +154,25 @@ export class Computer {
     return more ? [{ kind: 'build', type: hub, ...more }] : [];
   }
 
+  /** Whether it is building up for a Grid Lockdown. */
+  private charging(eyes: Eyes): boolean {
+    return eyes.rules.match.lockdown.wins && eyes.tick >= this.surplusFrom;
+  }
+
+  private get surplusFrom(): number {
+    return this.peaceful ? this.level.surplusFromTicks : this.level.surplusLateTicks;
+  }
+
+  /** Battery Halls for a Grid Lockdown, and enough sun to fill them. One hall more than needed, because clouds take a little out of each. */
+  private forSurplus(eyes: Eyes): string | undefined {
+    const { lockdown } = eyes.rules.match;
+    const halls = eyes.count('batteryHall');
+    const most = ceilDiv(lockdown.storedKwTicks, eyes.rules.buildings.batteryHall!.store!.capacityKwTicks) + 1;
+    const { clearKw, wantedKw, fuelKw } = eyes.power();
+    if (clearKw + fuelKw - wantedKw < Math.min(most, halls + 1) * SURPLUS_PER_HALL_KW && eyes.count('solarField') < MOST_SOLAR) return 'solarField';
+    return halls < most ? 'batteryHall' : undefined;
+  }
+
   private nextBuilding(eyes: Eyes): string | undefined {
     const { supplyKw, wantedKw, clearKw, storesKw } = eyes.power();
     if (eyes.count(this.way.hub) === 0) return this.way.hub;
@@ -146,6 +184,11 @@ export class Computer {
       if (eyes.unlocked('windTurbine') && eyes.count('windTurbine') < MOST_TURBINES) return 'windTurbine';
       if (storesKw < 52000 && eyes.tick > 2400) return 'batteryHall';
     }
+    const opened = OPENING.every(([type, count]) => eyes.count(type) >= count);
+    const surplus = opened && this.charging(eyes) ? this.forSurplus(eyes) : undefined;
+    if (surplus) return surplus;
+    // Now only an army helps.
+    if (opened && eyes.enemyLockdown) return undefined;
     for (const [type, count] of this.plan) {
       if (eyes.count(type) >= count) continue;
       if (type === 'fuelOutpost' && !eyes.oil().some((o) => !o.taken && o.burning === 0)) continue;
@@ -205,6 +248,27 @@ export class Computer {
     return orders;
   }
 
+  /** Sends haulers to wrecks where nobody shoots. At most half of them, because the piles pay for sure. */
+  private salvage(eyes: Eyes): Order[] {
+    if (!this.level.picksTargets) return [];
+    const wrecks = eyes.wrecks();
+    if (wrecks.length === 0) return [];
+    const haulers = eyes.units((t) => t.cargo !== undefined);
+    const wanted = new Set(wrecks.map((s) => s.id));
+    let spare = floorDiv(haulers.length, 2) - haulers.filter((u) => wanted.has(u.target)).length;
+    const threats: Point[] = [...eyes.visibleEnemies().filter((e) => e.type.weapon).map((e) => e.unit), ...eyes.knownBuildings().filter((k) => k.kind.weapon)];
+    const free = haulers.filter((u) => u.task === 'harvest' && u.cargo === 0 && !wanted.has(u.target));
+    const orders: Order[] = [];
+    for (const s of wrecks.filter((w) => w.amount >= WORTH_A_TRIP && !threats.some((t) => near(t, w, 6000))).sort((a, b) => b.amount - a.amount)) {
+      const hauler = spare > 0 && !haulers.some((u) => u.target === s.id) ? best(free, (u) => -gap(u, s)) : undefined;
+      if (!hauler) continue;
+      free.splice(free.indexOf(hauler), 1);
+      spare--;
+      orders.push({ kind: 'harvest', units: [hauler.id], scrap: s.id });
+    }
+    return orders;
+  }
+
   // ---- units
 
   private recruit(eyes: Eyes): Order[] {
@@ -241,7 +305,9 @@ export class Computer {
     const missiles = count('missile');
     // An army that keeps up with the clock comes first. Beyond that it saves for the next building.
     const worth = this.worth(eyes, this.army(eyes));
-    const saving = worth > this.level.armyCreditsPerMinute * floorDiv(eyes.tick, 600) + 500 && this.nextBuilding(eyes) !== undefined;
+    const charging = this.charging(eyes);
+    const enough = charging ? this.level.surplusArmyCredits * (this.peaceful ? 1 : 2) : this.level.armyCreditsPerMinute * floorDiv(eyes.tick, 600) + 500;
+    const saving = worth > enough && this.nextBuilding(eyes) !== undefined;
     if (saving && credits < 2600) return orders;
     const { breaker, perCarrier } = this.way;
     const breakers = count(breaker);
@@ -279,7 +345,9 @@ export class Computer {
   private command(eyes: Eyes): Order[] {
     const army = this.army(eyes);
     const alive = new Set(army.map((u) => u.id));
+    const attacking = this.wave.size > 0;
     for (const id of this.wave) if (!alive.has(id)) this.wave.delete(id);
+    if (attacking && this.wave.size === 0) this.lose(eyes);
     const orders: Order[] = [];
 
     const threat = this.threat(eyes);
@@ -293,11 +361,15 @@ export class Computer {
     const waiting = army.filter((u) => !this.wave.has(u.id));
     if (this.wave.size === 0 && !threat) {
       const worth = this.worth(eyes, waiting);
-      // It wants more after every attack, and settles for less the longer it has waited. Otherwise two worn out sides never meet again.
-      const steps = Math.max(0, this.waves - floorDiv(Math.max(0, eyes.tick - this.nextAttack), this.level.attackEveryTicks));
-      const wanted = Math.min(this.level.attackCredits + steps * this.level.attackGrowth, MOST_ATTACK_CREDITS);
+      // It wants more after every attack, and half as much again as what was beaten off. The longer it waits, the less it settles for.
+      // Otherwise two worn out sides never meet again.
+      const waited = floorDiv(Math.max(0, eyes.tick - this.nextAttack), this.level.attackEveryTicks);
+      const planned = this.level.attackCredits + Math.max(0, this.waves - waited) * this.level.attackGrowth;
+      const wanted = Math.min(Math.max(planned, permille(this.beaten, Math.max(0, 1500 - waited * 100))), MOST_ATTACK_CREDITS);
       const full = eyes.unitCount >= eyes.rules.match.unitLimit - 3;
-      if (eyes.enemyLockdown || (eyes.tick >= this.nextAttack && (worth >= wanted || full))) {
+      // One strong blow against the Battery Halls instead of a trickle, unless the clock is already running.
+      const strike = eyes.enemyCountdown || (eyes.enemyLockdown && worth >= Math.max(this.level.attackCredits * 2, this.beaten));
+      if (strike || (!(this.peaceful && eyes.rules.match.lockdown.wins) && eyes.tick >= this.nextAttack && (worth >= wanted || full))) {
         for (const u of waiting) this.wave.add(u.id);
         this.waveStrength = worth;
         this.waveGoal = undefined;
@@ -312,13 +384,23 @@ export class Computer {
     return orders;
   }
 
+  /** `by`: the strength it met, if that was more than its own. */
+  private lose(eyes: Eyes, by = 0): void {
+    this.beaten = Math.max(this.waveStrength, by);
+    this.nextAttack = eyes.tick + this.level.attackEveryTicks;
+  }
+
   /** Leads the attacking group: gather, go for one building, go home when it is beaten. */
   private lead(eyes: Eyes, group: Unit[]): Order[] {
     const known = eyes.knownBuildings();
     const middle = { x: floorDiv(group.reduce((s, u) => s + u.x, 0), group.length), y: floorDiv(group.reduce((s, u) => s + u.y, 0), group.length) };
-    if (this.worth(eyes, group) * 3 < this.waveStrength && !eyes.enemyLockdown) {
+    const strength = this.worth(eyes, group);
+    const met = eyes.visibleEnemies().filter((e) => e.type.weapon && gap(e.unit, middle) < 7000).reduce((sum, e) => sum + e.type.credits, 0);
+    // Turning round in time saves an army for the next attempt. With the clock running there is none.
+    const outnumbered = this.level.picksTargets && met * 4 > strength * 5;
+    if ((strength * 3 < this.waveStrength || outnumbered) && !eyes.enemyCountdown) {
       this.wave.clear();
-      this.nextAttack = eyes.tick + this.level.attackEveryTicks;
+      this.lose(eyes, met);
       return [{ kind: 'move', units: ids(group), ...towards(eyes.home, eyes.enemyStart, 5000), attack: false }];
     }
     // A Lockdown has to be broken, whatever the plan was.

@@ -8,6 +8,8 @@ class Wire {
   readonly waiting = new Map<string, (link: Link) => void>();
   readonly links: Link[] = [];
   down = false;
+  /** How long a text travels, in ms. */
+  travel = 20;
   taken = 0;
 
   exchange(): Exchange {
@@ -39,7 +41,7 @@ class Wire {
     const end = (other: () => Link): Link => ({
       onText: undefined,
       onClosed: undefined,
-      send: (text) => open && !this.down && setTimeout(() => open && other().onText?.(text), 20),
+      send: (text) => open && !this.down && setTimeout(() => open && other().onText?.(text), this.travel),
       close: () => {
         if (!open) return;
         open = false;
@@ -197,6 +199,23 @@ test('a broken connection in a match is replaced', async () => {
   await pass(8000);
   expect([anna.news, ben.news]).toEqual([['back'], ['back']]);
   expect([anna.room.state, ben.room.state]).toEqual(['match', 'match']);
+});
+
+test('a connection comes back even when the other side takes seconds to answer', async () => {
+  const { wire, anna, ben } = await playing();
+  const { match } = anna.starts[0]!;
+  let heard = 0;
+  ben.room.onPacket = () => heard++;
+  wire.travel = 4000;
+  wire.links[0]!.close();
+  ben.room['link']!.onClosed!();
+  for (let i = 0; i < 40; i++) {
+    anna.room.sendPacket(match, { tick: i + 1, orders: [], at: 0, have: 0, held: 0 });
+    ben.room.sendPacket(match, { tick: i + 1, orders: [], at: 0, have: 0, held: 0 });
+    await pass(1000);
+  }
+  expect(ben.news).toContain('back');
+  expect(heard).toBeGreaterThan(10);
 });
 
 test('a silent connection is replaced, however long it takes, unless a player ends the match', async () => {
