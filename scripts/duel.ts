@@ -39,5 +39,5 @@ for (let seed = Number(firstSeed); seed < Number(firstSeed) + Number(matches); s
   const plan = computers.map((c) => (c.usesFossil ? 'fossil' : 'clean')).join(' against ');
   const outcome = match.result ? `player ${match.result.winner + 1} by ${match.result.how}` : 'no winner';
   const each = (performance.now() - began) / world.tick;
-  console.log(`seed ${seed}: ${outcome} at ${minutes(world.tick)} | ${plan} | earned ${a.earned}/${b.earned}, units lost ${a.unitsLost}/${b.unitsLost}, buildings lost ${a.lost}/${b.lost} | ${each.toFixed(2)} ms a tick, slowest ${slowest.toFixed(0)} ms | ${match.hash()}`);
+  console.log(`seed ${seed}: ${outcome} at ${minutes(world.tick)} | ${plan} | earned ${a.earned}/${b.earned}, units lost ${a.unitsLost}/${b.unitsLost}, buildings lost ${a.lost}/${b.lost}, sold ${Math.floor(a.milliSold / 1000)}/${Math.floor(b.milliSold / 1000)} | ${each.toFixed(2)} ms a tick, slowest ${slowest.toFixed(0)} ms | ${match.hash()}`);
 }

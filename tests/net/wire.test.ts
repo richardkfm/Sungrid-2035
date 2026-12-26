@@ -6,7 +6,7 @@ const packet = (orders: unknown[]) => JSON.stringify({ kind: 'packet', match: 1,
 test('real orders pass unchanged', () => {
   for (const order of [
     { kind: 'move', units: [4, 5], x: 100, y: 200, attack: true }, { kind: 'build', type: 'solarField', x: 30, y: 40 },
-    { kind: 'train', building: 3, unit: 'rifle' }, { kind: 'priority', defenceFirst: false }, { kind: 'surrender' },
+    { kind: 'train', building: 3, unit: 'rifle' }, { kind: 'priority', defenceFirst: false }, { kind: 'market', sellFirst: true }, { kind: 'surrender' },
   ]) expect(readOrder(order)).toEqual(order);
 });
 
@@ -14,7 +14,7 @@ test('anything that could upset the simulation is refused', () => {
   for (const order of [
     null, 'move', { kind: 'cheat' }, { kind: 'toString' }, { kind: 'move', units: 5, x: 1, y: 1, attack: true }, { kind: 'move', units: [1.5], x: 1, y: 1, attack: true },
     { kind: 'move', units: [1], x: null, y: 1, attack: true }, { kind: 'move', units: [1], x: 1, y: 1 }, { kind: 'build', type: 'constructor', x: 1, y: 1 },
-    { kind: 'train', building: 1, unit: '__proto__' }, { kind: 'stop', units: Array(101).fill(1) },
+    { kind: 'train', building: 1, unit: '__proto__' }, { kind: 'stop', units: Array(101).fill(1) }, { kind: 'market', sellFirst: 1 },
   ]) {
     expect(readOrder(order)).toBeUndefined();
     expect(readMessage(packet([order]))).toBeUndefined();

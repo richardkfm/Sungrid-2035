@@ -103,7 +103,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .tabs { display: grid; gap: 6px }
 .tabs button, .pads button { display: grid; place-content: center; justify-items: center; gap: 1px; padding: 0; line-height: 1.15; background: var(--card) }
 .tabs [aria-pressed='true'], .pads [aria-pressed='true'], .tabs [aria-pressed='true']:hover, .pads [aria-pressed='true']:hover { background: var(--act) !important; color: var(--act-ink) }
-.cards { display: grid; grid-template-columns: repeat(6, 98px); grid-auto-rows: 91px; gap: 6px }
+.cards { display: grid; grid-template-columns: repeat(7, 98px); grid-auto-rows: 91px; gap: 6px }
 .card { position: relative; padding: 0; overflow: hidden; background: var(--card); text-align: left }
 .card:hover:not(:disabled) { background: var(--card); box-shadow: inset 0 0 0 2px var(--hover) }
 .card > * { position: absolute }
@@ -156,6 +156,8 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .grid-panel li { padding: 3px 0 }
 .grid-panel li span { display: block; color: var(--dim); font-size: 15px }
 .grid-panel li.dark b { color: var(--bad) }
+.grid-panel .actions + p { margin-top: 10px }
+.grid-panel .price { margin-top: 8px; color: var(--dim); font-size: 15px }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px }
 .actions button { flex: 1 1 auto; white-space: nowrap }
 .actions button[aria-pressed='true'] { background: var(--ink); color: var(--deep) }
@@ -198,7 +200,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
 .pads { display: none }
 
 @media (max-width: 1290px) {
-  .cards { grid-template-columns: repeat(6, 90px) }
+  .cards { grid-template-columns: repeat(7, 78px) }
   .card .name { font-size: 13px }
   .dock { grid-template-columns: 62px auto }
   .tabs button { font-size: 15px }
@@ -224,7 +226,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
   .sidebar .tabs { grid-template-columns: repeat(3, 1fr) }
   .sidebar .tabs button { display: flex; justify-content: center; align-items: center; gap: 5px; min-height: 44px; font-size: 16px }
   .sidebar .tabs .icon { width: 20px; height: 20px }
-  .sidebar .cards { flex: 1; min-height: 0; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, minmax(0, 96px)) }
+  .sidebar .cards { flex: 1; min-height: 0; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(5, minmax(0, 96px)) }
   .sidebar .card { min-height: 0 }
   .sidebar .card img { height: calc(100% - 32px) }
   .sidebar .card .name { font-size: 13px }
@@ -281,7 +283,7 @@ kbd { font: inherit; font-size: 13px; color: var(--dim); margin-left: 7px }
   .chosen { left: 120px; right: 8px; bottom: 78px }
   .chosen .actions { display: grid; grid-template-columns: 1fr 1fr }
   .dock { left: 8px; bottom: 78px }
-  .cards { grid-template-columns: repeat(3, 1fr); max-height: min(380px, 100vh - 330px) }
+  .cards { grid-template-columns: repeat(3, 1fr); max-height: min(476px, 100vh - 330px) }
   .tip { left: 8px; bottom: 78px; width: auto }
 }
 @media (max-height: 499px) {

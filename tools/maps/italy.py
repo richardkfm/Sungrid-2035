@@ -19,6 +19,7 @@ VINEYARDS = [(172, 172, 44, 25), (228, 366, 18, 13)]
 GROVES = [(60, 262, 22), (186, 306, 15), (118, 118, 17), (326, 474, 20), (30, 150, 20)]
 SCRAP = [{'at': (150, 462), 'amount': 15500}, {'at': (252, 454), 'amount': 12500}, {'at': (52, 66), 'amount': 14000}, {'at': (214, 222), 'amount': 11000}]
 OIL = [(206, 420), (112, 50)]
+CONNECTIONS = [(62, 286)]    # where a Grid Link joins the national grid
 ROADS = [[(150, 372), (196, 318), (226, 290), (286, 222), (316, 194), (362, 140)], [(196, 420), (290, 440), (400, 448), (448, 400), (440, 300), (424, 196)], [(88, 316), (72, 212), (64, 112), (112, 64), (222, 72), (316, 92)]]
 mirror = lambda p: (SIZE - p[0], SIZE - p[1])
 both = lambda items: [q for p in items for q in (p, (*mirror(p), *p[2:]))]
@@ -67,7 +68,7 @@ terrain[grove] = 'g'; steep = slope > 1.9
 pad_ = np.pad(steep, 1); near = sum(pad_[1 + j:N + 1 + j, 1 + i:N + 1 + i].astype(int) for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))); steep |= near >= 3
 terrain[steep] = '#'; terrain[np.hypot((cx - 256 - (cy - 256)) / 1.414 / 15, (cx - 256 + (cy - 256)) / 1.414 / 23) < 1] = '#'
 terrain[:2] = terrain[-2:] = '#'; terrain[:, :2] = terrain[:, -2:] = '#'
-for s in both([(*s['at'], 9) for s in SCRAP] + [(*o, 17) for o in OIL]): terrain[np.hypot(cx - s[0], cy - s[1]) < s[2]] = '.'
+for s in both([(*s['at'], 9) for s in SCRAP] + [(*o, 17) for o in OIL + CONNECTIONS]): terrain[np.hypot(cx - s[0], cy - s[1]) < s[2]] = '.'
 flip = terrain[::-1, ::-1]; terrain[flip == '#'] = '#'; terrain[(flip == 'g') & (terrain == '.')] = 'g'
 assert (terrain == terrain[::-1, ::-1]).all()
 seen = np.zeros((N, N), bool); todo = [(BASE[1] // 4, BASE[0] // 4)]
@@ -80,10 +81,10 @@ cell = lambda p: [int(p[0] // CELL), int(p[1] // CELL)]
 opposite = lambda p: [N - 1 - p[0], N - 1 - p[1]]
 def pairs(items): return [q for p in items for q in (cell(p), opposite(cell(p)))]
 rules = {'name': 'Italy: the southern hills', 'country': 'it', 'size': N, 'terrain': [''.join(r) for r in terrain], 'heightDm': [[int(round(v * 10)) for v in r] for r in (mid + mid[::-1, ::-1]) / 2],
-         'starts': [cell(BASE), opposite(cell(BASE))], 'scrap': [{'x': p[0], 'y': p[1], 'amount': s['amount']} for s in SCRAP for p in (cell(s['at']), opposite(cell(s['at'])))], 'oil': [{'x': p[0], 'y': p[1]} for p in pairs(OIL)]}
+         'starts': [cell(BASE), opposite(cell(BASE))], 'scrap': [{'x': p[0], 'y': p[1], 'amount': s['amount']} for s in SCRAP for p in (cell(s['at']), opposite(cell(s['at'])))], 'oil': [{'x': p[0], 'y': p[1]} for p in pairs(OIL)], 'connections': [{'x': p[0], 'y': p[1]} for p in pairs(CONNECTIONS)]}
 low = min(map(min, rules['heightDm'])); rules['heightDm'] = [[v - low for v in r] for r in rules['heightDm']]
 with open(os.path.join(ROOT, 'data/maps/italy.json'), 'w') as f:
-    f.write('{\n' + ',\n'.join(f'  "{k}": ' + ('[\n' + ',\n'.join('    ' + json.dumps(r, separators=(',', ':')) for r in v) + '\n  ]' if k in ('terrain', 'heightDm', 'scrap', 'oil') else json.dumps(v)) for k, v in rules.items()) + '\n}\n')
+    f.write('{\n' + ',\n'.join(f'  "{k}": ' + ('[\n' + ',\n'.join('    ' + json.dumps(r, separators=(',', ':')) for r in v) + '\n  ]' if k in ('terrain', 'heightDm', 'scrap', 'oil', 'connections') else json.dumps(v)) for k, v in rules.items()) + '\n}\n')
 print('open', (terrain == '.').mean().round(2), 'grove', (terrain == 'g').mean().round(2), 'blocked', (terrain == '#').mean().round(2))
 
 # ---------------------------------------------------------------- picture: heights, ground colour, planting

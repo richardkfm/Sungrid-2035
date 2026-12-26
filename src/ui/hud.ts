@@ -2,14 +2,14 @@
 import type { Game, ScrapView } from '../app/game.ts';
 import type { NetState } from '../app/messages.ts';
 import { italy, rules } from '../data/index.ts';
-import { CELL_CM, type BuildingType } from '../sim/types.ts';
+import { CELL_CM, type BuildingType, type Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
 import { el, setText, storage } from './dom.ts';
 import { icon } from './icons.ts';
 import { PowerPanel, effectOf } from './power.ts';
 import type { Sound } from './sound.ts';
-import { ALERT_TONE, BUILD_ORDER, PANEL_KEYS, TRAINERS, TRAIN_ORDER, alertText, clock, megawatts, nameOf } from './words.ts';
+import { ALERT_TONE, BUILD_ORDER, PANEL_KEYS, TRAINERS, TRAIN_ORDER, alertText, clock, megawatts, nameOf, priceText, saleRate } from './words.ts';
 
 interface Card {
   button: HTMLButtonElement;
@@ -28,7 +28,7 @@ const HALLS_NEEDED = Math.ceil(rules.match.lockdown.storedKwTicks / rules.buildi
 
 export class Hud {
   readonly root = el('div.hud');
-  readonly mapSlot = el('div.map-slot', { title: 'Yellow: scrap. Small orange dots: wrecks. White rings: oil seeps. Blue: you. Red: enemy' });
+  readonly mapSlot = el('div.map-slot', { title: 'Yellow: scrap. Small orange dots: wrecks. White rings: oil seeps. Yellow diamonds: connection points for a Grid Link. Blue: you. Red: enemy' });
   readonly selectionBox = el('div.selection-box');
   private readonly game: Game;
   private readonly sound: Sound;
@@ -61,6 +61,7 @@ export class Hud {
   opponent: string | undefined;
   private readonly gridPanel = el('section.grid-panel.panel');
   private readonly gridList = el('ul');
+  private readonly gridPrice = el('p.price');
   private readonly steps = el('section.steps.panel');
   private stepsOff = false;
   private stepsKey = '';
@@ -128,7 +129,7 @@ export class Hud {
     this.confirm.append(cancel, this.placeButton);
     this.confirm.hidden = this.tip.hidden = true;
     const top = [
-      el('div.money.panel', { title: 'Credits. Haulers bring more; running Gas Plants use them up' }, numbers.credits, numbers.income),
+      el('div.money.panel', { title: 'Credits. Haulers and a Grid Link bring more; running Gas Plants use them up' }, numbers.credits, numbers.income),
       this.power.root,
       el('div.facts.panel', {}, el('span', { title: 'Units and the most you may have' }, 'Units ', numbers.units), numbers.time, menu),
     ];
@@ -226,7 +227,7 @@ export class Hud {
         if (b.owner !== view.player || !b.done) continue;
         const kind = rules.buildings[b.type]!;
         // Without the power view only trouble is marked.
-        const text = power ? powerText(b, kind, dark.has(b.id)) : kind.load && !b.lit ? (['No power', 'off'] as const) : undefined;
+        const text = power ? powerText(b, kind, dark.has(b.id), view) : kind.load && !b.lit ? (['No power', 'off'] as const) : undefined;
         const at = text && place(b);
         if (!at) continue;
         const label = (this.labelPool[used] ??= this.labels.appendChild(el('span')));
@@ -289,6 +290,7 @@ export class Hud {
     if (b?.windKw) facts.push(`+${windRange(b.windKw)} MW, most under clouds`);
     if (b?.hubReachCm) facts.push(`Joins what is within ${b.hubReachCm / 100} m`);
     if (b?.fuelKw) facts.push(`+${megawatts(b.fuelKw)} MW, ${rules.match.fuelCreditsPerMinute} Credits a minute`);
+    if (b?.exportKw && this.game.view) facts.push(`A MW brings ${priceText(this.game.view.priceMilli)} Credits a minute right now`);
     if (b?.lockdown && this.game.view?.lockdown.wins === false) facts.push('This match is played without Grid Lockdown');
     if (b?.load) facts.push(`Uses ${megawatts(b.load.kw)} MW`);
     if (u?.weapon) {
@@ -338,13 +340,14 @@ export class Hud {
     const last = earnings[earnings.length - 1];
     // Once in two seconds is enough. A slow page does not get to see every tick.
     if (last && view.tick < last[0] + 20) return;
-    earnings.push([view.tick, view.stats.own.earned]);
+    const earned = view.stats.own.earned + view.stats.own.milliSold / 1000;
+    earnings.push([view.tick, earned]);
     while (earnings[0]![0] < view.tick - INCOME_TICKS) earnings.shift();
     const [since, before] = earnings[0]!;
     // In the first seconds a single load would look like riches.
     if (view.tick - since < INCOME_TICKS / 2) return setText(this.numbers.income, '');
     const burning = this.game.ownBuildings.filter((b) => rules.buildings[b.type]!.fuelKw && b.outputKw > 0).length;
-    const rate = Math.round(((view.stats.own.earned - before) * INCOME_TICKS) / (view.tick - since) / 10) * 10 - burning * rules.match.fuelCreditsPerMinute;
+    const rate = Math.round(((earned - before) * INCOME_TICKS) / (view.tick - since) / 10) * 10 - burning * rules.match.fuelCreditsPerMinute;
     setText(this.numbers.income, `${rate < 0 ? '−' : '+'}${Math.abs(rate).toLocaleString('en')} a minute`);
   }
 
@@ -407,7 +410,7 @@ export class Hud {
     else if (scrap) key = String(scrap.id);
     else if (building) {
       const { type, done, hp, queue, running, repairing } = building;
-      key = [building.id, done, done && hp >= rules.buildings[type]!.hp, queue, running, repairing, this.hasPipeline(building), view.credits >= rules.buildings.pipeline!.credits].join();
+      key = [building.id, done, done && hp >= rules.buildings[type]!.hp, queue, running, repairing, view.grid.sellFirst, this.hasPipeline(building), view.credits >= rules.buildings.pipeline!.credits].join();
     }
     else key = '';
     if (key !== this.chosenKey) {
@@ -467,6 +470,7 @@ export class Hud {
       if (!b.lit) facts.push('no power');
       if (kind.store) facts.push(`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% charged`);
       if (kind.fuelKw) facts.push(`${megawatts(b.outputKw)} MW`);
+      if (kind.exportKw) facts.push(saleText(view));
     }
     return [facts.join(' · '), b.hp / kind.hp];
   }
@@ -500,6 +504,7 @@ export class Hud {
       }
       if (b.done) act(b.repairing ? 'Stop repair' : 'Repair', 'Costs a few Credits while it runs. K repairs several with a click each', () => game.order({ kind: 'repair', building: b.id, on: !b.repairing }), !b.repairing && b.hp >= kind.hp);
       if (kind.fuelKw && b.done) act(b.running ? 'Shut down' : 'Start up', 'A stopped Gas Plant burns no fuel and costs nothing', () => game.order({ kind: 'setRunning', building: b.id, running: !b.running }));
+      if (kind.exportKw && b.done) act(view.grid.sellFirst ? 'Fill batteries first' : 'To market first', view.grid.sellFirst ? 'Fill your stores first and sell the rest (M)' : 'Sell surplus first, and store only the rest (M)', () => game.switchMarket());
       if (kind.offGrid === 'well' && b.done && !this.hasPipeline(b)) {
         const { credits, about } = rules.buildings.pipeline!;
         act(`Lay pipeline (${credits})`, about, () => (game.ownBuildings.some((o) => rules.buildings[o.type]!.fuelKw) ? game.order({ kind: 'pipeline', outpost: b.id }) : this.refuse('Needs a Gas Plant')), view.credits < credits);
@@ -545,19 +550,24 @@ export class Hud {
 
   /** What the power view explains besides the picture. */
   private updateGrid(view: PlayerView): void {
-    const { islands, defenceFirst } = view.grid;
-    const key = this.game.power ? String(defenceFirst) : '';
+    const { islands, defenceFirst, sellFirst } = view.grid;
+    const linked = this.game.ownBuildings.some((b) => b.done && rules.buildings[b.type]!.exportKw);
+    const key = this.game.power ? [defenceFirst, sellFirst, linked].join() : '';
     if (key !== this.gridKey) {
       this.gridKey = key;
       this.gridPanel.hidden = key === '';
-      const choice = (label: string, value: boolean) => {
-        const b = el('button', { type: 'button', 'aria-pressed': String(defenceFirst === value) }, label);
-        b.onclick = () => this.game.order({ kind: 'priority', defenceFirst: value });
+      const choice = (label: string, chosen: boolean, order: Order) => {
+        const b = el('button', { type: 'button', 'aria-pressed': String(chosen) }, label);
+        b.onclick = () => this.game.order(order);
         return b;
       };
-      this.gridPanel.replaceChildren(el('h2', {}, 'Power'), this.gridList, el('p', {}, 'In a shortage, keep running:'), el('div.actions', {}, choice('Lasers', true), choice('Factories', false)));
+      const market = linked
+        ? [el('p', {}, 'Surplus goes first to:'), el('div.actions', {}, choice('Batteries', !sellFirst, { kind: 'market', sellFirst: false }), choice('Market', sellFirst, { kind: 'market', sellFirst: true }))]
+        : [];
+      this.gridPanel.replaceChildren(el('h2', {}, 'Power'), this.gridList, el('p', {}, 'In a shortage, keep running:'), el('div.actions', {}, choice('Lasers', defenceFirst, { kind: 'priority', defenceFirst: true }), choice('Factories', !defenceFirst, { kind: 'priority', defenceFirst: false })), ...market, this.gridPrice);
     }
     if (!key) return;
+    setText(this.gridPrice, linked ? saleText(view) : `Market: ${priceText(view.priceMilli)} Credits per MW a minute. A Grid Link sells your surplus`);
     islands.forEach((i, n) => {
       const row = this.gridList.children[n] ?? this.gridList.appendChild(el('li', {}, el('b'), el('span')));
       row.className = i.dark ? 'dark' : '';
@@ -600,6 +610,14 @@ export class Hud {
   }
 }
 
+const soldBy = (view: PlayerView): number => view.grid.islands.reduce((sum, i) => sum + i.soldKw, 0);
+
+function saleText(view: PlayerView): string {
+  const sold = soldBy(view);
+  const price = `${priceText(view.priceMilli)} Credits per MW`;
+  return sold > 0 ? `Sells ${megawatts(sold)} MW at ${price}: +${saleRate(sold, view.priceMilli)} a minute` : `Nothing to sell right now, at ${price} a minute`;
+}
+
 /** How a building changes the grid, for the corner of its card. */
 function powerMark(type: string): HTMLElement {
   const kind = rules.buildings[type];
@@ -607,6 +625,7 @@ function powerMark(type: string): HTMLElement {
   if (kind?.windKw) return el('span.mark.gives', {}, `+${windRange(kind.windKw, '–')} MW`);
   if (made) return el('span.mark.gives', {}, `+${megawatts(made)} MW`);
   if (kind?.store) return el('span.mark.stores', {}, 'Stores');
+  if (kind?.exportKw) return el('span.mark.stores', {}, 'Sells');
   return el('span.mark', {}, kind?.load ? `−${megawatts(kind.load.kw)} MW` : '');
 }
 
@@ -624,9 +643,10 @@ function setBar(node: HTMLElement, share: number): void {
 }
 
 /** Text and look of a building's label in the power view. */
-function powerText(b: BuildingView, kind: BuildingType, dark: boolean): [string, string] | undefined {
+function powerText(b: BuildingView, kind: BuildingType, dark: boolean, view: PlayerView): [string, string] | undefined {
   if (kind.offGrid) return undefined;
   if (dark) return ['Dark', 'off'];
+  if (kind.exportKw) return [`Sells ${megawatts(soldBy(view))} MW`, 'stores'];
   if (kind.solarKw || kind.windKw) return [`+${megawatts(b.outputKw)} MW`, 'gives'];
   if (kind.fuelKw) return !b.running ? ['Shut down', 'off'] : b.outputKw === 0 ? ['No fuel', 'off'] : [`Gas +${megawatts(b.outputKw)} MW`, 'burns'];
   if (kind.store) return [`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% stored`, 'stores'];

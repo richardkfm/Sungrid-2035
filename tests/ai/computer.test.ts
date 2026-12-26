@@ -65,6 +65,18 @@ test('a computer that wants to win by energy reaches a Grid Lockdown if nobody s
   expect(match.world.players[0].stats.lost).toBe(0);
 });
 
+test('a computer with surplus power builds a Grid Link and sells', () => {
+  const match = new Match(rules, italy, 4);
+  const { world } = match;
+  const computer = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((seed) => new Computer(1, levels.normal, seed, 'consortium')).find((c) => !c.peaceful && !c.usesFossil)!;
+  for (let i = 0; i < 7500 && world.players[1].stats.milliSold === 0; i++) {
+    for (const order of computer.think(world)) match.order(1, order);
+    match.step();
+  }
+  expect(world.owns(1, 'gridLink')).toBe(true);
+  expect(world.players[1].stats.milliSold).toBeGreaterThan(0);
+});
+
 test('a computer sends haulers to wrecks it sees, unless an enemy stands there', () => {
   const sent = (guarded: boolean): boolean => {
     const match = new Match(rules, italy, 2);

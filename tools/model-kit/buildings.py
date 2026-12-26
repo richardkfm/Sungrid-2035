@@ -56,6 +56,42 @@ def switchyard():
     screen(p, -7.5, -5.5, -7.5, 1.7); screen(p, 7.5, -5.5, 7.5, 1.7); return p
 
 
+def pylon(p, x, y, h=15.5):
+    """Slim mast of the national grid with two arms. The line itself goes on underground."""
+    vol(p, x, y, 0, 2.2, 2.2, .45, 'conc', .2, 2); turned(p, (x, y, .4), UP, [(.42, 0), (.36, h * .5), (.2, h)], 'ceram', 12)
+    for z, w in ((h - 1.2, 2.6), (h - 4, 3.4)):
+        for s in (-1, 1):
+            limb(p, (x, y, z), (x + s * w, y, z + .5), .3, .5, .18, .2, 'ceram'); turned(p, (x + s * w, y, z + .4), (0, 0, -1), [(.05, 0)] + [q for j in range(5) for q in ((.17, .1 + j * .2), (.08, .18 + j * .2))] + [(.05, 1.15)], 'glassB', 8, False)
+    p.box(x, y, h + .4, .14, .14, .16, 'tail'); turned(p, (x, y, h - 2.6), UP, [(.31, 0), (.3, .5)], 'pipeY', 12, True, (False, False))
+
+
+def connection():
+    """The connection point before anyone builds on it: the mast, a sealed cable end and marker posts."""
+    p = Part(); pylon(p, 0, 2.6); vol(p, 0, -1.6, 0, 5.4, 3.4, .22, 'conc', .3); cabinet(p, -1.4, -1.5, .22, 1.5, .8, 1.5); cabinet(p, .5, -1.5, .22, 1.1, .8, 1.2)
+    for k in (-.5, 0, .5): tube(p, (1.9 + k * .8, -1.5, .22), (1.9 + k * .8, -1.5, 1.2), .1, 'pipeY', n=8)
+    [p.box(x, y, 0, .35, .35, 1.1, 'hazard') for x in (-5.4, 5.4) for y in (-5.4, 5.4)]; return p
+
+
+def grid_link():
+    p = Part(); yard(p, 19.4, 19.2, 'conc'); pylon(p, 6.6, 6.2)
+    # converter hall: tall, closed, with the opening through which the three lines leave
+    vol(p, -3.4, 4.4, .2, 11.6, 8.2, .4, 'kerb', .3); vol(p, -3.4, 4.4, .6, 11.2, 7.8, 6.0, 'cladD', .4); vol(p, -3.4, .46, 1.2, 9.6, .2, 4.4, 'clad', .08, 2); p.box(-3.4, .32, 5.0, 9.2, .06, .5, 'pane'); door(p, -7.6, .32, .62, 1.5, 2.4)
+    top = roof(p, -3.4, 4.4, 6.6, 11.9, 8.5, .6, .3); lantern(p, -6.6, 4.4, top, 1.8, 6.4); [whirl(p, x, y, top, .55, 22 + int(x)) for x in (-3.6, -1.9) for y in (2.6, 6.2)]; chiller(p, .4, 5.8, top, 2, False, .55); duct(p, -4.8, 2, -4.8, 6.8, top); hatch(p, .5, 2.4, top)
+    # three transformers in front, each with a switch that is closed while there is power
+    for i, x in enumerate((-6.8, -1.9, 3.0)):
+        vol(p, x, -4.4, .2, 3.8, 4.4, .3, 'kerb', .12, 2); vol(p, x, -4.5, .5, 2.3, 2.7, 2.3, 'ceram', .18, 2); vol(p, x, -4.5, 2.8, 2.4, 2.8, .15, 'blue', .18, 2); p.box(x + 2.3, -4.4, .2, .18, 4.8, 3.2, 'conc')
+        for s in (-1, 1): [p.box(x + s * 1.42, -5.5 + k * .26, .75, .46, .07, 1.8, 'gun') for k in range(9)]
+        fan(p, x - .55, -6.2, .55, .42, 0); fan(p, x + .55, -6.2, .55, .42, 1); p.box(x, -5.88, 1.5, .9, .05, .4, 'gun'); p.box(x, -5.9, 2.2, .9, .03, .09, 'level')
+        turned(p, (x, -4.2, 2.9), UP, [(.18, 0), (.12, .06)] + [q for j in range(6) for q in ((.24, .14 + j * .2), (.13, .22 + j * .2))] + [(.06, 1.5)], 'ceram', 8, False)
+        tube(p, (x, -4.2, 4.35), (x, -1.3, 4.35), .05, 'copper', n=5, smooth=False); turned(p, (x, -1.3, .2), UP, [(.16, 0), (.16, 2.6), (.24, 2.7), (.12, 2.9), (.24, 3.1), (.12, 3.3), (.07, 4.1)], 'ceram', 8, False)
+        with moving(p, BREAKER, (x, -1.3, 4.45), 0, 1.6): p.box(x, -.5, 4.42, .12, 1.7, .12, 'pipeY'); p.box(x, .28, 4.38, .22, .22, .24, 'copper')
+    # the line of the national grid comes up from the ground at the foot of the mast
+    for k in (-1, 0, 1): turned(p, (6.6 + k * .95, 2.2, .2), UP, [(.22, 0), (.22, 1.2), (.32, 1.3), (.16, 1.5), (.32, 1.7), (.16, 1.9), (.07, 2.6)], 'ceram', 8, False); tube(p, (6.6 + k * .95, 2.2, 2.75), (6.6 + k * .95, 5.2, 7 + k * .2), .035, 'copper', n=3, smooth=False, caps=(False, False))
+    vol(p, 6.6, 2.2, .2, 3.6, 1.5, .16, 'kerb', .1, 2); pipe(p, [(4.4, 2.2, .5), (2.4, 2.2, .5)], .16, 'pipeY', 8)
+    vol(p, 7.2, -4.8, .2, 3.2, 5, 2.5, 'clad', .25); ribbon(p, 7.2, -4.8, 1.3, 3.2, 5, .8, .25); t2 = roof(p, 7.2, -4.8, 2.7, 3.6, 5.4, .35, .2); chiller(p, 7.2, -3.6, t2, 2, True, .4)
+    screen(p, -9.3, -9.2, -9.3, 9.2, 1.7); screen(p, 9.3, -9.2, 9.3, 9.2, 1.7); screen(p, -9.3, 9.2, 9.3, 9.2, 1.7); light(p, -8.6, -8.4, 4, 0, 1); light(p, 8.6, -8.4, 4, 0, 1); return p
+
+
 def solar_field():
     p = Part(); vol(p, 0, 0, 0, 19.8, 19.2, .14, 'gravelR', .6)
     for r in range(5):

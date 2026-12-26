@@ -207,10 +207,19 @@ export class Game {
     return true;
   }
 
+  /** Surplus power goes to the market first, or into the stores first. */
+  switchMarket(): void {
+    const { view } = this;
+    if (!view) return;
+    if (!this.ownBuildings.some((b) => b.done && rules.buildings[b.type]!.exportKw)) return this.onRefused?.('Needs a Grid Link');
+    this.order({ kind: 'market', sellFirst: !view.grid.sellFirst });
+  }
+
   /** Why a building cannot be ordered at all right now. */
   lockedBecause(type: string): string | undefined {
     const kind = rules.buildings[type]!;
     if (!this.view) return 'Not ready';
+    if (kind.limit && this.ownBuildings.filter((b) => b.type === type).length >= kind.limit) return `You have your ${kind.name} already`;
     if (!this.view.unlocked.includes(type)) return kind.needs ? `Needs a ${rules.buildings[kind.needs]!.name}` : 'Needs a Headquarters';
     return this.view.credits < kind.credits ? 'Not enough Credits' : undefined;
   }
@@ -225,8 +234,12 @@ export class Game {
       const seep = view.oil.find((o) => Math.hypot(o.x - cx, o.y - cy) < 6);
       if (seep) [cx, cy] = [seep.x, seep.y];
     }
+    if (rules.buildings[type]!.exportKw) {
+      const point = italy.connections.find((c) => Math.hypot(c.x - cx, c.y - cy) < 6);
+      if (point) [cx, cy] = [point.x, point.y];
+    }
     const buildings = view.buildings.map((b) => ({ id: b.id, type: b.type, owner: b.owner, x: b.x, y: b.y, done: b.done }));
-    const plan = { rules, map: this.map, buildings, oil: view.oil, scrap: italy.scrap, player: view.player, sees: (cell: number) => view.sight[cell] === 2, occupied: (cell: number) => this.map.buildingAt[cell] !== 0 };
+    const plan = { rules, map: this.map, buildings, oil: view.oil, scrap: italy.scrap, connections: italy.connections, player: view.player, sees: (cell: number) => view.sight[cell] === 2, occupied: (cell: number) => this.map.buildingAt[cell] !== 0 };
     const [left, top] = cornerFor(rules, type, cx, cy);
     return { cx, cy, problem: placementProblem(plan, type, cx, cy), cables: cablesFor(rules, buildings, view.player, type, left, top) };
   }
@@ -239,8 +252,9 @@ export class Game {
       return !spot.problem && this.joins(type, spot.cables);
     };
     const at = (x: number, y: number, far: boolean) => ({ x: (x + 0.5) * CELL_CM, y: (y + 0.5) * CELL_CM, far });
-    if (rules.buildings[type]!.offGrid === 'well') {
-      const seeps = [...(this.view?.oil ?? [])].sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+    const { offGrid, exportKw } = rules.buildings[type]!;
+    if (offGrid === 'well' || exportKw) {
+      const seeps: { x: number; y: number }[] = [...(exportKw ? italy.connections : (this.view?.oil ?? []))].sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
       const seep = seeps.find((o) => good(o.x, o.y));
       return seep && at(seep.x, seep.y, true);
     }

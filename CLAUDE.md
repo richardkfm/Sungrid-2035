@@ -25,6 +25,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 
 - Whole numbers only: kW, kW x ticks, mHz, permille. Divide with `floorDiv`, `ceilDiv` or `permille` from `src/sim/int.ts`. Convert to MW and Hz for display only.
 - `data/factions.json` says which buildings and units only one faction has (`own`) and what each starts with. Everything else is shared. `builds` in `construction.ts` decides, `BUILD_ORDER` and `TRAIN_ORDER` in `words.ts` need a slot for each, and `WAYS` in `src/ai/computer.ts` a plan for each faction.
+- The energy market (`market` in `data/match.json`, `priceMilli` in `surroundings.ts`) has one price for both players. Stores fill first unless the player sends the `market` order. A building with `exportKw` stands on one of the map's `connections`, which have to be mirrored, and gets its cables at any distance. In full sun the price has to stay below what gas costs, or burning gas to sell it pays all day. Stored power is never sold, and power is never bought.
 - Wind is not in the state: `windPermille` in `surroundings.ts` derives it from the sun.
 - No clock, no `Math.random`, no `Math.sin` and similar. When chance is needed, add a seeded whole-number generator to the match state.
 - Everything that affects the outcome lives in the state that `Match.hash()` covers. Break ties by a fixed order, never by chance.

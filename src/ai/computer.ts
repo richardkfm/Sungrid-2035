@@ -37,21 +37,21 @@ type Plan = [type: string, count: number][];
 
 const OPENING: Plan = [['barracks', 1], ['gunTurret', 1], ['solarField', 2], ['vehicleWorks', 1]];
 const CLEAN: Plan = [
-  ['switchyard', 2], ['batteryHall', 1], ['solarField', 3], ['vehicleWorks', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
+  ['switchyard', 2], ['batteryHall', 1], ['solarField', 3], ['gridLink', 1], ['vehicleWorks', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
   ['solarField', 4], ['gunTurret', 2], ['hydrogenPlant', 1], ['laser', 2], ['solarField', 5], ['laser', 4], ['vehicleWorks', 3], ['dronePad', 2], ['solarField', 7], ['batteryHall', 7], ['solarField', 9],
 ];
 const FOSSIL: Plan = [
-  ['switchyard', 2], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['vehicleWorks', 2], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
+  ['switchyard', 2], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['vehicleWorks', 2], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
   ['gasPlant', 2], ['gunTurret', 3], ['laser', 2], ['batteryHall', 1], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
 ];
 
 // Turbines carry it through clouds, so batteries and further Solar Fields can wait.
 const ASSEMBLY_CLEAN: Plan = [
-  ['gridNode', 3], ['windTurbine', 1], ['vehicleWorks', 2], ['windTurbine', 3], ['laser', 1], ['salvageYard', 2], ['gridNode', 4], ['dronePad', 1], ['batteryHall', 1],
+  ['gridNode', 3], ['windTurbine', 1], ['gridLink', 1], ['vehicleWorks', 2], ['windTurbine', 3], ['laser', 1], ['salvageYard', 2], ['gridNode', 4], ['dronePad', 1], ['batteryHall', 1],
   ['windTurbine', 5], ['gunTurret', 2], ['gridNode', 6], ['laser', 2], ['solarField', 3], ['vehicleWorks', 3], ['laser', 4], ['gridNode', 8], ['dronePad', 2], ['solarField', 6], ['batteryHall', 7], ['solarField', 9],
 ];
 const ASSEMBLY_FOSSIL: Plan = [
-  ['gridNode', 3], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['vehicleWorks', 2], ['gridNode', 4], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
+  ['gridNode', 3], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['vehicleWorks', 2], ['gridNode', 4], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
   ['gasPlant', 2], ['gridNode', 6], ['gunTurret', 3], ['laser', 2], ['windTurbine', 3], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['gridNode', 8], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
 ];
 
@@ -70,7 +70,7 @@ const HALLS_FOR_CLOUDS = 2;
 /** How much a loss would hurt: the reason this game is about choosing the right building. */
 const TARGET_WORTH: Record<string, number> = {
   switchyard: 100, gasPlant: 80, batteryHall: 60, pipeline: 70, fuelOutpost: 75, hydrogenPlant: 55, solarField: 45, vehicleWorks: 70, headquarters: 40,
-  gridNode: 50, windTurbine: 30, barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
+  gridNode: 50, windTurbine: 30, gridLink: 65, barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
 };
 
 /** Credits in a wreck that are worth sending a hauler for. */
@@ -81,6 +81,12 @@ const SURPLUS_ONE_IN = 3;
 /** Solar Fields for a Grid Lockdown, and the surplus in clear weather that charges one more Battery Hall. */
 const MOST_SOLAR = 12;
 const SURPLUS_PER_HALL_KW = 14_000;
+
+/** Surplus in clear weather that makes a Grid Link worth its price. */
+const SURPLUS_FOR_MARKET_KW = 25_000;
+/** It sells first once its stores are this full, in permille, and fills them again below the second value. The clouds always come back. */
+const STORED_ENOUGH = 700;
+const STORED_TOO_LITTLE = 300;
 
 /** Attacks never need to be larger than this. */
 const MOST_ATTACK_CREDITS = 15000;
@@ -133,7 +139,7 @@ export class Computer {
   think(world: World): Order[] {
     if ((world.tick + this.player * 5) % this.level.thinkEveryTicks !== 0) return [];
     const eyes = new Eyes(world, this.player);
-    return [...this.construct(eyes), ...this.recruit(eyes), ...this.maintain(eyes), ...this.salvage(eyes), ...this.scout(eyes), ...this.command(eyes), ...this.fly(eyes)];
+    return [...this.construct(eyes), ...this.recruit(eyes), ...this.maintain(eyes), ...this.trade(eyes), ...this.salvage(eyes), ...this.scout(eyes), ...this.command(eyes), ...this.fly(eyes)];
   }
 
   // ---- base
@@ -146,11 +152,11 @@ export class Computer {
       const outpost = eyes.buildings((t, b) => t.offGrid === 'well' && b.done && !eyes.hasPipeline(b.id))[0];
       return outpost ? [{ kind: 'pipeline', outpost: outpost.id }] : [];
     }
-    const spot = type === 'fuelOutpost' ? this.oilSpot(eyes) : this.place(eyes, type);
+    const spot = type === 'fuelOutpost' ? this.oilSpot(eyes) : type === 'gridLink' ? this.wantedConnection(eyes) : this.place(eyes, type);
     if (spot) return [{ kind: 'build', type, ...spot }];
     // No room left where cables reach. Another hub opens up new ground.
     const { hub, mostHubs } = this.way;
-    const more = type !== 'fuelOutpost' && eyes.count(hub) < mostHubs ? this.place(eyes, hub) : undefined;
+    const more = type !== 'fuelOutpost' && type !== 'gridLink' && eyes.count(hub) < mostHubs ? this.place(eyes, hub) : undefined;
     return more ? [{ kind: 'build', type: hub, ...more }] : [];
   }
 
@@ -174,7 +180,7 @@ export class Computer {
   }
 
   private nextBuilding(eyes: Eyes): string | undefined {
-    const { supplyKw, wantedKw, clearKw, storesKw } = eyes.power();
+    const { supplyKw, wantedKw, clearKw, fuelKw, storesKw } = eyes.power();
     if (eyes.count(this.way.hub) === 0) return this.way.hub;
     if (eyes.count('salvageYard') === 0) return 'salvageYard';
     // Short of power, or about to be when the clouds come.
@@ -194,6 +200,7 @@ export class Computer {
       if (type === 'fuelOutpost' && !eyes.oil().some((o) => !o.taken && o.burning === 0)) continue;
       if (type === 'pipeline' && !eyes.buildings((t, b) => t.offGrid === 'well' && b.done && !eyes.hasPipeline(b.id)).length) continue;
       if (type === 'gasPlant' && eyes.count('fuelOutpost') === 0) continue;
+      if (type === 'gridLink' && !(this.wantedConnection(eyes)?.seen && clearKw + fuelKw - wantedKw >= SURPLUS_FOR_MARKET_KW)) continue;
       if (type === 'batteryHall' && !eyes.rules.match.lockdown.wins && eyes.count(type) >= HALLS_FOR_CLOUDS) continue;
       if (eyes.unlocked(type)) return type;
     }
@@ -207,10 +214,10 @@ export class Computer {
     const enemy = eyes.enemyStart;
     let from = home;
     if (kind.weapon) {
-      // Guard outposts first, then the front of the base.
-      const outpost = eyes.buildings((t) => t.offGrid === 'well')[0];
-      const guarded = outpost && eyes.buildings((t, b) => t.weapon !== undefined && near(eyes.middle(b), eyes.middle(outpost), 5000)).length > 0;
-      if (outpost && !guarded && !kind.load) from = eyes.middle(outpost);
+      // Guard what stands outside first, then the front of the base.
+      const guards = eyes.buildings((t) => t.weapon !== undefined);
+      const alone = eyes.buildings((t) => t.offGrid === 'well' || t.exportKw !== undefined).find((o) => !guards.some((g) => near(eyes.middle(g), eyes.middle(o), 5000)));
+      if (alone && !kind.load) from = eyes.middle(alone);
       else from = towards(home, enemy, 4200 + nextRandom(this, 1200));
     } else if (kind.dropOff && eyes.count(type) > 0) {
       // A second yard belongs beside the next scrap, as far out as the base reaches.
@@ -238,6 +245,17 @@ export class Computer {
   private wantedOil(eyes: Eyes) {
     const { home } = eyes;
     return eyes.oil().filter((o) => !o.taken && o.burning === 0).sort((a, b) => gap(a.at, home) - gap(b.at, home))[0];
+  }
+
+  private wantedConnection(eyes: Eyes) {
+    const { home } = eyes;
+    return eyes.connections().filter((c) => !c.taken).sort((a, b) => gap(a.at, home) - gap(b.at, home))[0];
+  }
+
+  /** Sells when it goes for the enemy by force, and banks for a Grid Lockdown or for the clouds. */
+  private trade(eyes: Eyes): Order[] {
+    const first = !this.charging(eyes) && eyes.buildings((t, b) => t.exportKw !== undefined && b.done).length > 0 && eyes.storedPermille() >= (eyes.sellsFirst ? STORED_TOO_LITTLE : STORED_ENOUGH);
+    return first === eyes.sellsFirst ? [] : [{ kind: 'market', sellFirst: first }];
   }
 
   private maintain(eyes: Eyes): Order[] {
@@ -337,7 +355,9 @@ export class Computer {
     if (oil && !oil.seen) return [{ kind: 'move', units: [buggy.id], ...oil.at, attack: false }];
     // Wait at the well while the outpost is still to be paid.
     if (oil && eyes.count('vehicleWorks') > 0) return [];
-    const places = [...eyes.scrapSites(), towards(eyes.enemyStart, eyes.home, 6500), eyes.enemyStart];
+    const market = eyes.count('vehicleWorks') > 0 && eyes.count('gridLink') === 0 && !this.charging(eyes) ? this.wantedConnection(eyes) : undefined;
+    if (market) return market.seen ? [] : [{ kind: 'move', units: [buggy.id], ...market.at, attack: false }];
+    const places = [...eyes.scrapSites(), ...eyes.connections().map((c) => c.at), towards(eyes.enemyStart, eyes.home, 6500), eyes.enemyStart];
     const goal = places[this.scoutStep++ % places.length]!;
     return [{ kind: 'move', units: [buggy.id], x: goal.x, y: goal.y, attack: false }];
   }

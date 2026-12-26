@@ -98,8 +98,8 @@ export interface Player {
   defeated: boolean;
   /** Tick of the last alert of each kind, so they do not repeat constantly. */
   alerts: Record<string, number>;
-  /** `salvaged`: Credits loaded from wrecks. */
-  stats: { earned: number; salvaged: number; lost: number; destroyed: number; unitsLost: number };
+  /** `salvaged`: Credits loaded from wrecks. `milliSold`: thousandths of a Credit from the market, not part of `earned`. */
+  stats: { earned: number; milliSold: number; salvaged: number; lost: number; destroyed: number; unitsLost: number };
 }
 
 export type AlertKind =
@@ -132,6 +132,7 @@ export class World {
   readonly scrap = new Map<number, Scrap>();
   readonly oil: OilSeep[];
   readonly scrapSites: { x: number; y: number }[];
+  readonly connections: { x: number; y: number }[];
   readonly starts: [number, number][];
   weather: Weather;
   events: GameEvent[] = [];
@@ -153,11 +154,12 @@ export class World {
       exposed: false,
       defeated: false,
       alerts: {},
-      stats: { earned: 0, salvaged: 0, lost: 0, destroyed: 0, unitsLost: 0 },
+      stats: { earned: 0, milliSold: 0, salvaged: 0, lost: 0, destroyed: 0, unitsLost: 0 },
     });
     this.players = [player(0), player(1)];
     for (const s of data.scrap) this.addScrap(cellMiddle(s.x), cellMiddle(s.y), s.amount, false);
     this.scrapSites = data.scrap;
+    this.connections = data.connections;
     this.starts = data.starts;
     this.oil = data.oil.map(({ x, y }) => ({ x, y, burning: 0 }));
     this.weather = { phase: 'clear', ticksLeft: rules.match.weather.clearTicks[1], sunPermille: rules.match.weather.clearSunPermille };
