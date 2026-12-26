@@ -5,7 +5,8 @@ export type PlayerId = 0 | 1;
 /** Who a player leads. Each faction has a few buildings and units of its own and shares the rest. */
 export type FactionId = 'consortium' | 'assembly';
 export type Armour = 'infantry' | 'light' | 'heavy' | 'building' | 'air';
-export type WeaponKind = 'rifle' | 'cannon' | 'shell' | 'missile' | 'laser';
+/** `pulse` hits every enemy unit in reach that it can be aimed at, all at once. The others differ only in picture and sound. */
+export type WeaponKind = 'rifle' | 'cannon' | 'shell' | 'missile' | 'laser' | 'rail' | 'pulse' | 'ram';
 
 export interface Weapon {
   kind: WeaponKind;
@@ -66,6 +67,10 @@ export interface BuildingType {
   production?: boolean;
   dropOff?: boolean;
   rearms?: boolean;
+  /** A Data Centre: while one runs, its owner has the advanced units. */
+  brain?: boolean;
+  /** Credits a minute while it has power. */
+  earnsPerMinute?: number;
   weapon?: Weapon;
 }
 
@@ -81,8 +86,14 @@ export interface UnitType {
   sightCm: number;
   move: 'foot' | 'wheels' | 'air';
   weapon?: Weapon;
-  /** Shots before it must return to a pad. */
+  /** Shots before it must return to a pad, or launches before it has to wait for the next one. */
   ammo?: number;
+  /** Launches units of this type instead of shooting, and gets a new one every so many ticks. */
+  salvo?: { unit: string; everyTicks: number };
+  /** Launched by another unit. Takes no orders, hits its target once and is gone. */
+  oneWay?: boolean;
+  /** An advanced unit: trained only while a Data Centre runs. Without one its shots and launches take this much longer. */
+  offlinePermille?: number;
   cargo?: number;
   loadPerTick?: number;
   repairPerTick?: number;

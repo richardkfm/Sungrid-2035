@@ -59,7 +59,12 @@
   "vehicleWorks": {
     "name": "Vehicle Works", "about": "Builds vehicles. Needs 24 MW and stands still without it.",
     "credits": 1400, "buildTicks": 200, "hp": 2000, "size": [6, 6], "sightCm": 3000,
-    "load": { "kw": 24000, "priority": 4 }, "unpoweredPermille": 0, "trains": ["buggy", "carrier", "tank", "raider", "hauler"], "production": true
+    "load": { "kw": 24000, "priority": 4 }, "unpoweredPermille": 0, "trains": ["buggy", "carrier", "tank", "raider", "hauler", "jammer", "railTank", "swarmTruck"], "production": true
+  },
+  "dataCentre": {
+    "name": "Data Centre", "about": "Rents out computing time and steers the advanced units. Without power none can be built, and those you have shoot half as often.",
+    "credits": 1200, "buildTicks": 200, "hp": 1500, "size": [5, 4], "sightCm": 3000, "needs": "vehicleWorks", "limit": 1,
+    "load": { "kw": 24000, "priority": 2 }, "brain": true, "earnsPerMinute": 140
   },
   "dronePad": {
     "name": "Drone Pad", "about": "Launches Strike Drones and reloads them. Does neither without power.",

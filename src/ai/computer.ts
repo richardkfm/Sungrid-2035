@@ -32,6 +32,8 @@ export interface ComputerLevel {
   surplusArmyCredits: number;
   /** Worth of the party it sends against a Grid Link while its army gathers. 0 for a level that never raids. */
   raidCredits: number;
+  /** When it wants a Data Centre. 0 for a level that does without. */
+  advancedFromTicks: number;
 }
 
 /** How many of each building it wants, in this order. */
@@ -39,29 +41,30 @@ type Plan = [type: string, count: number][];
 
 const OPENING: Plan = [['barracks', 1], ['gunTurret', 1], ['solarField', 2], ['vehicleWorks', 1]];
 const CLEAN: Plan = [
-  ['switchyard', 2], ['batteryHall', 1], ['solarField', 3], ['gridLink', 1], ['vehicleWorks', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
+  ['switchyard', 2], ['batteryHall', 1], ['solarField', 3], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1], ['batteryHall', 2],
   ['solarField', 4], ['gunTurret', 2], ['hydrogenPlant', 1], ['laser', 2], ['solarField', 5], ['laser', 4], ['vehicleWorks', 3], ['dronePad', 2], ['solarField', 7], ['batteryHall', 7], ['solarField', 9],
 ];
 const FOSSIL: Plan = [
-  ['switchyard', 2], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['vehicleWorks', 2], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
+  ['switchyard', 2], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
   ['gasPlant', 2], ['gunTurret', 3], ['laser', 2], ['batteryHall', 1], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
 ];
 
 // Turbines carry it through clouds, so batteries and further Solar Fields can wait.
 const ASSEMBLY_CLEAN: Plan = [
-  ['gridNode', 3], ['windTurbine', 1], ['gridLink', 1], ['vehicleWorks', 2], ['windTurbine', 3], ['laser', 1], ['salvageYard', 2], ['gridNode', 4], ['dronePad', 1], ['batteryHall', 1],
-  ['windTurbine', 5], ['gunTurret', 2], ['gridNode', 6], ['laser', 2], ['solarField', 3], ['vehicleWorks', 3], ['laser', 4], ['gridNode', 8], ['dronePad', 2], ['solarField', 6], ['batteryHall', 7], ['solarField', 9],
+  ['gridNode', 3], ['windTurbine', 1], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['windTurbine', 3], ['laser', 1], ['salvageYard', 2], ['gridNode', 4], ['batteryHall', 1],
+  ['windTurbine', 5], ['gunTurret', 2], ['gridNode', 6], ['laser', 2], ['solarField', 3], ['vehicleWorks', 3], ['laser', 4], ['gridNode', 8], ['solarField', 6], ['batteryHall', 7], ['solarField', 9],
 ];
 const ASSEMBLY_FOSSIL: Plan = [
-  ['gridNode', 3], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['vehicleWorks', 2], ['gridNode', 4], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2], ['dronePad', 1],
-  ['gasPlant', 2], ['gridNode', 6], ['gunTurret', 3], ['laser', 2], ['windTurbine', 3], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['gridNode', 8], ['laser', 3], ['vehicleWorks', 3], ['dronePad', 2], ['batteryHall', 7], ['solarField', 6],
+  ['gridNode', 3], ['fuelOutpost', 1], ['gasPlant', 1], ['pipeline', 1], ['gridLink', 1], ['dataCentre', 1], ['vehicleWorks', 2], ['gridNode', 4], ['gunTurret', 2], ['laser', 1], ['salvageYard', 2],
+  ['gasPlant', 2], ['gridNode', 6], ['gunTurret', 3], ['laser', 2], ['windTurbine', 3], ['solarField', 3], ['fuelOutpost', 2], ['pipeline', 2], ['gridNode', 8], ['laser', 3], ['vehicleWorks', 3], ['batteryHall', 7], ['solarField', 6],
 ];
 
 /** How each faction holds its base together, what it builds after the opening, and what breaks armour and buildings for it.
- *  `perCarrier`: how many of those one Wheeled Carrier covers. Raiders cannot deal with infantry, so each gets its own. */
-const WAYS: Record<FactionId, { hub: string; mostHubs: number; breaker: string; perCarrier: number; clean: Plan; fossil: Plan }> = {
-  consortium: { hub: 'switchyard', mostHubs: 5, breaker: 'tank', perCarrier: 2, clean: CLEAN, fossil: FOSSIL },
-  assembly: { hub: 'gridNode', mostHubs: 12, breaker: 'raider', perCarrier: 1, clean: ASSEMBLY_CLEAN, fossil: ASSEMBLY_FOSSIL },
+ *  `perCarrier`: how many of those one Wheeled Carrier covers. Raiders cannot deal with infantry, so each gets its own.
+ *  `advanced`: what it adds with a Data Centre, two and one more for every `perAdvanced` breakers. */
+const WAYS: Record<FactionId, { hub: string; mostHubs: number; breaker: string; perCarrier: number; advanced: string; perAdvanced: number; clean: Plan; fossil: Plan }> = {
+  consortium: { hub: 'switchyard', mostHubs: 5, breaker: 'tank', perCarrier: 2, advanced: 'railTank', perAdvanced: 3, clean: CLEAN, fossil: FOSSIL },
+  assembly: { hub: 'gridNode', mostHubs: 12, breaker: 'raider', perCarrier: 1, advanced: 'swarmTruck', perAdvanced: 4, clean: ASSEMBLY_CLEAN, fossil: ASSEMBLY_FOSSIL },
 };
 /** Beyond this it stores power for cloudy spells instead of adding turbines. */
 const MOST_TURBINES = 8;
@@ -72,7 +75,7 @@ const HALLS_FOR_CLOUDS = 2;
 /** How much a loss would hurt: the reason this game is about choosing the right building. */
 const TARGET_WORTH: Record<string, number> = {
   switchyard: 100, gasPlant: 80, batteryHall: 60, pipeline: 70, fuelOutpost: 75, hydrogenPlant: 55, solarField: 45, vehicleWorks: 70, headquarters: 40,
-  gridNode: 50, windTurbine: 30, gridLink: 65, barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
+  dataCentre: 90, gridNode: 50, windTurbine: 30, gridLink: 65, barracks: 45, dronePad: 50, salvageYard: 60, laser: 15, gunTurret: 5,
 };
 
 /** Credits in a wreck that are worth sending a hauler for. */
@@ -89,6 +92,15 @@ const SURPLUS_FOR_MARKET_KW = 25_000;
 /** It sells first once its stores are this full, in permille, and fills them again below the second value. The clouds always come back. */
 const STORED_ENOUGH = 700;
 const STORED_TOO_LITTLE = 300;
+
+/** Battery Halls that come before the Data Centre when it goes for a Grid Lockdown. */
+const HALLS_BEFORE_DATA = 3;
+/** With an army worth this much it waits for an advanced unit it can nearly pay, instead of spending on another ordinary one. */
+const SAFE_ARMY_CREDITS = 3500;
+const NEARLY_CREDITS = 700;
+/** Jammers it wants, and how long after it last saw drones. */
+const JAMMERS = 2;
+const DRONES_REMEMBERED_TICKS = 1800;
 
 /** Attacks never need to be larger than this. */
 const MOST_ATTACK_CREDITS = 15000;
@@ -119,6 +131,8 @@ export class Computer {
   /** Hundredths of enemy vehicles and squads seen at once, fading by one with every thought. */
   private metArmour = 0;
   private metFoot = 0;
+  /** Tick when it last saw enemy drones. */
+  private metDrones = -DRONES_REMEMBERED_TICKS;
   private scoutStep = 0;
   private nextScout = 0;
   /** Drones still to be trained for this flight, and when the next one may start. */
@@ -142,7 +156,7 @@ export class Computer {
 
   /** Fingerprint of everything it remembers, for replays and later for network play. */
   hash(): number {
-    return mixHash(this.rng, [[...this.wave], [...this.party], this.partyGoal, this.nextRaid, this.waveGoal ?? 0, this.waveStrength, this.waves, this.beaten, this.nextAttack, this.scoutStep, this.nextScout, this.flight, this.nextFlight, this.metArmour, this.metFoot]);
+    return mixHash(this.rng, [[...this.wave], [...this.party], this.partyGoal, this.nextRaid, this.waveGoal ?? 0, this.waveStrength, this.waves, this.beaten, this.nextAttack, this.scoutStep, this.nextScout, this.flight, this.nextFlight, this.metArmour, this.metFoot, this.metDrones]);
   }
 
   think(world: World): Order[] {
@@ -178,10 +192,17 @@ export class Computer {
     return this.peaceful ? this.level.surplusFromTicks : this.level.surplusLateTicks;
   }
 
+  /** Whether it is time for a Data Centre and there is none. */
+  private wantsData(eyes: Eyes): boolean {
+    const { advancedFromTicks } = this.level;
+    return advancedFromTicks > 0 && eyes.tick >= advancedFromTicks && eyes.count('dataCentre') === 0;
+  }
+
   /** Battery Halls for a Grid Lockdown, and enough sun to fill them. One hall more than needed, because clouds take a little out of each. */
   private forSurplus(eyes: Eyes): string | undefined {
     const { lockdown } = eyes.rules.match;
     const halls = eyes.count('batteryHall');
+    if (halls >= HALLS_BEFORE_DATA && this.wantsData(eyes) && eyes.unlocked('dataCentre')) return 'dataCentre';
     const most = ceilDiv(lockdown.storedKwTicks, eyes.rules.buildings.batteryHall!.store!.capacityKwTicks) + 1;
     const { clearKw, wantedKw, fuelKw } = eyes.power();
     if (clearKw + fuelKw - wantedKw < Math.min(most, halls + 1) * SURPLUS_PER_HALL_KW && eyes.count('solarField') < MOST_SOLAR) return 'solarField';
@@ -211,6 +232,7 @@ export class Computer {
       if (type === 'pipeline' && !eyes.buildings((t, b) => t.offGrid === 'well' && b.done && !eyes.hasPipeline(b.id)).length) continue;
       if (type === 'gasPlant' && eyes.count('fuelOutpost') === 0) continue;
       if (type === 'gridLink' && !((inSight ? this.wantedConnection(eyes)?.seen : this.wantedConnection(eyes)) && clearKw + fuelKw - wantedKw >= SURPLUS_FOR_MARKET_KW)) continue;
+      if (type === 'dataCentre' && !this.wantsData(eyes)) continue;
       if (type === 'batteryHall' && !eyes.rules.match.lockdown.wins && eyes.count(type) >= HALLS_FOR_CLOUDS) continue;
       if (eyes.unlocked(type)) return type;
     }
@@ -335,10 +357,18 @@ export class Computer {
     const worth = this.worth(eyes, this.army(eyes));
     const charging = this.charging(eyes);
     const enough = charging ? this.level.surplusArmyCredits * (this.peaceful ? 1 : 2) : this.level.armyCreditsPerMinute * floorDiv(eyes.tick, 600) + 500;
-    const saving = worth > enough && this.nextBuilding(eyes) !== undefined;
+    // A Data Centre is worth a thinner army for a while.
+    const rising = !opening && this.wantsData(eyes) && !eyes.enemyLockdown;
+    const saving = worth > (rising ? floorDiv(enough, 2) : enough) && this.nextBuilding(eyes) !== undefined;
     if (saving && credits < 2600) return orders;
-    const { breaker, perCarrier } = this.way;
+    const { breaker, perCarrier, advanced, perAdvanced } = this.way;
     const breakers = count(breaker);
+    if (enemies.some((e) => e.type.armour === 'air')) this.metDrones = eyes.tick;
+    if (this.level.usesDrones && eyes.tick - this.metDrones < DRONES_REMEMBERED_TICKS && count('jammer') < JAMMERS) train('vehicleWorks', 'jammer');
+    if (eyes.online && eyes.count('vehicleWorks') > 0 && count(advanced) < 2 + floorDiv(breakers, perAdvanced)) {
+      const price = eyes.rules.units[advanced]!.credits;
+      if (!train('vehicleWorks', advanced) && credits < price + this.level.spareCredits && credits > price - NEARLY_CREDITS && worth > SAFE_ARMY_CREDITS && !this.threat(eyes)) return orders;
+    }
     train('vehicleWorks', count('carrier') * perCarrier < breakers + foot ? 'carrier' : breaker);
     const vehicles = breakers + count('carrier');
     if (rifles + missiles < 6 + vehicles) train('barracks', missiles * 2 < rifles + armour - foot ? 'missile' : 'rifle');

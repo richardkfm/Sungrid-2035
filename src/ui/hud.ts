@@ -290,6 +290,7 @@ export class Hud {
     if (b?.windKw) facts.push(`+${windRange(b.windKw)} MW, most under clouds`);
     if (b?.hubReachCm) facts.push(`Joins what is within ${b.hubReachCm / 100} m`);
     if (b?.fuelKw) facts.push(`+${megawatts(b.fuelKw)} MW, ${rules.match.fuelCreditsPerMinute} Credits a minute`);
+    if (b?.earnsPerMinute) facts.push(`+${b.earnsPerMinute} Credits a minute`);
     if (b?.exportKw && this.game.view) facts.push(`A MW brings ${priceText(this.game.view.priceMilli)} Credits a minute right now`);
     if (b?.lockdown && this.game.view?.lockdown.wins === false) facts.push('This match is played without Grid Lockdown');
     if (b?.load) facts.push(`Uses ${megawatts(b.load.kw)} MW`);
@@ -297,7 +298,7 @@ export class Hud {
       const best = (['infantry', 'light', 'heavy', 'air', 'building'] as const).filter((a) => u.weapon!.vs[a] >= 1000).map((a) => ({ infantry: 'infantry', light: 'light vehicles', heavy: 'tanks', air: 'drones', building: 'buildings' })[a]);
       facts.push(`Strong against ${best.join(', ')}`);
     }
-    if (u) facts.push(`From the ${nameOf(TRAINERS[type]!)}`);
+    if (u) facts.push(`From the ${nameOf(TRAINERS[type]!)}${u.offlinePermille ? ', with a running Data Centre' : ''}`);
     if (u && !ask) facts.push('Shift orders five, right click cancels');
     facts.push(`Takes ${kind.buildTicks / rules.match.ticksPerSecond} s`);
     const effect = el('p.effect');
@@ -340,7 +341,7 @@ export class Hud {
     const last = earnings[earnings.length - 1];
     // Once in two seconds is enough. A slow page does not get to see every tick.
     if (last && view.tick < last[0] + 20) return;
-    const earned = view.stats.own.earned + view.stats.own.milliSold / 1000;
+    const earned = view.stats.own.earned + (view.stats.own.milliSold + view.stats.own.milliRented) / 1000;
     earnings.push([view.tick, earned]);
     while (earnings[0]![0] < view.tick - INCOME_TICKS) earnings.shift();
     const [since, before] = earnings[0]!;
@@ -383,7 +384,7 @@ export class Hud {
         count = rising.length;
         share = rising[0] ? rising[0].progress / 1000 : 0;
       } else {
-        locked = !this.game.ownBuildings.some((o) => o.done && o.type === TRAINERS[type]);
+        locked = !this.game.ownBuildings.some((o) => o.done && o.type === TRAINERS[type]) || (!view.online && rules.units[type]!.offlinePermille !== undefined);
         for (const o of this.game.ownBuildings) {
           count += o.queue.filter((q) => q === type).length;
           if (o.queue[0] === type) share = Math.max(share, o.training / 1000);
@@ -458,7 +459,8 @@ export class Hud {
     const kind = rules.units[u.type]!;
     const facts = [`${u.hp} / ${kind.hp} health`];
     if (u.owner === view.player && kind.cargo) facts.push(`${u.cargo} Credits of scrap`);
-    if (u.owner === view.player && kind.ammo) facts.push(`${u.ammo} / ${kind.ammo} missiles`);
+    if (u.owner === view.player && kind.ammo) facts.push(`${u.ammo} / ${kind.ammo} ${kind.salvo ? 'drones' : 'missiles'}`);
+    if (u.owner === view.player && kind.offlinePermille && !view.online) facts.push('slow without a Data Centre');
     return [facts.join(' · '), u.hp / kind.hp];
   }
 
@@ -470,13 +472,14 @@ export class Hud {
       if (!b.lit) facts.push('no power');
       if (kind.store) facts.push(`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% charged`);
       if (kind.fuelKw) facts.push(`${megawatts(b.outputKw)} MW`);
+      if (kind.earnsPerMinute && b.lit) facts.push(`+${kind.earnsPerMinute} Credits a minute`);
       if (kind.exportKw) facts.push(saleText(view));
     }
     return [facts.join(' · '), b.hp / kind.hp];
   }
 
   private showUnit(type: string, own: boolean): void {
-    this.chosen.replaceChildren(this.head(type, own), el('p', {}, rules.units[type]!.about), ...(own && type !== 'tanker' ? [this.unitButtons()] : []));
+    this.chosen.replaceChildren(this.head(type, own), el('p', {}, rules.units[type]!.about), ...(own && type !== 'tanker' && !rules.units[type]!.oneWay ? [this.unitButtons()] : []));
   }
 
   private showBuilding(b: BuildingView, view: PlayerView): void {

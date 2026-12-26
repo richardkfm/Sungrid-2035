@@ -66,6 +66,8 @@ export interface PlayerView {
   priceMilli: number;
   /** Cables between enemy buildings the player knows. Working out the weak spot is part of scouting. */
   enemyCables: [number, number][];
+  /** Whether the player's own Data Centre runs. */
+  online: boolean;
   /** Building types that may be ordered now, Credits aside. */
   unlocked: string[];
   /** `wins`: false when this match is played without it. */
@@ -135,6 +137,7 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     grid: { cables: player.grid.cables, islands: player.grid.islands, defenceFirst: player.grid.defenceFirst, sellFirst: player.grid.sellFirst },
     priceMilli: priceMilli(world.rules.match, world.weather.sunPermille, soldKw(player) + soldKw(enemy)),
     enemyCables: enemy.grid.cables.filter(([a, b]) => player.known.has(a) && player.known.has(b)),
+    online: world.online(id),
     unlocked: Object.keys(world.rules.buildings).filter((type) => unlocked(world, id, type)),
     lockdown: { wins: world.rules.match.lockdown.wins, ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks, ownFull: fullHalls(world, player) },
     sight,

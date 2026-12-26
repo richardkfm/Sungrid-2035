@@ -4,12 +4,12 @@ import type { FactionId } from '../sim/types.ts';
 import type { AlertKind } from '../sim/world.ts';
 
 /** In the order of the build panel. The Headquarters cannot be built and pipelines are laid from their outpost. */
-const buildOrder = (hub: string, last: string) => ['solarField', 'batteryHall', 'salvageYard', 'barracks', 'vehicleWorks', 'dronePad', 'gunTurret', 'laser', hub, 'fuelOutpost', 'gasPlant', last, 'gridLink'];
-export const BUILD_ORDER: Record<FactionId, string[]> = { consortium: buildOrder('switchyard', 'hydrogenPlant'), assembly: buildOrder('gridNode', 'windTurbine') };
-const trainOrder = (breaker: string) => ['rifle', 'missile', 'engineer', 'buggy', 'carrier', breaker, 'hauler', 'drone'];
-export const TRAIN_ORDER: Record<FactionId, string[]> = { consortium: trainOrder('tank'), assembly: trainOrder('raider') };
+const buildOrder = (hub: string, last: string, sixth: string, ...more: string[]) => ['solarField', 'batteryHall', 'salvageYard', 'barracks', 'vehicleWorks', sixth, 'gunTurret', 'laser', hub, 'fuelOutpost', 'gasPlant', last, 'gridLink', ...more];
+export const BUILD_ORDER: Record<FactionId, string[]> = { consortium: buildOrder('switchyard', 'hydrogenPlant', 'dronePad', 'dataCentre'), assembly: buildOrder('gridNode', 'windTurbine', 'dataCentre') };
+const trainOrder = (breaker: string, ...more: string[]) => ['rifle', 'missile', 'engineer', 'buggy', 'carrier', breaker, 'hauler', ...more];
+export const TRAIN_ORDER: Record<FactionId, string[]> = { consortium: trainOrder('tank', 'drone', 'jammer', 'railTank'), assembly: trainOrder('raider', 'swarmTruck', 'jammer') };
 /** Position in the panel decides the key. Leaves out the letters with a fixed meaning, and Y and Z, which trade places between keyboards. */
-export const PANEL_KEYS = ['q', 'w', 'e', 'r', 't', 'u', 'i', 'o', 'p', 'd', 'f', 'c', 'x'];
+export const PANEL_KEYS = ['q', 'w', 'e', 'r', 't', 'u', 'i', 'o', 'p', 'd', 'f', 'c', 'x', 'j'];
 
 export const TRAINERS: Record<string, string> = Object.fromEntries(
   Object.values(TRAIN_ORDER).flat().map((unit) => [unit, Object.keys(rules.buildings).find((b) => rules.buildings[b]!.trains?.includes(unit))!]),

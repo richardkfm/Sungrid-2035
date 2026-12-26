@@ -168,7 +168,7 @@ export class Menu {
       el('h1', {}, !result ? 'No result' : won ? 'Victory' : 'Defeat'),
       el('p.lead', {}, `${how} ${clock(view.tick)} minutes, ${against}.`),
       el('table', {}, el('tr', {}, el('td'), el('th', {}, 'You'), el('th', {}, 'Enemy')),
-        line('Credits from scrap', own.earned, enemy.earned), line('Of these from wrecks', own.salvaged, enemy.salvaged), line('Credits from energy', Math.floor(own.milliSold / 1000), Math.floor(enemy.milliSold / 1000)), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),
+        line('Credits from scrap', own.earned, enemy.earned), line('Of these from wrecks', own.salvaged, enemy.salvaged), line('Credits from energy', Math.floor(own.milliSold / 1000), Math.floor(enemy.milliSold / 1000)), line('Credits from Data Centres', Math.floor(own.milliRented / 1000), Math.floor(enemy.milliRented / 1000)), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),
       ...more,
       el('div.row', {}, this.button('Play again', again, 'primary'), this.button('Start screen', () => this.onQuit?.())));
   }
@@ -217,6 +217,8 @@ export class Menu {
           el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. The Assembly's Wind Turbines give less, but most of it under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`),
           el('h2', {}, 'Bank or sell'),
           el('p', {}, `Surplus power charges your batteries, for the clouds or for a Grid Lockdown. With a Grid Link you can sell it instead, up to ${rules.buildings.gridLink!.exportKw! / 1000} MW. A MW brings ${rules.match.market.clearCredits} Credits a minute in the sun and ${rules.match.market.cloudCredits} under clouds, and less when you and the enemy sell a lot. The Grid Link goes on a connection point outside the base. What is already stored cannot be sold.`),
+          el('h2', {}, 'Data Centre'),
+          el('p', {}, `It comes after the Vehicle Works, earns ${rules.buildings.dataCentre!.earnsPerMinute} Credits a minute and steers the advanced units: the Rail Tank of the Consortium and the Swarm Truck of the Assembly. Without its power none can be built, and those you have shoot half as often. Swarms are stopped by Lasers, turrets and Jammers. Infantry beats a Rail Tank up close.`),
           el('h2', {}, 'Credits'),
           el('p', {}, `Haulers collect scrap by themselves. Wrecks of vehicles and buildings are worth ${rules.match.unitWreckPermille / 10}% and ${rules.match.buildingWreckPermille / 10}% of the price: win a fight, then send Haulers there. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.`)),
         el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
