@@ -137,3 +137,27 @@ test('the view tells its player whether the Data Centre runs', () => {
   withData(match);
   expect([viewFor(match.world, 0, [], undefined).online, viewFor(match.world, 1, [], undefined).online]).toEqual([true, false]);
 });
+
+test('a Swarm reloads at its hangar only while the Data Centre runs, and goes back to its target', () => {
+  const match = start();
+  const data = withData(match);
+  put(match, 'solarField', 14, 0);
+  const hangar = put(match, 'swarmHangar', 8, 8);
+  const at = match.world.middle(hangar);
+  run(match, 40);
+  const swarm = add(match, 'swarm', 0, at.x, at.y);
+  const target = add(match, 'tank', 1, at.x + 1200, at.y + 1200);
+  target.hp = 1e6;
+  match.order(0, { kind: 'attack', units: [swarm.id], target: target.id });
+  run(match, 200, () => swarm.ammo === 0);
+  expect(swarm.task).toBe('rearm');
+  run(match, 60);
+  const loaded = swarm.ammo;
+  expect(loaded).toBeGreaterThan(0);
+  match.world.hurtBuilding(data, 1e6, 1);
+  run(match, 100);
+  expect(swarm.ammo).toBeLessThanOrEqual(loaded + 1);
+  withData(match);
+  run(match, 400, () => swarm.task === 'attack');
+  expect([swarm.task, swarm.ammo]).toEqual(['attack', rules.units.swarm!.ammo]);
+});

@@ -1,7 +1,7 @@
 {
   "consortium": {
     "name": "Consortium", "about": "Large Switchyards that hold a whole base together, hydrogen for long cloudy spells, and heavy tanks.",
-    "own": ["switchyard", "hydrogenPlant", "dronePad", "tank", "railTank", "drone"],
+    "own": ["switchyard", "hydrogenPlant", "dronePad", "swarmHangar", "tank", "railTank", "drone", "swarm"],
     "startBuildings": [
       { "type": "headquarters", "x": 0, "y": 0 },
       { "type": "switchyard", "x": 8, "y": 0 },

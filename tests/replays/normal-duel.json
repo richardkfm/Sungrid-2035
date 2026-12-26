@@ -7,18 +7,21 @@
     "f4eb212b 68afb929 e28c228a",
     "4ddf7f49 b12dcfaf 5b301f8a",
     "ec78a22b 77e0ad55 2c209445",
-    "9f03de1d 55bf4a00 b0198278",
-    "b57ae6a6 bc794efb d541fbfc",
-    "d53bd472 fd1981d0 4fdaccbb",
-    "ab8ffa4f 78b89c53 d379c955",
-    "fa73721e 949ca1d 5d275e35",
-    "9bb7f396 993e895b 5591da85",
-    "c4057c00 df2468c5 6745f91e",
-    "89ca7651 38ebfde8 29d8263e"
+    "325bae41 73e381ea b0198278",
+    "7a526d84 37eae905 d541fbfc",
+    "c93f8c7a 548ae2e9 49eb4419",
+    "3825aea0 ce55f503 203b4f43",
+    "830481bc 8ab4de72 53b08294",
+    "7e4fda84 e80a33c1 fd6702aa",
+    "b3bbc4e1 949aae32 dd6bbd4a",
+    "db48d745 6ababcb7 f59440d0",
+    "631c364e 95460718 44c519db",
+    "ecf1e2d3 17ac1fea f9564781",
+    "41cac3d2 7b865253 80e3debf"
   ],
   "result": {
-    "winner": 0,
-    "how": "destruction"
+    "winner": 1,
+    "how": "lockdown"
   },
   "timeline": [],
   "about": "Two normal computers until one wins.",
