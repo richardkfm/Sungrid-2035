@@ -403,3 +403,27 @@ def wind_turbine():
             loft(p, rings[:5], 'blade', True, (True, False), M); loft(p, rings[4:], 'blue', True, (False, True), M)
     # converter box and cable
     p.box(3.2, -3.2, .08, 2.6, 1.7, .2, 'gun'); box_of(p, 3.2, -3.2, .28, 2.4, 1.5, 1.7); p.box(3.2, -3.96, 1.15, 1.2, .03, .08, 'level'); fan(p, 3.2, -3.2, 1.98, .5); snake(p, curve((2.0, -3.2, .9), (1.0, -3.0, .1), (.3, -.7, .6)), .08); return p
+
+
+# ---------------------------------------------------------------- crane on a building site
+def lattice(p, a, b, w, m='pipeY', step=1.6):
+    """A square frame of four tubes from a to b, with one brace per side and step."""
+    a, b = V(a), V(b); way = (b - a).normalized(); u = way.orthogonal().normalized() if abs(way.z) > .9 else V((0, 1, 0)); v = way.cross(u); n = max(1, round((b - a).length / step))
+    at = lambda t, k: a.lerp(b, t) + (u * (1 if k in (0, 3) else -1) + v * (1 if k < 2 else -1)) * w / 2
+    for k in range(4): tube(p, at(0, k), at(1, k), .07, m, n=3, caps=(False, False)); [tube(p, at(i / n, k), at((i + 1) / n, (k + 1) % 4), .04, m, n=3, caps=(False, False)) for i in range(n)]
+
+
+SITE_CRANE = 18.
+def site_crane(): p = Part(); lattice(p, (0, 0, .5), (0, 0, SITE_CRANE - .5), 1.1); block(p, 0, 0, SITE_CRANE - .5, 1.4, 1.4, .5, 'gun', .1); return p
+
+
+def site_crane_top():
+    """Turns as a whole. The trolley and the hook with a stack of panels move along the jib, see `machine` in rig.ts."""
+    p = Part(); block(p, 0, 0, 0, 1.3, 1.3, .5, 'gun', .08); vol(p, .3, -1.1, .2, 1.2, 1.1, 1.5, 'ceram', .15, 2); p.box(.92, -1.1, .8, .03, .8, .7, 'glassB'); p.box(.3, -1.66, .8, .9, .03, .7, 'glassB')
+    lattice(p, (.6, 0, 1.0), (15.5, 0, 1.0), .8); lattice(p, (-.6, 0, 1.0), (-6, 0, 1.0), .8); [block(p, -5.6 + i * .7, 0, .1, .6, 1.2, 1.4, 'conc', .05) for i in range(2)]
+    tube(p, (0, 0, .5), (0, 0, 4.2), .12, 'pipeY', n=4); [tube(p, (0, 0, 4.2), (x, 0, 1.4), .035, 'dark', n=3) for x in (-5.6, 7, 14)]; p.box(15.4, 0, 1.5, .2, .2, .25, 'tail'); p.box(0, 0, 4.2, .2, .2, .25, 'tail')
+    at = (9.5, 0, .5)
+    with moving(p, TROLLEY, at, 0, 0, .45): p.box(9.5, 0, .35, 1.1, 1.0, .25, 'gun')
+    with moving(p, HOIST, at, 0, 2.5, .45):
+        [tube(p, (9.5 + s * .2, 0, .5), (9.5 + s * .12, 0, -4), .025, 'dark', n=3, caps=(False, False)) for s in (-1, 1)]; block(p, 9.5, 0, -4.5, .4, .3, .5, 'pipeY', .05); [tube(p, (9.5, 0, -4.5), (9.5 + x, y, -5.4), .02, 'dark', n=3, caps=(False, False)) for x in (-1, 1) for y in (-.6, .6)]; [p.box(9.5, 0, -5.9 + i * .18, 2.4, 1.5, .13, 'clad') for i in range(3)]
+    return p

@@ -10,7 +10,8 @@
  * drone: angle of the rotors, their tilt, missiles left, where the camera looks
  * buildings: clock that runs while there is power, how busy they are (0 to 1) or which way a wind turbine faces,
  *   store, door or tilt of the panels. Their guns are like the upper parts of vehicles, but keep the clock.
- * infantry: phase of the walk, how much of a walk it is, how far down on one knee, weapon raised or arms at work
+ * birds: beat of the wings, how strong it is
+ * infantry and workers: phase of the walk, how much of a walk it is, how far down on one knee, weapon raised or arms at work
  *   (above 1: kicked back by a shot)
  */
 export type Pose = [x: number, y: number, z: number, w: number];
@@ -26,6 +27,9 @@ attribute vec4 iPose;
 vec3 turnX(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c); }
 vec3 turnZ(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
 vec3 turnY(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s); }
+
+/** Wind that rolls over the country in waves, 0 to 1. */
+float gust(vec2 at) { float w = sin(dot(at, vec2(0.052, 0.021)) - uTime * 1.05 + 1.3 * sin(at.y * 0.027 + uTime * 0.13)); return smoothstep(-0.2, 1.0, w); }
 
 /** Share of a step for which a foot stands on the ground. */
 const float STANCE = 0.4;
@@ -138,6 +142,10 @@ void machine(inout vec3 at, inout vec3 facing, int kind, float phase, float reac
     float from = aMotion.y / 10.0, s = mod(from + iPose.x * far * 7.0 / 628.3185, far);
     arm *= smoothstep(0.0, 0.25, s) * smoothstep(far, far - 0.25, s);
     at = aPivot + arm + (reach > 0.5 ? vec3(0.0, s - from, 0.0) : vec3(s - from, 0.0, 0.0));
+  } else if (kind == 44) { // wing of a bird: the outer half follows the inner one
+    float way = aMotion.y > 0.5 ? 1.0 : -1.0, a = way * (0.1 + 0.62 * iPose.y * sin(iPose.x));
+    arm.y += 0.55 * iPose.y * max(0.0, abs(arm.x) - 0.5) * sin(iPose.x - 1.1);
+    at = aPivot + turnZ(arm, a); facing = turnZ(facing, a);
   } else { at = turnY(at, iPose.y); facing = turnY(facing, iPose.y); } // machine house of a wind turbine
 }
 

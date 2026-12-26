@@ -135,7 +135,9 @@ transformed.y = min(transformed.y, iInfo.w);
 #else
   vec3 foot = modelMatrix[3].xyz;
 #endif
-transformed.xz += aSway * vec2(sin(uTime * 1.3 + foot.x * 0.21 + foot.z * 0.13), cos(uTime * 1.1 + foot.x * 0.17)) * 0.16;
+// Trees lean with a gust, tremble in it and swing back.
+float blow = gust(foot.xz);
+transformed.xz += aSway * (vec2(sin(uTime * 1.3 + foot.x * 0.21 + foot.z * 0.13), cos(uTime * 1.1 + foot.x * 0.17)) * 0.14 + blow * vec2(0.30, 0.12) + blow * 0.07 * vec2(sin(uTime * 7.0 + position.y * 2.0 + foot.x), cos(uTime * 6.1 + position.x * 2.0)));
 `;
 
 const MODEL_COLOUR = /* glsl */ `
@@ -323,6 +325,9 @@ export function groundMaterial(shared: Shared, near: THREE.Texture, far: THREE.T
           vec4 patches = texture2D(uNoise, mat2(0.8, 0.6, -0.6, 0.8) * vWorld.xz * 0.047);
           c *= 0.78 + 0.44 * mix(patches.r, patches.g, 0.5) * (1.0 + 0.3 * (patches.b - 0.5));
           c = mix(c, c * vec3(0.80, 0.97, 0.66), top.y * 0.6);
+          // Grass bends in the wind: bright waves roll over the meadows, broken up by the ground.
+          float wave = texture2D(uNoise, vec2(vWorld.x * 0.020 - uTime * 0.115, vWorld.z * 0.034 - uTime * 0.045)).g * 0.6 + texture2D(uNoise, vec2(vWorld.x * 0.055 - uTime * 0.27, vWorld.z * 0.085 - uTime * 0.10)).b * 0.4;
+          c *= 1.0 + 0.55 * (wave - 0.5) * (top.x * 0.8 + top.y) * (1.0 - bare * 0.7) * (0.7 + 0.6 * max(s0.a, s1.a));
           c *= 1.0 - 0.5 * wear.g * wear.g;
           c = mix(c, vec3(0.022, 0.02, 0.018), clamp(wear.b * (0.7 + 0.6 * s2.a), 0.0, 0.88));
           diffuseColor.rgb = c;
