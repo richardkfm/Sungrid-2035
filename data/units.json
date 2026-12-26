@@ -33,6 +33,27 @@
     "credits": 550, "buildTicks": 100, "hp": 480, "armour": "light", "speedCm": 140, "radiusCm": 290, "sightCm": 4000, "move": "wheels",
     "weapon": { "kind": "missile", "damage": 130, "rangeCm": 3400, "cooldownTicks": 26, "vs": { "infantry": 250, "light": 900, "heavy": 1000, "building": 1000, "air": 0 } }
   },
+  "jammer": {
+    "name": "Jammer", "about": "Hits all enemy drones around it at once. Has nothing against anyone on the ground.",
+    "credits": 500, "buildTicks": 100, "hp": 520, "armour": "light", "speedCm": 100, "radiusCm": 310, "sightCm": 3600, "move": "wheels",
+    "weapon": { "kind": "pulse", "damage": 16, "rangeCm": 3200, "cooldownTicks": 5, "vs": { "infantry": 0, "light": 0, "heavy": 0, "building": 0, "air": 1000 } }
+  },
+  "railTank": {
+    "name": "Rail Tank", "about": "Robot with the longest gun. Outranges every turret once somebody shows it the target. Infantry beats it.",
+    "credits": 1200, "buildTicks": 200, "hp": 1800, "armour": "heavy", "speedCm": 65, "radiusCm": 400, "sightCm": 3600, "move": "wheels", "offlinePermille": 2000,
+    "weapon": { "kind": "rail", "damage": 300, "rangeCm": 4200, "cooldownTicks": 40, "vs": { "infantry": 300, "light": 900, "heavy": 1000, "building": 1100, "air": 0 } }
+  },
+  "swarmTruck": {
+    "name": "Swarm Truck", "about": "Launches six drones that fly once. Its drones reach farther than any gun, but it is lost when somebody gets close.",
+    "credits": 600, "buildTicks": 160, "hp": 500, "armour": "light", "speedCm": 90, "radiusCm": 330, "sightCm": 3600, "move": "wheels", "offlinePermille": 2000,
+    "ammo": 6, "salvo": { "unit": "swarmDrone", "everyTicks": 80 },
+    "weapon": { "kind": "missile", "damage": 70, "rangeCm": 5500, "cooldownTicks": 4, "vs": { "infantry": 700, "light": 1000, "heavy": 900, "building": 1000, "air": 0 } }
+  },
+  "swarmDrone": {
+    "name": "Swarm Drone", "about": "Flies once, straight into its target.",
+    "credits": 0, "buildTicks": 1, "hp": 65, "armour": "air", "speedCm": 180, "radiusCm": 80, "sightCm": 1200, "move": "air", "oneWay": true,
+    "weapon": { "kind": "ram", "damage": 70, "rangeCm": 300, "cooldownTicks": 1, "vs": { "infantry": 700, "light": 1000, "heavy": 900, "building": 1000, "air": 0 } }
+  },
   "hauler": {
     "name": "Hauler", "about": "Collects scrap and brings it to a Salvage Yard on its own.",
     "credits": 700, "buildTicks": 110, "hp": 600, "armour": "light", "speedCm": 105, "radiusCm": 310, "sightCm": 2600, "move": "wheels",

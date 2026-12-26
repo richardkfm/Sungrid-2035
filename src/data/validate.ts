@@ -64,7 +64,7 @@ const object = (fields: Record<string, Check>): Check => (v, path) => {
 };
 
 const weapon = object({
-  kind: oneOf('rifle', 'cannon', 'shell', 'missile', 'laser'),
+  kind: oneOf('rifle', 'cannon', 'shell', 'missile', 'laser', 'rail', 'pulse', 'ram'),
   damage: whole(1),
   rangeCm: whole(1),
   cooldownTicks: whole(1),
@@ -78,13 +78,13 @@ const building = object({
   'apartCm?': whole(1), 'unpoweredPermille?': whole(),
   'store?': object({ dischargeKw: whole(1), chargeKw: whole(1), capacityKwTicks: whole(1), startKwTicks: whole(), keptPermille: whole(1) }),
   'lockdown?': flag, 'offGrid?': oneOf('well', 'pipeline'), 'trains?': list(text), 'freeUnit?': text, 'production?': flag, 'dropOff?': flag,
-  'rearms?': flag, 'weapon?': weapon,
+  'rearms?': flag, 'brain?': flag, 'earnsPerMinute?': whole(1), 'weapon?': weapon,
 });
 
 const unit = object({
   name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), armour: oneOf('infantry', 'light', 'heavy', 'air'),
   speedCm: whole(1), radiusCm: whole(1), sightCm: whole(1), move: oneOf('foot', 'wheels', 'air'),
-  'weapon?': weapon, 'ammo?': whole(1), 'cargo?': whole(1), 'loadPerTick?': whole(1), 'repairPerTick?': whole(1),
+  'weapon?': weapon, 'ammo?': whole(1), 'salvo?': object({ unit: text, everyTicks: whole(1) }), 'oneWay?': flag, 'offlinePermille?': whole(1000), 'cargo?': whole(1), 'loadPerTick?': whole(1), 'repairPerTick?': whole(1),
 });
 
 const grid = object({
@@ -129,7 +129,13 @@ export function validateRules(input: { factions: unknown; grid: unknown; match: 
     b.trains?.forEach((u, i) => known('units', u, `buildings.${id}.trains[${i}]`));
     if (b.store && b.store.startKwTicks > b.store.capacityKwTicks) fail(`buildings.${id}.store.startKwTicks`, 'is more than it can hold');
   }
-  for (const [id, u] of Object.entries(rules.units)) if (u.cargo && !u.loadPerTick) fail(`units.${id}.loadPerTick`, 'is missing');
+  for (const [id, u] of Object.entries(rules.units)) {
+    if (u.cargo && !u.loadPerTick) fail(`units.${id}.loadPerTick`, 'is missing');
+    if (!u.salvo) continue;
+    known('units', u.salvo.unit, `units.${id}.salvo.unit`);
+    if (!u.ammo) fail(`units.${id}.ammo`, 'is missing');
+    if (!rules.units[u.salvo.unit]!.oneWay) fail(`units.${id}.salvo.unit`, `names "${u.salvo.unit}", which is not oneWay`);
+  }
   for (const [id, f] of Object.entries(rules.factions) as [FactionId, Rules['factions'][FactionId]][]) {
     f.own.forEach((t, i) => Object.hasOwn(rules.buildings, t) || known('units', t, `factions.${id}.own[${i}]`));
     f.startBuildings.forEach((b, i) => {
@@ -150,7 +156,7 @@ export function validateRules(input: { factions: unknown; grid: unknown; match: 
 const level = object({
   name: text, about: text, thinkEveryTicks: whole(1), haulers: whole(1), trainAhead: whole(1), firstAttackTicks: whole(), attackEveryTicks: whole(1),
   attackCredits: whole(), attackGrowth: whole(), spareCredits: whole(), armyCreditsPerMinute: whole(), scoutFromTicks: whole(), picksTargets: yesNo, usesDrones: yesNo, buildAtOnce: whole(1),
-  surplusFromTicks: whole(), surplusLateTicks: whole(), surplusArmyCredits: whole(), raidCredits: whole(),
+  surplusFromTicks: whole(), surplusLateTicks: whole(), surplusArmyCredits: whole(), raidCredits: whole(), advancedFromTicks: whole(),
 });
 
 export function validateLevels(value: unknown): Record<LevelId, ComputerLevel> {

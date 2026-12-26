@@ -463,3 +463,32 @@ def site_crane_top():
     with moving(p, HOIST, at, 0, 2.5, .45):
         [tube(p, (9.5 + s * .2, 0, .5), (9.5 + s * .12, 0, -4), .025, 'dark', n=3, caps=(False, False)) for s in (-1, 1)]; block(p, 9.5, 0, -4.5, .4, .3, .5, 'pipeY', .05); [tube(p, (9.5, 0, -4.5), (9.5 + x, y, -5.4), .02, 'dark', n=3, caps=(False, False)) for x in (-1, 1) for y in (-.6, .6)]; [p.box(9.5, 0, -5.9 + i * .18, 2.4, 1.5, .13, 'clad') for i in range(3)]
     return p
+
+def data_centre():
+    """Two server halls with glass fronts, a cooling plant between them, pipes that carry the heat away. 5 x 4 cells."""
+    p = Part(); yard(p, 19.4, 15.4, 'conc')
+    for k, x in enumerate((-5.3, 5.3)):
+        vol(p, x, 1.1, .2, 8.0, 10.6, 5.0, 'cladD', .35, 3); p.box(x, 1.1, .2, 8.06, 10.66, .5, 'gun')
+        # the front is glass, and behind it stand the racks with their lamps
+        p.box(x, -4.26, .55, 7.0, .14, 4.2, 'pane')
+        for i in range(6):
+            q = x - 2.95 + i * 1.18; p.box(q, -4.36, .7, .92, .06, 3.9, 'gun')
+            for j in range(9): p.box(q - .12 + .1 * ((i * 3 + j) % 3), -4.41, .95 + j * .4, .46 - .1 * ((i + j * 2) % 3), .03, .07, ('seam', 'lit', 'level')[(i * 5 + j * 3) % 7 % 3])
+            p.box(q + .59, -4.44, .55, .07, .2, 4.2, 'alloy')
+        for s in (-1, 1):
+            for i in range(7): p.box(x + s * 4.03, -2.9 + i * 1.32, 1.1, .08, .72, 3.2, 'gun'); [p.box(x + s * 4.08, -2.9 + i * 1.32, 1.25 + j * .42, .05, .66, .1, 'alloy') for j in range(7)]
+        top = roof(p, x, 1.1, 5.2, 8.7, 11.4, .5, .32)
+        for i in range(3): chiller(p, x - 1.55 if k == 0 else x + 1.55, -2.5 + i * 3.4, top, 3, False, .46)
+        green(p, x + (2.35 if k == 0 else -2.35), 1.1, top, 2.7, 10.2, 5 + k)
+    # between them: pumps, a bridge of pipes, and the tower that gives the heat away
+    p.box(0, 1.2, .2, 2.2, 10.4, .12, 'gun')
+    for s in (-1, 1): pipe(p, [(s * .5, -3.6, .9), (s * .5, 5.6, .9), (s * .5, 5.6, 6.2), (s * 2.6, 5.6, 6.2)], .2, 'pipeB' if s < 0 else 'valve', 10)
+    for y in (-2.8, -.6, 1.6): vol(p, 0, y, .3, 1.5, 1.0, .5, 'cladD', .1, 2); turned(p, (0, y, .8), UP, [(.34, 0), (.34, .6), (.2, .75)], 'pipeB', 12)
+    vol(p, 0, 4.0, .2, 2.2, 2.2, 7.4, 'ceram', .5, 4); loft(p, [rr(2.24, 2.24, .5, 6.3, 0, 4.0), rr(2.24, 2.24, .5, 6.9, 0, 4.0)], 'blue', caps=(False, False)); fan(p, 0, 4.0, 7.6, .85)
+    for z in (1.4, 2.6, 3.8, 5.0): loft(p, [rr(2.25, 2.25, .5, z, 0, 4.0), rr(2.25, 2.25, .5, z + .07, 0, 4.0)], 'seam', caps=(False, False))
+    # entrance, power input, dishes
+    door(p, 0, -4.0, .3, 1.5, 2.4); vol(p, 0, -4.9, 2.9, 2.5, 1.9, .16, 'clad', .2, 2); p.box(0, -5.86, 2.93, 2.3, .05, .1, 'seam')
+    for x in (-8.6, -7.2, 7.2, 8.6): cabinet(p, x, -6.4, .2, 1.1, .7, 1.7)
+    vol(p, -4.0, -6.4, .2, 2.4, 1.4, 1.5, 'clad', .12, 2); [p.box(-4.9 + i * .3, -7.14, .4, .12, .06, 1.1, 'gun') for i in range(7)]; [tube(p, (-4.6 + i * .6, -6.4, 1.7), (-4.6 + i * .6, -6.4, 2.3), .07, 'ceram', n=6) for i in range(3)]
+    dish(p, 6.6, 5.4, 5.5, 1.0); dish(p, 4.3, 5.6, 5.5, .7); tube(p, (8.9, 6.9, .2), (8.9, 6.9, 11), .09, 'alloy', .04, 6); p.box(8.9, 6.9, 11, .16, .16, .16, 'tail')
+    [vol(p, x, -7.0, .2, 2.0, .7, .5, 'conc', .15, 2) for x in (2.6, 5.0)]; [light(p, x, -7.3, 3.6, 0, 1) for x in (-2, 2)]; screen(p, -9.4, 7.5, 9.4, 7.5, 1.6); return p

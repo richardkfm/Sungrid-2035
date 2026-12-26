@@ -45,7 +45,12 @@ export class Sound {
     else if (e.weapon === 'cannon') this.burst(1300, 0.11, 0.2 * near, 260);
     else if (e.weapon === 'shell') this.burst(700, 0.4, 0.42 * near, 70);
     else if (e.weapon === 'missile') this.burst(1700, 0.55, 0.2 * near, 500);
-    else this.tone(1500, 380, 0.2, 0.09 * near, 'sawtooth');
+    else if (e.weapon === 'ram') this.burst(900, 0.25, 0.22 * near, 120);
+    else if (e.weapon === 'pulse') this.tone(240, 520, 0.16, 0.05 * near, 'triangle');
+    else if (e.weapon === 'rail') {
+      this.tone(2600, 70, 0.3, 0.12 * near, 'sawtooth');
+      this.burst(1500, 0.5, 0.34 * near, 60);
+    } else this.tone(1500, 380, 0.2, 0.09 * near, 'sawtooth');
   }
 
   click(): void {

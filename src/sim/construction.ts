@@ -277,6 +277,7 @@ export function stepBuildings(world: World): void {
 
 function train(world: World, b: Building): void {
   const unit = b.queue[0]!;
+  if (world.rules.units[unit]!.offlinePermille && !world.online(b.owner)) return;
   b.trained += workingSpeed(world, b);
   if (b.trained < world.rules.units[unit]!.buildTicks * 1000) return;
   b.trained = 0;

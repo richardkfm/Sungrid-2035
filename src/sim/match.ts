@@ -5,7 +5,7 @@ import { stepEngineer, stepHauler, stepRearming, stepTanker } from './economy.ts
 import { floorDiv, mixHash } from './int.ts';
 import { cellMiddle } from './map.ts';
 import { formation, keepApart, startMoving } from './movement.ts';
-import { stepLockdown, stepMarket, stepPower, rustWrecks, stepWeather, updateSight } from './surroundings.ts';
+import { stepLockdown, stepMarket, stepRent, stepPower, rustWrecks, stepWeather, updateSight } from './surroundings.ts';
 import { CELL_CM, type FactionId, type MapData, type Order, type PlayerId, type Rules } from './types.ts';
 import { World, type Building, type Unit } from './world.ts';
 
@@ -55,7 +55,7 @@ export class Match {
           u.focus = 0;
           startMoving(u);
           // A drone without ammunition reloads first.
-          u.task = world.unitType(u).ammo && u.ammo === 0 ? 'rearm' : 'attack';
+          u.task = world.unitType(u).ammo && !world.unitType(u).salvo && u.ammo === 0 ? 'rearm' : 'attack';
         }
         break;
       }
@@ -143,6 +143,7 @@ export class Match {
     stepBuildings(world);
     for (const p of world.players) stepPower(world, p);
     stepMarket(world);
+    for (const p of world.players) stepRent(world, p);
     stepDefences(world);
     for (const u of [...world.units.values()]) if (u.hp > 0) this.stepUnit(u);
     keepApart(world);
@@ -194,7 +195,7 @@ export class Match {
     const units: Unit[] = [];
     for (const id of new Set(ids)) {
       const u = this.world.units.get(id);
-      if (u?.owner === player && u.task !== 'fuel') units.push(u);
+      if (u?.owner === player && u.task !== 'fuel' && !this.world.unitType(u).oneWay) units.push(u);
     }
     return units;
   }

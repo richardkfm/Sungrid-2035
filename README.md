@@ -108,7 +108,16 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 | --- | --- | --- |
 | Hub | **Switchyard:** reaches 60 m, sturdy, 500 Credits. Two hold a base | **Grid Node:** reaches 35 m, fragile, 200 Credits. Set several in a ring |
 | Clouds | **Hydrogen Plant:** a very large store for long cloudy spells | **Wind Turbine:** 12 MW in clear weather, 20 MW under clouds. Cheap and easy to destroy |
+| Advanced, with a Data Centre | **Rail Tank:** the longest gun, slow and expensive, 1,200 Credits | **Swarm Truck:** six drones at a time from far away, 600 Credits |
+| Against buildings from the air | **Drone Pad** with Strike Drones | None. The Swarm Truck does this work |
 | Against armour and buildings | **Hybrid Tank:** heavy armour, 800 Credits. Wins head on | **Raider:** four missiles on a fast car, 550 Credits. Reaches further, but has a thin skin and is helpless against infantry |
+
+### The Data Centre
+
+- It comes after the Vehicle Works, costs 1,200 Credits and needs 24 MW. You can have one.
+- While it has power, the Vehicle Works builds the advanced unit of your faction, and it earns 140 Credits a minute.
+- Without power, or when it is destroyed, no advanced units can be built, and those you have shoot half as often. So it is a target worth a raid, and the first thing to protect from a blackout.
+- Against swarms, combine Lasers with a Jammer. Neither stops them alone.
 
 ### Units
 
@@ -121,7 +130,10 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 | Wheeled Carrier | Fast autocannon against infantry and light vehicles, can hit drones |
 | Hybrid Tank | Consortium only. Breaks armour and buildings |
 | Raider | Assembly only. Fast, hits armour and buildings from afar, helpless against infantry |
-| Strike Drone | Flies over everything and hits one building hard, then reloads at its pad |
+| Strike Drone | Consortium only. Flies over everything and hits one building hard, then reloads at its pad |
+| Jammer | Hits all enemy drones within 32 m at once, nothing on the ground |
+| Rail Tank | Consortium only, needs a Data Centre. Reaches 42 m, further than any turret, once another unit shows it the target. Infantry beats it |
+| Swarm Truck | Assembly only, needs a Data Centre. Launches six drones up to 55 m far, each flies once. Weak when somebody gets close |
 | Hauler | Collects scrap for Credits |
 
 ### Controls
@@ -166,15 +178,18 @@ The game is an early version, and its name is a working title. Values and balanc
 
 **Playable today**
 
-- Two factions, the Consortium and the Assembly, with two buildings and one unit of their own each
+- Two factions, the Consortium and the Assembly, each with buildings and units of its own
 - The Italy map with base building, combat, weather, fog of war and Grid Lockdown
+- A Data Centre with an advanced unit for each faction, and a Jammer against drones
 - An energy market: sell surplus power or bank it for a Grid Lockdown
 - Three computer opponents
 - Online matches, one against one
 
-**Next: more for the Assembly**
+**Next: more advanced buildings and units**
 
-- Its Mobile Rig, Swarm Truck and Battery Truck. Until then it uses the Laser, Drone Pad and Oil Outpost as the Consortium does
+- A Swarm Hangar for the Consortium, whose swarms come back to reload
+- Tasks for the Data Centre, a cyber attack that switches off one building for a short time, and a Sensor Mast
+- The Mobile Rig and Battery Truck of the Assembly. Until then it uses the Laser and Oil Outpost as the Consortium does
 
 **After that: new countries**
 

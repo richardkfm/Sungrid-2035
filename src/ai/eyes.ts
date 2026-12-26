@@ -161,6 +161,11 @@ export class Eyes {
     });
   }
 
+  /** Whether its Data Centre runs. */
+  get online(): boolean {
+    return this.world.online(this.player);
+  }
+
   get sellsFirst(): boolean {
     return this.world.players[this.player].grid.sellFirst;
   }

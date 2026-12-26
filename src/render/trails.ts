@@ -10,7 +10,7 @@ const LASTS = 26;
 
 /** Half the distance between the marks and half their width, in metres. */
 export const GAUGE: Record<string, [apart: number, half: number, tracks: number]> = {
-  tank: [1.72, 0.36, 1], carrier: [1.32, 0.24, 0], buggy: [1.22, 0.18, 0], raider: [1.2, 0.2, 0], hauler: [1.1, 0.25, 0], tanker: [1.1, 0.25, 0],
+  tank: [1.72, 0.36, 1], railTank: [2.02, 0.42, 1], jammer: [1.32, 0.24, 0], swarmTruck: [1.1, 0.25, 0], carrier: [1.32, 0.24, 0], buggy: [1.22, 0.18, 0], raider: [1.2, 0.2, 0], hauler: [1.1, 0.25, 0], tanker: [1.1, 0.25, 0],
 };
 
 interface Last { x: number; z: number; sideX: number; sideZ: number; run: number }

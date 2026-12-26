@@ -94,12 +94,16 @@ interface Handling { turn: number; stiff: number; damp: number; rough: number; l
 const WHEELS: Handling = { turn: 11, stiff: 130, damp: 8, rough: 0.3, lean: 0.45 };
 const HANDLING: Record<string, Handling> = {
   tank: { turn: 9, stiff: 100, damp: 6.5, rough: 0.2, lean: 0.35 },
+  railTank: { turn: 7, stiff: 90, damp: 6.5, rough: 0.15, lean: 0.3 },
   buggy: { turn: 13, stiff: 150, damp: 7, rough: 0.7, lean: 0.5 },
   raider: { turn: 12, stiff: 140, damp: 7.5, rough: 0.5, lean: 0.5 },
   carrier: { turn: 10, stiff: 110, damp: 7, rough: 0.3, lean: 0.5 },
+  jammer: { turn: 10, stiff: 110, damp: 7, rough: 0.3, lean: 0.5 },
+  swarmTruck: { turn: 9, stiff: 90, damp: 6, rough: 0.35, lean: 0.4 },
   hauler: { turn: 9, stiff: 90, damp: 6, rough: 0.35, lean: 0.4 },
   tanker: { turn: 9, stiff: 70, damp: 4.5, rough: 0.3, lean: 0.45 },
   drone: { turn: 7, stiff: 30, damp: 8, rough: 0, lean: 0 },
+  swarmDrone: { turn: 12, stiff: 40, damp: 8, rough: 0, lean: 0 },
 };
 /** How quickly the picture of a unit follows the simulation, per second. */
 const GLIDE = 12;
@@ -120,14 +124,16 @@ const FLIGHT = 17;
 /** Pictures lag one simulation step behind, so there is always a next position to move to. */
 const STEP_MS = 1000 / rules.match.ticksPerSecond;
 /** Where the upper part of a model sits on the lower one. */
-const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.72, -0.17], carrier: [2.62, -0.83], buggy: [2.52, -0.34], raider: [1.5, -1.12], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
+const TURRETS: Record<string, [y: number, z: number]> = { tank: [1.72, -0.17], railTank: [2.02, -0.2], jammer: [2.62, -0.83], carrier: [2.62, -0.83], buggy: [2.52, -0.34], raider: [1.5, -1.12], hauler: [1.12, -3.8], gunTurret: [1.42, 0], laser: [1.86, 0] };
 
 /** Where shots leave the weapon: metres in front of the unit and above the ground. */
-const MUZZLES: Record<string, [reach: number, lift: number, hinge?: number]> = { tank: [7.05, 2.2, 1.5], carrier: [2.8, 3], buggy: [1.4, 2.8], raider: [1.2, 2.9], rifle: [1.6, 2.2], missile: [1.3, 2.4] };
+const MUZZLES: Record<string, [reach: number, lift: number, hinge?: number]> = { tank: [7.05, 2.2, 1.5], railTank: [9.7, 2.7, 2.1], jammer: [0, 6.5], carrier: [2.8, 3], buggy: [1.4, 2.8], raider: [1.2, 2.9], rifle: [1.6, 2.2], missile: [1.3, 2.4] };
 /** How long the barrel takes to come home, and how hard the shot shakes the hull. */
-const KICKS: Record<string, [homeMs: number, shake: number]> = { tank: [900, 0.75], carrier: [260, 0.12], buggy: [130, 0.1], raider: [700, 0.35] };
-/** Half the distance between the tracks, for turning on the spot. */
+const KICKS: Record<string, [homeMs: number, shake: number]> = { tank: [900, 0.75], railTank: [1500, 1], carrier: [260, 0.12], buggy: [130, 0.1], raider: [700, 0.35] };
+/** Half the distance between the wheels or tracks, for turning on the spot. */
 const TRACK_HALF = 1.7;
+/** Their left and right side run on their own. */
+const TRACKED = new Set(['tank', 'railTank']);
 /** A Raider lifts its launcher to fire over its cabin. */
 const LAUNCHER_UP = 0.3;
 const BODY_MS = 3200;
@@ -323,7 +329,7 @@ export class GameScene {
       // A third of them looks around in every tick.
       if ((u.id + view.tick) % 3 !== 0) continue;
       const range = rules.units[u.type]!.weapon?.rangeCm;
-      a.watch = range && u.type !== 'drone' ? this.closest(view, u.owner, u.x, u.y, range * 1.3) : undefined;
+      a.watch = range && rules.units[u.type]!.move !== 'air' ? this.closest(view, u.owner, u.x, u.y, range * 1.3) : undefined;
     }
     for (const b of view.buildings) {
       const a = this.actors.get(b.id);
@@ -705,7 +711,7 @@ export class GameScene {
     const aiming = now < a.aimUntil;
     // Cameras search the country on their own, and look at the target when there is one.
     const search = aiming || a.watch ? 0 : 1.3 * Math.sin(1.5 * Math.sin(time * 0.43 + u.id * 1.7));
-    const pose: Pose = flies ? [a.left, a.steer, u.ammo, search] : [a.left, u.type === 'tank' ? a.right : a.steer, springs.x, springs.z];
+    const pose: Pose = flies ? [a.left, a.steer, u.ammo, search] : [a.left, TRACKED.has(u.type) ? a.right : a.steer, springs.x, springs.z];
     this.crowd.add(u.type, x, y + lift, z, a.hull.at, info, 1, pitch, roll, pose);
     const top = TURRETS[u.type];
     if (top) {
@@ -908,12 +914,22 @@ export class GameScene {
     const raised = shooter && !man && !e.high ? shooter.aimHigh : 0;
     const out = hinge + (reach - hinge) * Math.cos(raised);
     const from = new THREE.Vector3(fromX + Math.sin(angle) * out, y + lift + (reach - hinge) * Math.sin(raised) - (man ? man.kneel * 0.6 : 0), fromZ + Math.cos(angle) * out);
-    const blur = e.weapon === 'laser' ? 0.3 : 1.1;
+    const blur = e.weapon === 'laser' || e.weapon === 'rail' ? 0.3 : 1.1;
     const to = new THREE.Vector3(tx + spread(blur), this.heightAt(tx, tz) + (e.toHigh ? FLIGHT : 1.4), tz + spread(blur));
     const hit = (size: number) => () => this.effects.boom(to.x, to.y - 0.5, to.z, size);
     if (e.weapon === 'laser') {
       this.effects.beam(from, to, 0.9, [3, 0.5, 0.25], 0);
       this.effects.flash(to.x, to.y, to.z, 3);
+    } else if (e.weapon === 'pulse') this.jam(e.by, from);
+    else if (e.weapon === 'ram') this.effects.beam(from, to, 0.5, [2.4, 1.2, 0.5], 45, { trail: true, arrive: hit(1.8) });
+    else if (e.weapon === 'rail') {
+      // It arrives at once and leaves a line of hot air.
+      this.effects.flash(from.x, from.y, from.z, 3);
+      this.effects.blast(from.x, from.y, from.z, y, angle, 2.4);
+      this.effects.beam(from, to, 0.7, [0.7, 1.6, 3], 0);
+      for (let i = 1; i < 9; i++) this.effects.puff({ ...from.clone().lerp(to, i / 9), vy: 0.4, from: 0.3, to: 1.3, life: 0.9, r: 0.6, g: 0.7, b: 0.8, alpha: 0.25 });
+      this.effects.sparks(to.x, to.y, to.z, 12);
+      hit(2.2)();
     } else if (e.weapon === 'missile') {
       // The blast comes out at the back.
       if (!e.high) for (let i = 1; i < 5; i++) this.effects.dust(fromX - Math.sin(angle) * (1 + i * 0.7), from.y - 0.8, fromZ - Math.cos(angle) * (1 + i * 0.7), 1.2 + i * 0.3, -Math.sin(angle) * 5, -Math.cos(angle) * 5);
@@ -936,6 +952,20 @@ export class GameScene {
         });
       }
       if (!e.high) this.effects.casing(fromX + Math.sin(angle) * 0.5, from.y, fromZ + Math.cos(angle) * 0.5, angle, heavy ? 0.26 : 0.17);
+    }
+  }
+
+  /** A pulse reaches every enemy drone around the Jammer. The player sees which. */
+  private jam(by: number, from: THREE.Vector3): void {
+    const jammer = this.view?.units.find((u) => u.id === by);
+    this.effects.puff({ x: from.x, y: from.y, z: from.z, from: 0.8, to: 5, life: 0.3, r: 0.25, g: 0.7, b: 1.1, alpha: 0.18, light: 1 });
+    if (!jammer) return;
+    const range = rules.units[jammer.type]!.weapon!.rangeCm;
+    for (const u of this.view!.units) {
+      const a = this.actors.get(u.id);
+      if (!a || u.owner === jammer.owner || rules.units[u.type]!.move !== 'air' || Math.hypot(u.x - jammer.x, u.y - jammer.y) > range) continue;
+      this.effects.beam(from, new THREE.Vector3(a.x.at, a.y, a.z.at), 0.3, [0.4, 1.2, 2], 0);
+      this.effects.sparks(a.x.at, a.y, a.z.at, 2);
     }
   }
 

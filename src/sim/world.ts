@@ -98,8 +98,8 @@ export interface Player {
   defeated: boolean;
   /** Tick of the last alert of each kind, so they do not repeat constantly. */
   alerts: Record<string, number>;
-  /** `salvaged`: Credits loaded from wrecks. `milliSold`: thousandths of a Credit from the market, not part of `earned`. */
-  stats: { earned: number; milliSold: number; salvaged: number; lost: number; destroyed: number; unitsLost: number };
+  /** `salvaged`: Credits loaded from wrecks. Not part of `earned`, in thousandths of a Credit: `milliSold` from the market and `milliRented` from Data Centres. */
+  stats: { earned: number; milliSold: number; milliRented: number; salvaged: number; lost: number; destroyed: number; unitsLost: number };
 }
 
 export type AlertKind =
@@ -154,7 +154,7 @@ export class World {
       exposed: false,
       defeated: false,
       alerts: {},
-      stats: { earned: 0, milliSold: 0, salvaged: 0, lost: 0, destroyed: 0, unitsLost: 0 },
+      stats: { earned: 0, milliSold: 0, milliRented: 0, salvaged: 0, lost: 0, destroyed: 0, unitsLost: 0 },
     });
     this.players = [player(0), player(1)];
     for (const s of data.scrap) this.addScrap(cellMiddle(s.x), cellMiddle(s.y), s.amount, false);
@@ -254,9 +254,15 @@ export class World {
     return false;
   }
 
+  /** Whether a Data Centre of this player runs. */
+  online(player: PlayerId): boolean {
+    for (const b of this.buildings.values()) if (b.owner === player && b.done && this.buildingType(b).brain && this.players[player].grid.powered(b.id)) return true;
+    return false;
+  }
+
   unitCount(player: PlayerId): number {
     let n = 0;
-    for (const u of this.units.values()) if (u.owner === player && u.type !== 'tanker') n++;
+    for (const u of this.units.values()) if (u.owner === player && u.type !== 'tanker' && !this.unitType(u).oneWay) n++;
     for (const b of this.buildings.values()) if (b.owner === player) n += b.queue.length;
     return n;
   }
@@ -284,11 +290,13 @@ export class World {
     if (u.hp <= 0) return;
     u.hp -= damage;
     const type = this.unitType(u);
-    if (u.owner !== by) this.alert(u.owner, type.cargo ? 'haulerAttack' : 'unitAttack', u.x, u.y, type.cargo ? 100 : 200);
+    if (u.owner !== by && !type.oneWay) this.alert(u.owner, type.cargo ? 'haulerAttack' : 'unitAttack', u.x, u.y, type.cargo ? 100 : 200);
     if (u.hp > 0) return;
     this.units.delete(u.id);
     this.events.push({ kind: 'boom', x: u.x, y: u.y, what: 'unit', type: u.type });
     if (type.armour === 'light' || type.armour === 'heavy') this.addScrap(u.x, u.y, permille(type.credits, this.rules.match.unitWreckPermille), true);
+    // Launched to be lost.
+    if (type.oneWay) return;
     this.players[u.owner].stats.unitsLost++;
     if (u.owner !== by) this.players[by].stats.destroyed++;
   }

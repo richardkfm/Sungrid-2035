@@ -150,6 +150,15 @@ export function stepMarket(world: World): void {
   }
 }
 
+/** Computing time that a Data Centre rents out while it has power. */
+export function stepRent(world: World, player: Player): void {
+  for (const b of world.buildingsOf(player.id, (t, o) => t.earnsPerMinute !== undefined && o.done && player.grid.powered(o.id))) {
+    const milli = floorDiv(world.buildingType(b).earnsPerMinute! * 1000, 60 * world.rules.match.ticksPerSecond);
+    player.milliCredits += milli;
+    player.stats.milliRented += milli;
+  }
+}
+
 /** Counts down a Grid Lockdown. True when it is complete. */
 export function stepLockdown(world: World, player: Player): boolean {
   const { storedKwTicks, holdPermille, ticks, wins } = world.rules.match.lockdown;

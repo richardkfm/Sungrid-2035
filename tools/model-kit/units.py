@@ -376,3 +376,51 @@ def bird():
         with moving(p, FLAP_WING, (s * .06, 0, .05), int(s > 0)):
             for a, b, m in (((.06, -.16, .12), (.42, -.24, .06), 'ceram'), ((.42, -.24, .06), (.74, -.06, .08), 'ceram'), ((.74, -.06, .08), (.98, .1, .12), 'dark')): q = [(s * a[0], a[1], .05), (s * b[0], b[1], .05), (s * b[0], b[2], .05), (s * a[0], a[2], .05)]; p._add(q if s > 0 else q[::-1], [(0, 1, 2, 3)], m)
     return p
+
+def rail_tank_hull():
+    """A tank without a crew: the known tracks, no hatches, a power pack where people used to sit."""
+    p = tank_hull(); vol(p, 0, -1.75, 1.34, 1.9, .9, .26, 'milD', .1, 2); p.box(0, -2.23, 1.42, 1.4, .03, .1, 'seam')
+    for s in (-1, 1): vol(p, s * 1.45, 1.1, 1.42, .72, 3.4, .55, 'mil', .1, 2); [p.box(s * 1.82, -.2 + i * .42, 1.52, .03, .26, .34, 'gun') for i in range(7)]
+    return p
+
+def rail_tank_top():
+    """Two rails with a glowing gap instead of a barrel, and the coils that feed them."""
+    p = Part(); half = [(.45, -2.0), (.95, -1.4), (1.2, .2), (1.2, 2.2), (.9, 2.7)]; loft(p, [sym(half, .02, .84), sym(half, .25), sym(half, .55, .97), sym(half, .85, .72, .14)], 'mil')
+    for k in range(3): vol(p, 0, .15 + k * .85, .84, 1.5, .62, .38, 'milD', .1, 2); p.box(0, .15 + k * .85, 1.22, 1.1, .4, .03, 'gun'); [p.box(s * .765, .15 + k * .85, .95, .03, .4, .12, 'seam') for s in (-1, 1)]
+    for s in (-1, 1): p.box(s * 1.2, 1.1, .3, .02, 1.6, .18, 'blue')
+    with moving(p, RECOIL, (0, -1.7, .5), 0, .7): # two long rails with a gap that glows
+        for s in (-1, 1): plate(p, [(-7.2, .4), (-1.6, .26), (-1.6, .86), (-7.2, .72)], *sorted((s * .09, s * .27)), 'gun', .03)
+        p.box(0, -4.3, .5, .1, 5.4, .12, 'seam'); [p.box(0, -2.4 - i * .95, .3, .66, .22, .58, 'milD') for i in range(5)]; plate(p, [(-7.35, .36), (-6.95, .36), (-6.95, .78), (-7.35, .78)], -.33, .33, 'gun', .04)
+    vol(p, 0, -1.7, .14, .95, .8, .78, 'milD', .1, 2); scout(p, .62, -.65, .72, 1.1); tube(p, (-.8, 2.3, .7), (-.86, 2.5, 2.6), .016, 'dark', n=4); return p
+
+def jammer_top():
+    """Four flat aerials on a turning ring, and a mast."""
+    p = Part(); turned(p, (0, 0, -.05), UP, [(.85, 0), (.85, .16)], 'gun', 18, False); vol(p, 0, .1, .1, 1.25, 1.7, .8, 'mil', .15, 2); vol(p, 0, 1.1, .1, 1.5, .8, .6, 'milD', .1, 2)
+    for s in (-1, 1):
+        M = Matrix.Translation((s * .78, -.1, .5)) @ Matrix.Rotation(s * -.35, 4, 'Z') @ Matrix.Rotation(-.16, 4, 'X')
+        block(p, s * .55, -.5, 0, 1.0, .18, 1.75, 'ceram', .05, M=M); [p._add([M @ V((s * .55 + a, -.6, z)) for a, z in ((-.4 + i * .28, .12 + j * .27), (-.4 + i * .28 + .22, .12 + j * .27), (-.4 + i * .28 + .22, .12 + j * .27 + .2), (-.4 + i * .28, .12 + j * .27 + .2))], [(0, 1, 2, 3)], 'gun') for i in range(3) for j in range(6)]
+        p.box(s * .64, .1, .35, .02, 1.1, .2, 'blue')
+    tube(p, (0, .75, .7), (0, .75, 3.5), .08, 'alloy', .05, 8); [p.box(0, .75, 2.0 + i * .42, 1.5 - i * .32, .05, .05, 'alloy') for i in range(4)]; turned(p, (0, .75, 3.5), UP, [(.05, 0), (.26, .06), (.26, .34), (.05, .4)], 'ceram', 12); p.box(0, .75, 3.9, .1, .1, .12, 'tail')
+    turned(p, (0, -.1, .9), UP, [(.4, 0), (.4, .06), (.3, .12)], 'gun', 14, False); turned(p, (0, -.1, 1.0), UP, [(.3, 0), (.26, .16), (.02, .24)], 'seam', 14); return p
+
+def swarm_truck():
+    """A lorry in the sand of the Assembly with six boxes, each with a drone behind an open lid."""
+    p = Part(); lorry(p); p.mi = {'sandP' if n == 'ceram' else n: i for n, i in p.mi.items()}; p.box(0, 1.05, 1.0, 2.4, 5.9, .12, 'gun')
+    for i in range(3):
+        y = -.85 + i * 1.9
+        for s in (-1, 1):
+            x = s * .62; [p.box(x + a, y, 1.12, .06, 1.8, 1.35, 'cladS') for a in (-.55, .55)]; [p.box(x, y + b, 1.12, 1.1, .06, 1.35, 'cladS') for b in (-.87, .87)]; p.box(x, y, 1.12, 1.1, 1.74, .3, 'gun'); p.box(x, y, 1.42, .7, 1.2, .04, 'lit')
+            n = Matrix.Translation((s * 1.2, y, 2.47)) @ Matrix.Rotation(s * -.5, 4, 'Y'); p._add([n @ V(q) for q in ((-.03, -.86, 0), (.03, -.86, 0), (.03, .86, 0), (-.03, .86, 0), (-.03, -.86, 1.05), (.03, -.86, 1.05), (.03, .86, 1.05), (-.03, .86, 1.05))], [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], 'blue' if i == 1 else 'sandP')
+            p.box(s * 1.18, y, 1.3, .02, 1.3, .5, 'sandD'); tube(p, (s * 1.12, y + .6, 2.0), (s * 1.42, y + .6, 2.95), .025, 'alloy', n=5)
+    block(p, 0, -2.05, 1.1, 1.9, .5, 1.6, 'sandD', .05); dish(p, .5, -2.05, 2.7, .42); tube(p, (-.6, -2.05, 2.7), (-.6, -2.05, 4.6), .05, 'alloy', .025, 6); p.box(-.6, -2.05, 4.5, .5, .05, .05, 'gun'); return p
+
+def swarm_drone():
+    """Four rotors and a charge. It does not come back."""
+    p = Part(); loft(p, [[(-.05, -.62, .08), (.05, -.62, .08), (.05, -.62, .14), (-.05, -.62, .14)], [(-.13, -.35, 0), (.13, -.35, 0), (.13, -.35, .22), (-.13, -.35, .22)], [(-.13, .3, 0), (.13, .3, 0), (.1, .3, .2), (-.1, .3, .2)], [(-.05, .5, .06), (.05, .5, .06), (.05, .5, .14), (-.05, .5, .14)]], 'sandP')
+    for s in (-1, 1):
+        for y in (-.42, .42):
+            tube(p, (s * .08, y * .5, .12), (s * .55, y, .14), .035, 'gun', n=5); turned(p, (s * .55, y, .1), UP, [(.06, 0), (.06, .12)], 'gun', 8)
+            with moving(p, ROTOR, (s * .55, y, .24), int(s * y > 0)): [p._add([(s * .55 + c * .04 - d * .03, y + d * .04 + c * .03, .24), (s * .55 + c * .36 - d * .035, y + d * .36 + c * .035, .24), (s * .55 + c * .36 + d * .02, y + d * .36 - c * .02, .25), (s * .55 + c * .04 + d * .03, y + d * .04 - c * .03, .25)], [(0, 1, 2, 3), (3, 2, 1, 0)], 'dark') for c, d in ((1, 0), (-1, 0))]
+    p.box(0, 0, .2, .2, .4, .02, 'blue'); orb(p, (0, -.58, .1), .06, 'lens', n=8, k=5); p.box(0, .5, .1, .06, .03, .05, 'tail')
+    turned(p, (0, -.2, -.08), (0, -1, 0), [(.09, 0), (.09, .3), (.03, .45)], 'gun', 10)
+    return p

@@ -66,6 +66,13 @@ function shoot(world: World, by: { id: number; x: number; y: number }, owner: Pl
     kind: 'shot', by: by.id, at: (t.unit ?? t.building).id, weapon: weapon.kind, x: by.x, y: by.y, toX: at.x, toY: at.y,
     high, toHigh: t.unit !== undefined && world.unitType(t.unit).move === 'air',
   });
+  if (weapon.kind === 'pulse') {
+    for (const u of [...world.units.values()]) {
+      const share = weapon.vs[world.unitType(u).armour];
+      if (u.owner !== owner && share > 0 && gapTo(world, by.x, by.y, { unit: u }) <= weapon.rangeCm) world.hurtUnit(u, permille(weapon.damage, share), owner);
+    }
+    return;
+  }
   const damage = permille(weapon.damage, weapon.vs[armourOf(world, t)]);
   if (t.unit) world.hurtUnit(t.unit, damage, owner);
   else world.hurtBuilding(t.building, damage, owner);
@@ -98,6 +105,8 @@ export function stepDefences(world: World): void {
 /** One tick of a fighting unit: carry out its task, and defend itself on the way. */
 export function stepFighter(world: World, u: Unit, weapon: Weapon): void {
   if (u.cooldown > 0) u.cooldown--;
+  const { ammo, salvo, oneWay } = world.unitType(u);
+  if (ammo && salvo && u.ammo < ammo && (world.tick + u.id) % slowed(world, u, salvo.everyTicks) === 0) u.ammo++;
   if (u.task === 'attack') {
     const target = find(world, u.target);
     // Buildings stay marked on the map, so an order against one stands even when it is out of sight.
@@ -107,13 +116,18 @@ export function stepFighter(world: World, u: Unit, weapon: Weapon): void {
     }
     settle(u);
   }
-  const { ammo } = world.unitType(u);
-  if (ammo && u.ammo === 0 && u.task === 'attackMove') {
+  if (oneWay) {
+    // Its target is gone, and nobody steers it to another one.
+    world.units.delete(u.id);
+    return;
+  }
+  const reloads = ammo !== undefined && !salvo;
+  if (reloads && u.ammo === 0 && u.task === 'attackMove') {
     u.task = 'rearm';
     startMoving(u);
     return;
   }
-  if (ammo && u.ammo < ammo && u.task === 'idle' && world.buildingsOf(u.owner, (t, b) => t.rearms === true && b.done).length > 0) {
+  if (reloads && u.ammo < ammo && u.task === 'idle' && world.buildingsOf(u.owner, (t, b) => t.rearms === true && b.done).length > 0) {
     u.task = 'rearm';
     return;
   }
@@ -157,7 +171,8 @@ function keepFocus(world: World, u: Unit, weapon: Weapon): Target | undefined {
 }
 
 function engage(world: World, u: Unit, weapon: Weapon, target: Target): void {
-  if (gapTo(world, u.x, u.y, target) <= reachOf(world, u.x, u.y, target, weapon)) {
+  // Some weapons reach farther than their crew sees. Somebody else has to show them the target.
+  if (gapTo(world, u.x, u.y, target) <= reachOf(world, u.x, u.y, target, weapon) && canSee(world, u.owner, target)) {
     fire(world, u, weapon, target);
     return;
   }
@@ -169,11 +184,25 @@ function engage(world: World, u: Unit, weapon: Weapon, target: Target): void {
   }
 }
 
+/** Advanced units are slow while no Data Centre steers them. */
+function slowed(world: World, u: Unit, ticks: number): number {
+  const { offlinePermille } = world.unitType(u);
+  return offlinePermille && !world.online(u.owner) ? permille(ticks, offlinePermille) : ticks;
+}
+
 function fire(world: World, u: Unit, weapon: Weapon, target: Target): void {
   const type = world.unitType(u);
   if (u.cooldown > 0 || (type.ammo && u.ammo === 0)) return;
-  u.cooldown = weapon.cooldownTicks;
+  u.cooldown = type.salvo ? weapon.cooldownTicks : slowed(world, u, weapon.cooldownTicks);
+  if (type.salvo) {
+    u.ammo--;
+    const launched = world.addUnit(type.salvo.unit, u.owner, u.x, u.y);
+    launched.task = 'attack';
+    launched.target = (target.unit ?? target.building).id;
+    return;
+  }
   shoot(world, u, u.owner, weapon, target, type.move === 'air');
+  if (type.oneWay) world.units.delete(u.id);
   if (!type.ammo) return;
   u.ammo--;
   if (u.ammo > 0) return;

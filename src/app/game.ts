@@ -117,7 +117,7 @@ export class Game {
   }
 
   get ownUnits(): UnitView[] {
-    return this.view?.units.filter((u) => u.owner === this.view!.player && u.type !== 'tanker') ?? [];
+    return this.view?.units.filter((u) => u.owner === this.view!.player && u.type !== 'tanker' && !rules.units[u.type]!.oneWay) ?? [];
   }
 
   get ownBuildings(): BuildingView[] {
@@ -312,6 +312,7 @@ export class Game {
     const { view } = this;
     if (!view) return 'Not ready';
     if (!trainer) return `Needs a ${rules.buildings[TRAINERS[unit]!]!.name}`;
+    if (rules.units[unit]!.offlinePermille && !view.online) return this.ownBuildings.some((b) => b.done && rules.buildings[b.type]!.brain) ? 'The Data Centre has no power' : 'Needs a Data Centre';
     if (trainer.queue.length >= rules.match.queueLimit) return 'The queue is full';
     if (view.credits < rules.units[unit]!.credits) return 'Not enough Credits';
     return view.unitCount >= rules.match.unitLimit ? `Unit limit of ${rules.match.unitLimit} reached` : undefined;
