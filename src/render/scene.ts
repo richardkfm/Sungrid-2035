@@ -14,6 +14,8 @@ import { Markers, Ribbons, circle, type Ribbon } from './markers.ts';
 import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, sharedUniforms, type Shared } from './materials.ts';
 import { CLOCK, ease, follow, followTurn, recoil, settle, tiltFor, type Follower, type Pose, type Springs } from './rig.ts';
 import { Life } from './life.ts';
+import { Pace } from './pace.ts';
+import { Sharpener, shownSize } from './sharpen.ts';
 import { SQUAD, dying, march, muster, poseOf, type Soldier } from './squad.ts';
 import { useOwnTones } from './tone.ts';
 import { Trails } from './trails.ts';
@@ -186,6 +188,11 @@ export class GameScene {
   private readonly quality: (typeof QUALITY)[Quality];
   private readonly canvas: HTMLCanvasElement;
   private readonly pace: Pace;
+  private readonly level: Quality;
+  /** Missing in the low picture, which goes straight to the page. */
+  private readonly sharpener: Sharpener | undefined;
+  /** What the sizes were last worked out for. */
+  private sized = '';
   private shadowTurn = 0;
   /** Where the picture is on the page. Read once per frame, because asking is slow. */
   private box = new DOMRect(0, 0, 1, 1);
@@ -195,8 +202,11 @@ export class GameScene {
   constructor(canvas: HTMLCanvasElement, assets: Assets, quality: Quality) {
     this.canvas = canvas;
     this.assets = assets;
+    this.level = quality;
     this.quality = QUALITY[quality];
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.quality.antialias, powerPreference: 'high-performance', stencil: false });
+    // Edges are smoothed where the picture is drawn, not once more on the page.
+    this.sharpener = this.quality.antialias ? new Sharpener() : undefined;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     useOwnTones(this.renderer);
     this.renderer.info.autoReset = false;
     this.pace = new Pace(mostPixels(quality, window.devicePixelRatio, window.screen.width, window.screen.height));
@@ -248,6 +258,8 @@ export class GameScene {
     stage.add(crowd.group, sun, new THREE.HemisphereLight(0xc4d8f4, 0x8a7a60, 1.7));
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(width, height, false);
+    this.sharpener?.setSize(width, height, width, 4);
+    this.sized = '';
     for (const name of names) {
       const { radius, height: tall } = this.crowd.model(name);
       const squad = SQUAD[name]?.places;
@@ -264,7 +276,7 @@ export class GameScene {
       const turret = TURRETS[name];
       if (turret) crowd.add(`${name}Top`, Math.sin(0.35) * turret[1], turret[0], Math.cos(0.35) * turret[1], 0.35, [1, 1, 0, 1000], 1, 0, 0, name === 'hauler' ? pose : undefined);
       crowd.end();
-      this.renderer.render(stage, camera);
+      this.show(stage, camera);
       pen.drawImage(this.canvas, 0, 0, width, height);
       out.set(name, paper.toDataURL('image/jpeg', 0.86));
     }
@@ -430,7 +442,7 @@ export class GameScene {
 
   get stats(): { calls: number; triangles: number; frameMs: number; pixelRatio: number } {
     const { calls, triangles } = this.renderer.info.render;
-    return { calls, triangles, frameMs: this.pace.average, pixelRatio: this.renderer.getPixelRatio() };
+    return { calls, triangles, frameMs: this.pace.average, pixelRatio: this.pace.ratio };
   }
 
   frame(now: number, highlights: Highlights): void {
@@ -459,7 +471,12 @@ export class GameScene {
     this.effects.step(seconds);
     this.aimShadows();
     this.renderer.info.reset();
-    this.renderer.render(this.scene, this.rig.camera);
+    this.show(this.scene, this.rig.camera);
+  }
+
+  private show(scene: THREE.Scene, camera: THREE.Camera): void {
+    if (this.sharpener) this.sharpener.render(this.renderer, scene, camera);
+    else this.renderer.render(scene, camera);
   }
 
   private drawProps(): void {
@@ -1141,12 +1158,19 @@ export class GameScene {
   private resize(): void {
     this.box = this.canvas.getBoundingClientRect();
     const { clientWidth, clientHeight } = this.canvas;
-    const ratio = this.pace.ratio;
-    const width = Math.floor(clientWidth * ratio);
-    const height = Math.floor(clientHeight * ratio);
-    if (this.canvas.width === width && this.canvas.height === height) return;
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(clientWidth, clientHeight, false);
+    const density = window.devicePixelRatio;
+    this.pace.limit(mostPixels(this.level, density, window.screen.width, window.screen.height));
+    const { ratio } = this.pace;
+    const wanted = [clientWidth, clientHeight, density, ratio].join();
+    if (this.sized === wanted) return;
+    this.sized = wanted;
+    const width = Math.max(1, Math.round(clientWidth * ratio));
+    const height = Math.max(1, Math.round(clientHeight * ratio));
+    const [shownWidth, shownHeight] = this.sharpener ? shownSize(clientWidth, clientHeight, density, ratio) : [width, height];
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(shownWidth, shownHeight, false);
+    // On a dense screen the steps of an edge are small already, and half the smoothing saves a lot of memory traffic.
+    this.sharpener?.setSize(width, height, shownWidth, ratio >= 1.5 ? 2 : 4);
     const { camera } = this.rig;
     camera.aspect = clientWidth / clientHeight;
     // An upright phone would only see a narrow strip, so it looks through a wider lens.
@@ -1166,77 +1190,6 @@ export class GameScene {
 export function mostPixels(quality: Quality, density: number, width: number, height: number): number {
   const { pixels, budget } = QUALITY[quality];
   return Math.min(density, pixels, Math.max(1, Math.sqrt(budget / (width * height))));
-}
-
-/** Keeps the frame rate up by drawing fewer pixels when frames take too long, and more again when there is room. */
-class Pace {
-  ratio: number;
-  average = 16;
-  /** Even the fewest pixels are too slow: do without shadows for a while. */
-  struggling = false;
-  private readonly most: number;
-  private readonly least: number;
-  private ceiling: number;
-  private since = 0;
-  private frames = 0;
-  private calm = 0;
-  private slow = 0;
-  /** Frame time before the last cut, to see whether it helped. */
-  private before = 0;
-  private gapBefore = false;
-  /** Frames come at a fixed slower beat, for example in a battery saver. Fewer pixels would not help. */
-  private capped = false;
-
-  constructor(most: number) {
-    this.most = this.ceiling = this.ratio = most;
-    this.least = 0.6 * Math.min(1, most);
-  }
-
-  note(frameMs: number): void {
-    if (!(frameMs > 0)) return;
-    // A single long gap is a hidden tab or a hiccup. Several in a row are a computer that is far too slow.
-    const gap = frameMs > 400;
-    const alone = gap && !this.gapBefore;
-    this.gapBefore = gap;
-    if (alone) return;
-    frameMs = Math.min(frameMs, 1000);
-    this.average += (frameMs - this.average) * 0.05;
-    this.since += frameMs;
-    this.frames++;
-    // Forty frames for a fair average, or four seconds when they are very slow.
-    if (this.since < 1000 || (this.frames < 40 && this.since < 4000)) return;
-    const mean = this.since / this.frames;
-    this.frames = this.since = 0;
-    if (mean > 21 && !(this.capped && mean < 35)) this.tooSlow(mean);
-    else if (mean < 17.6) this.roomLeft();
-  }
-
-  private tooSlow(mean: number): void {
-    this.calm = 0;
-    if (this.before > 0 && Math.abs(mean - 33.3) < 1 && Math.abs(this.before - 33.3) < 1) {
-      this.capped = true;
-      this.ratio = this.most;
-      return;
-    }
-    this.before = mean;
-    if (this.ratio > this.least) {
-      this.ceiling = this.ratio;
-      this.ratio = Math.max(this.least, this.ratio * Math.max(0.75, Math.sqrt(18 / mean)));
-    } else if (mean > 30 && ++this.slow >= 3) this.struggling = true;
-  }
-
-  private roomLeft(): void {
-    this.before = this.slow = 0;
-    this.capped = false;
-    if (++this.calm <= 8 || (this.ratio >= this.most && !this.struggling)) return;
-    // Stay below the last size that was too slow for a long while.
-    const next = Math.min(this.most, this.ratio * 1.12);
-    if (next >= this.ceiling && this.calm <= 45) return;
-    if (this.struggling) this.struggling = false;
-    else this.ratio = next;
-    this.calm = 0;
-    this.ceiling = this.most * 1.01;
-  }
 }
 
 /** An Engineer at work. */
