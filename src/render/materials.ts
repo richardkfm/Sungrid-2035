@@ -1,5 +1,5 @@
 // One shader for every model and one for the ground, both built on three.js's own materials
-// so that lights, shadows and tone mapping keep working. Fog of war, clouds and the power view are added to both.
+// so that lights, shadows and tone mapping keep working. Fog of war and the power view are added to both.
 import * as THREE from 'three';
 import { RIG } from './rig.ts';
 
@@ -21,7 +21,7 @@ export interface Shared {
 }
 
 /** Layers of public/game/surfaces.webp, painted by tools/textures/surfaces.py. */
-const SURFACE = { dryGrass: 0, greenGrass: 1, earth: 2, rock: 3, concrete: 4, metal: 5, cladding: 6, asphalt: 7, cells: 8, paint: 9, scrub: 10, armour: 11, cloth: 12 };
+const SURFACE = { dryGrass: 0, greenGrass: 1, earth: 2, rock: 3, concrete: 4, metal: 5, cladding: 6, asphalt: 7, cells: 8, paint: 9, scrub: 10, armour: 11, cloth: 12, meadow: 13, stony: 14 };
 
 export function sharedUniforms(mapMetres: number, fog: THREE.Texture, surfaces: THREE.Texture, wear: THREE.Texture): Shared {
   return {
@@ -79,15 +79,10 @@ function noiseTexture(): THREE.Texture {
 }
 
 const COMMON = /* glsl */ `
-uniform float uTime, uMapSize, uCloud, uPower;
+uniform float uTime, uMapSize, uPower;
 uniform sampler2D uNoise, uFog;
 varying vec3 vWorld;
 
-/** Drifting cloud shadows: a few in clear weather, a closed cover when it is overcast. */
-float sunShare(vec2 at) {
-  float n = texture2D(uNoise, at * 0.0011 + uTime * vec2(0.0016, 0.0007)).r;
-  return 1.0 - 0.5 * smoothstep(0.62, 0.78, n) * (1.0 - uCloud);
-}
 vec3 veil(vec3 colour, vec2 at) {
   vec2 uv = at / uMapSize + 0.5;
   vec2 outside = max(abs(uv - 0.5) - 0.5, 0.0) * uMapSize;
@@ -248,10 +243,10 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
         if (cut) normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (vec3(1.0, 0.62, 0.27) * lamp * 0.75 + diffuseColor.rgb * (vSurface.w / 12.0)) * vInfo.y;')
       .replace('#include <aomap_fragment>', `
-        { float shade = cut ? 1.0 : vColour.a; float sun = sunShare(vWorld.xz);
-          reflectedLight.directDiffuse *= mix(1.0, shade, 0.45) * sun; reflectedLight.indirectDiffuse *= shade;
+        { float shade = cut ? 1.0 : vColour.a;
+          reflectedLight.directDiffuse *= mix(1.0, shade, 0.45); reflectedLight.indirectDiffuse *= shade;
           #ifdef STANDARD
-            reflectedLight.directSpecular *= sun; reflectedLight.indirectSpecular *= shade;
+            reflectedLight.indirectSpecular *= shade;
           #endif
         }`)
       .replace('#include <opaque_fragment>', `${powerView('0.55')}
@@ -278,25 +273,11 @@ export function ghostMaterial(): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.42, depthWrite: false });
 }
 
-/**
- * The surfaces of the ground again, about twice as large and turned. From the usual height the small ones blur away,
- * most of all on a phone. Only what covers a spot is read there, so this costs little.
- */
+/** Bare ground and rock again, much larger: from high above the small surfaces blur away. Read only where they show. */
 const LARGE_GROUND = /* glsl */ `
-          {
-            vec2 to = mat2(0.8, -0.6, 0.6, 0.8) * vWorld.xz;
-            vec2 dx = dFdx(to) * 0.8, dy = dFdy(to) * 0.8;
-            vec4 large = vec4(0.0);
-            if (top.x > 0.01) large += top.x * largeSurface(to, dx, dy, 21.0, ${SURFACE.dryGrass});
-            if (top.y > 0.01) large += top.y * largeSurface(to, dx, dy, 19.0, ${SURFACE.greenGrass});
-            if (top.z > 0.01) large += top.z * largeSurface(to, dx, dy, 23.0, ${SURFACE.earth});
-            if (top.w > 0.01) large += top.w * largeSurface(to, dx, dy, 37.0, ${SURFACE.rock});
-            c *= mix(vec3(1.0), large.rgb, 0.4);
-            // Darker clumps of grass with a clear edge.
-            float clump = texture2D(uNoise, vWorld.xz * 0.031).g * 0.6 + texture2D(uNoise, to * 0.11).g * 0.4;
-            float tufts = smoothstep(0.50, 0.56, clump + (large.a - 0.5) * 0.25 + (s0.a - 0.5) * 0.15);
-            c = mix(c, c * vec3(0.66, 0.84, 0.56), tufts * 0.5 * (top.x + top.y) * (1.0 - bare) * (1.0 - wear.r));
-          }`;
+          vec2 dx = dFdx(turned), dy = dFdy(turned);
+          if (top.z > 0.01) large += top.z * (largeSurface(turned, dx, dy, 40.0, ${SURFACE.stony}) - 1.0);
+          if (top.w > 0.01) large += top.w * (largeSurface(turned, dx, dy, 37.0, ${SURFACE.rock}) - 1.0) * 0.6;`;
 
 export function groundMaterial(shared: Shared, detailed: boolean, near: THREE.Texture, far: THREE.Texture, cover: THREE.Texture, origin: number, extent: number, nearRange: [number, number]): THREE.Material {
   const material = new THREE.MeshLambertMaterial();
@@ -309,9 +290,9 @@ export function groundMaterial(shared: Shared, detailed: boolean, near: THREE.Te
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}
 uniform sampler2D uNear, uFar, uCover, uWear;
-vec4 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
-  vec4 s = textureGrad(uSurface, vec3(at / metres, float(layer)), dx / metres, dy / metres);
-  return vec4(s.rgb * s.rgb * 4.0, s.a);
+vec3 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
+  vec3 s = textureGrad(uSurface, vec3(at / metres, float(layer)), dx / metres * 0.8, dy / metres * 0.8).rgb;
+  return s * s * 4.0;
 }`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', /* glsl */ `
         vec4 diffuseColor = vec4(1.0);
@@ -327,6 +308,12 @@ vec4 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
           vec4 broad = texture2D(uNoise, mat2(0.95, 0.31, -0.31, 0.95) * vWorld.xz * 0.013);
           vec4 wear = texture2D(uWear, at / uMapSize);
           vec3 cover = texture2D(uCover, vec2(a.x, 1.0 - a.y)).rgb * step(0.0, min(rim.x, rim.y));
+          // The meadow as it looks from high above. Its tufts also tear the edges between grass and bare ground.
+          vec2 turned = mat2(0.8, -0.6, 0.6, 0.8) * vWorld.xz;
+          vec4 meadow = surface(turned / 46.0, ${SURFACE.meadow});
+          // Seen in another size and direction elsewhere, so that no tuft comes back at regular distances.
+          meadow = mix(meadow, surface(mat2(0.4, 0.917, -0.917, 0.4) * vWorld.xz / 61.0, ${SURFACE.meadow}), smoothstep(0.42, 0.58, broad.a));
+          cover = smoothstep(0.25, 0.75, cover + (meadow.a - 0.4) * vec3(0.5, -0.5, 0.0));
           float earth = max(cover.g, wear.r * (0.75 + 0.5 * broad.g));
           float rock = cover.b;
           float green = cover.r * (1.0 - earth);
@@ -335,36 +322,30 @@ vec4 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
           vec4 s0 = surface(vWorld.xz / 9.0, ${SURFACE.dryGrass});
           vec4 s1 = surface(vWorld.xz / 8.0, ${SURFACE.greenGrass});
           vec4 s2 = surface(vWorld.xz / 10.0, ${SURFACE.earth});
+          // Bare ground changes between pebbles and cracked soil with weeds.
+          s2 = mix(s2, surface(mat2(0.6, 0.8, -0.8, 0.6) * vWorld.xz / 11.0, ${SURFACE.scrub}), smoothstep(0.35, 0.6, broad.g));
           vec4 s3 = surface(vWorld.xz / 17.0, ${SURFACE.rock});
           // Where two surfaces meet, the higher one shows: stones and tufts stick out instead of fading.
           vec4 up = share + vec4(s0.a, s1.a, s2.a, s3.a) * 0.45 * step(0.02, share);
           vec4 top = max(up - max(max(up.x, up.y), max(up.z, up.w)) + 0.22, 0.0);
           top /= top.x + top.y + top.z + top.w;
           c *= s0.rgb * top.x + s1.rgb * top.y + s2.rgb * top.z + s3.rgb * top.w;
-          // Bare patches with weeds and stones break up wide meadows.
-          vec4 s4 = surface(mat2(0.6, 0.8, -0.8, 0.6) * vWorld.xz / 11.0, ${SURFACE.scrub});
-          float bare = smoothstep(0.50, 0.62, texture2D(uNoise, mat2(0.6, -0.8, 0.8, 0.6) * vWorld.xz * 0.021).g + (s4.a - 0.5) * 0.16) * (top.x + top.y);
-          c = mix(c, mix(c, vec3(0.36, 0.29, 0.19), 0.35) / max(vec3(0.2), s0.rgb * top.x + s1.rgb * top.y + s2.rgb * top.z + s3.rgb * top.w) * s4.rgb, bare * 0.85);
-          c *= 0.62 + 0.36 * broad.b;
-          c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.92) * vec3(1.0, 1.0, 0.98);
+          c *= 0.73 + 0.14 * broad.b;
+          // Calm colours, with a slow change from straw to olive, so that green and dry meadows belong together.
+          c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.80) * mix(vec3(1.0), mix(vec3(1.05, 1.0, 0.95), vec3(0.90, 0.99, 0.88), smoothstep(0.3, 0.7, broad.r)), top.x + top.y);
           // Patches of a few metres, turned so that they never line up with the squares above.
           vec4 patches = texture2D(uNoise, mat2(0.8, 0.6, -0.6, 0.8) * vWorld.xz * 0.047);
-          c *= 0.78 + 0.44 * mix(patches.r, patches.g, 0.5) * (1.0 + 0.3 * (patches.b - 0.5));
-          c = mix(c, c * vec3(0.80, 0.97, 0.66), top.y * 0.6);
-          // Grass bends in the wind: gusts roll over the meadows in rows. Each has a clear front, broken up by the blades,
-          // and fades behind it. Soft on both sides they would look like fog. The steps of time fit into the hour of uTime.
-          vec4 air = texture2D(uNoise, vWorld.xz * 0.0085 - uTime * vec2(0.035, 0.0125));
-          float ripple = texture2D(uNoise, vWorld.xz * vec2(0.03, 0.05) - uTime * vec2(0.12, 0.05)).b;
-          float along = fract(dot(vWorld.xz, vec2(0.066, 0.024)) - uTime * 0.35 + air.r * 3.0 + ripple * 0.5 + (max(s0.a, s1.a) - 0.6) * 0.35);
-          float bent = along * along * along * smoothstep(1.0, 0.95, along) * smoothstep(0.40, 0.55, air.g * 0.6 + ripple * 0.4);
-          c *= 1.0 + 0.22 * (bent - 0.12) * (top.x * 0.8 + top.y) * (1.0 - bare * 0.7);
+          c *= 0.91 + 0.18 * mix(patches.r, patches.g, 0.5);
+          c = mix(c, c * vec3(0.86, 0.97, 0.76), top.y * 0.6);
           c *= 1.0 - 0.5 * wear.g * wear.g;
+          vec3 large = vec3(1.0) + (top.x + top.y) * (meadow.rgb - 1.0);
           ${detailed ? LARGE_GROUND : ''}
-          c *= mix(vec3(1.0), vec3(0.80, 0.98, 0.84), top.y);
+          // Close to the ground the blades and pebbles tell enough. One pixel covers about 15 cm at the usual height.
+          c *= mix(vec3(1.0), large, mix(0.25, 0.45, smoothstep(0.03, 0.12, length(fwidth(vWorld.xz)))));
+          c *= mix(vec3(1.0), vec3(0.88, 0.97, 0.88), top.y);
           c = mix(c, vec3(0.022, 0.02, 0.018), clamp(wear.b * (0.7 + 0.6 * s2.a), 0.0, 0.88));
           diffuseColor.rgb = c;
         }`)
-      .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= sunShare(vWorld.xz);')
       .replace('#include <opaque_fragment>', `${powerView('0.0')}
         outgoingLight = veil(outgoingLight, vWorld.xz);
         #include <opaque_fragment>`);
