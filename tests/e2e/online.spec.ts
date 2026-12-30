@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext } from '@playwright/test';
 import { expect, test as base, type Page } from './fresh-browser.ts';
+import { record } from './recorder.ts';
 
 interface Inside {
   sungrid: { game: import('../../src/app/game.ts').Game; room: import('../../src/net/room.ts').Room | undefined };
@@ -10,19 +11,26 @@ const EXCHANGE = 9417;
 
 /** Two people at two computers: a browser each, so that neither slows down the other's page. */
 const test = base.extend<{ people: [Page, Page] }>({
-  people: async ({ playwright, launchOptions, baseURL, viewport }, use) => {
+  people: async ({ playwright, launchOptions, baseURL, viewport }, use, info) => {
     // Test machines cannot look up the disguised local addresses browsers use by default.
     const args = [...(launchOptions.args ?? []), '--disable-features=WebRtcHideLocalIpsWithMdns'];
     const browsers: Browser[] = [];
     const pages: Page[] = [];
+    const records: (() => Promise<string>)[] = [];
     for (const name of ['Anna', 'Ben']) {
       const browser = await playwright.chromium.launch({ ...launchOptions, args });
       const context: BrowserContext = await browser.newContext({ baseURL, viewport });
       await context.addInitScript((n) => localStorage.setItem('sungrid.settings', JSON.stringify({ quality: 'low', name: n })), name);
       browsers.push(browser);
-      pages.push(await context.newPage());
+      const page = await context.newPage();
+      records.push(await record(page, name));
+      pages.push(page);
     }
     await use(pages as [Page, Page]);
+    if (info.status !== info.expectedStatus) {
+      const both = (await Promise.all(records.map((r) => r()))).join('\n').split('\n').sort().join('\n');
+      console.log(`What both connections did in "${info.title}":\n${both}`);
+    }
     for (const b of browsers) await b.close();
   },
 });
