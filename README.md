@@ -159,8 +159,10 @@ On a computer, map and cards are in a sidebar on the right. The setting "Panels"
 | `Ctrl` + `A` | All fighters on screen. Again: all of them |
 | `N` | All units of the selected type on screen. Again: on the whole map |
 | `Ctrl` + `1` to `9` | Save a group (`Shift` works too). The number selects it, twice or with `Alt` jumps to it |
-| `Space`, `H`, `Home` | Jump to the last alert, to your base, to the selected units |
+| Tap `Space`, `H`, `Home` | Jump to the last alert, to your base, to the selected units |
 | `Shift` + `F1` to `F4` | Save a camera place. `F1` to `F4` jump to it |
+| Hold the right button and move | Scroll that way, faster the further you move the mouse |
+| Hold `Space` and move the mouse | Pull the map along, with or without a mouse button |
 | Arrows, screen edge | Move the camera. The mouse wheel zooms; comma, full stop or the middle button turn it |
 | `Esc` | Cancel, or open the menu |
 

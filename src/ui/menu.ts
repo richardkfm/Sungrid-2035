@@ -200,8 +200,10 @@ export class Menu {
       ['Ctrl + A, N', 'All fighters, all of the selected type: on screen, again on the whole map'],
       ['Ctrl + 1 to 9', 'Save a group (Shift works too). The number selects it, twice or with Alt jumps to it'],
       ['M', 'With a Grid Link: surplus power to the market first, or into the batteries first'],
-      ['Space, H, Home', 'Jump to the last alert, to your base, to the selected units'],
+      ['Tap Space, H, Home', 'Jump to the last alert, to your base, to the selected units'],
       ['Shift + F1 to F4', 'Save a camera place. F1 to F4 jump to it'],
+      ['Hold right button', 'Scroll the way you move the mouse, faster the further you move it'],
+      ['Hold Space', 'Pull the map along with the mouse'],
       ['Arrows, screen edge', 'Move the camera. Mouse wheel zooms, comma, full stop or the middle button turn it'],
       ['Esc', 'Cancel, or pause'],
     ];
