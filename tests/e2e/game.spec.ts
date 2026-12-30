@@ -210,6 +210,54 @@ test('mouse: a click selects the Headquarters and a right click sends the buggy'
   expect(errors).toEqual([]);
 });
 
+test('mouse: holding the right button scrolls, and holding Space pulls the map', async ({ page }) => {
+  const errors = await open(page, 'seed=5');
+  const goal = () => page.evaluate(() => ({ ...window.sungrid.scene.rig.goal }));
+  const task = () => page.evaluate(() => {
+    const { x, y } = window.sungrid.game.ownUnits.find((u) => u.type === 'buggy')!;
+    return { x, y };
+  });
+  await page.evaluate(() => {
+    const { game, scene } = window.sungrid;
+    game.select([game.ownUnits.find((u) => u.type === 'buggy')!.id]);
+    scene.rig.lookAt(0, 0, true);
+  });
+  const parked = await task();
+  await page.mouse.move(500, 350);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(600, 350);
+  // It goes on while the mouse rests, away from where the button went down.
+  await page.waitForFunction(() => window.sungrid.scene.rig.goal.x > 20);
+  await page.mouse.up({ button: 'right' });
+  const rest = await goal();
+  expect(rest.z).toBeCloseTo(0);
+  await page.waitForTimeout(1000);
+  expect(await goal()).toEqual(rest);
+  // Scrolling is no order.
+  expect(await task()).toEqual(parked);
+
+  // With Space the ground follows the pointer, so the view goes the other way, with and without a button.
+  await page.mouse.move(500, 350);
+  await page.keyboard.down('Space');
+  await page.mouse.move(600, 350, { steps: 4 });
+  const pulled = await goal();
+  expect(pulled.x).toBeLessThan(rest.x - 5);
+  await page.mouse.down();
+  await page.mouse.move(700, 350, { steps: 4 });
+  await page.mouse.up();
+  expect((await goal()).x).toBeLessThan(pulled.x - 5);
+  expect(await page.evaluate(() => window.sungrid.game.selected.size)).toBe(1);
+  await page.waitForTimeout(300);
+  const before = await goal();
+  await page.evaluate(() => (window.sungrid.game.lastAlert = { x: 40_000, y: 40_000 }));
+  await page.keyboard.up('Space');
+  expect(await goal()).toEqual(before);
+  // A tap still jumps to the last alert.
+  await page.keyboard.press('Space');
+  expect((await goal()).x).toBeCloseTo(144);
+  expect(errors).toEqual([]);
+});
+
 test('going back opens the menu instead of leaving the match', async ({ page }) => {
   const errors = await open(page, 'seed=5');
   const back = () => page.evaluate(() => history.back());

@@ -11,6 +11,27 @@ import { BUILD_ORDER, PANEL_KEYS, TRAIN_ORDER } from './words.ts';
 
 const DRAG_PIXELS = 6;
 const EDGE_PIXELS = 4;
+/** The right button orders and scrolls. A short or small movement is still an order, because hands slip in a fight. */
+const SCROLL_PIXELS = 16;
+const SCROLL_AFTER_MS = 250;
+const SCROLL_AT_ONCE_PIXELS = 60;
+/** This far from where the right button went down, the map scrolls as fast as at the screen edge. */
+const SCROLL_PACE_PIXELS = 120;
+const SCROLL_FASTEST = 2.5;
+/** Space let go sooner than this is a tap, even if the mouse was moving. */
+const TAP_MS = 200;
+
+interface Drag {
+  x: number;
+  y: number;
+  button: number;
+  at: number;
+  moved: boolean;
+  /** The right button scrolls until it is let go, and gives no order. */
+  scrolls: boolean;
+  /** It began with Space held, so it only pulls the map. */
+  grabs: boolean;
+}
 /** A fingertip covers more than the tip of an arrow. */
 const FINGER_PIXELS = 30;
 
@@ -32,7 +53,9 @@ export class Controls {
   private readonly box: HTMLElement;
   private readonly held = new Set<string>();
   private mouse = { x: 0, y: 0, inside: false };
-  private drag: { x: number; y: number; button: number; moved: boolean } | undefined;
+  private drag: Drag | undefined;
+  /** Space is held: since when, from where, and whether the map was moved with it. */
+  private space: { x: number; y: number; at: number; used: boolean } | undefined;
   private lastClick = { at: 0, id: 0 };
   /** The building a place was last looked for, so that a finger gets one offered once. */
   private offered: string | undefined;
@@ -79,9 +102,16 @@ export class Controls {
       if (!this.blocked) scene.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0024));
     }, { passive: false });
     window.addEventListener('keydown', (e) => this.key(e));
-    window.addEventListener('keyup', (e) => this.held.delete(e.code));
+    window.addEventListener('keyup', (e) => {
+      this.held.delete(e.code);
+      if (e.code === 'Space') this.endSpace();
+    });
     window.addEventListener('blur', () => {
       this.held.clear();
+      // Whatever is let go while the window is away is never reported.
+      this.drag = undefined;
+      this.space = undefined;
+      this.box.hidden = true;
       this.mouse.inside = false;
     });
   }
@@ -115,28 +145,58 @@ export class Controls {
     const { rig } = this.scene;
     const speed = rig.goal.distance * 0.85 * seconds;
     const at = this.mouse;
-    const edge = this.edgeScroll && at.inside && !this.drag;
+    const edge = this.edgeScroll && at.inside && !this.drag && !this.space?.used;
     const go = (key: string, close: boolean) => (this.held.has(key) || (edge && close) ? speed : 0);
     rig.pan(
       go('ArrowRight', at.x >= window.innerWidth - EDGE_PIXELS) - go('ArrowLeft', at.x <= EDGE_PIXELS - 1),
       go('ArrowUp', at.y <= EDGE_PIXELS - 1) - go('ArrowDown', at.y >= window.innerHeight - EDGE_PIXELS),
     );
+    const { drag } = this;
+    if (drag && this.scrolls(drag)) {
+      const [dx, dy] = [at.x - drag.x, at.y - drag.y];
+      const far = Math.hypot(dx, dy);
+      const pull = far > 0 ? (speed * Math.min(SCROLL_FASTEST, far / SCROLL_PACE_PIXELS)) / far : 0;
+      rig.pan(dx * pull, -dy * pull);
+    }
     if (this.held.has('Comma')) rig.goal.yaw -= seconds * 1.6;
     if (this.held.has('Period')) rig.goal.yaw += seconds * 1.6;
     if (this.touch) this.offerPlace();
     else this.pointer = this.scene.groundAt(at.x, at.y);
-    this.hovered = at.inside && !this.drag?.moved && !this.game.placing && document.elementFromPoint(at.x, at.y) === this.canvas ? this.scene.pick(at.x, at.y) : 0;
+    this.hovered = at.inside && !drag?.moved && !this.grabbing && !this.game.placing && document.elementFromPoint(at.x, at.y) === this.canvas ? this.scene.pick(at.x, at.y) : 0;
     this.canvas.dataset.cursor = this.cursor();
   }
 
   private cursor(): string {
     const { game } = this;
+    if (this.grabbing) return 'grab';
+    if (this.drag?.scrolls) return 'scroll';
     if (game.placing) return 'place';
     if (game.aiming) return 'attack';
     if (game.tool) return !game.fitsTool(this.hovered) ? 'no' : game.tool === 'hack' ? 'attack' : 'tool';
     if (!this.hovered) return '';
     const owner = (game.unit(this.hovered) ?? game.building(this.hovered))?.owner;
     return owner === game.view?.player ? 'own' : game.squad.some((u) => rules.units[u.type]!.weapon) ? 'attack' : 'own';
+  }
+
+  /** The ground sticks to the pointer: with Space alone, or with a button pressed while Space was held. */
+  private get grabbing(): boolean {
+    return this.drag ? this.drag.grabs : this.space !== undefined;
+  }
+
+  /** Whether this press has become scrolling. Once it has, it stays so. */
+  private scrolls(drag: Drag): boolean {
+    if (drag.button !== 2 || drag.grabs) return false;
+    const far = Math.hypot(this.mouse.x - drag.x, this.mouse.y - drag.y);
+    drag.scrolls ||= far > SCROLL_AT_ONCE_PIXELS || (far > SCROLL_PIXELS && performance.now() - drag.at > SCROLL_AFTER_MS);
+    return drag.scrolls;
+  }
+
+  /** A tap on Space jumps to the last alert. Holding it was for moving the map. */
+  private endSpace(): void {
+    const { space, game } = this;
+    this.space = undefined;
+    if (!space || this.blocked || (space.used && performance.now() - space.at > TAP_MS)) return;
+    if (game.lastAlert) this.scene.rig.lookAt(toScene(game.lastAlert.x), toScene(game.lastAlert.y));
   }
 
   /** With a finger there is no pointer to follow, so a new building starts on a good place in the middle of the picture. */
@@ -213,7 +273,8 @@ export class Controls {
   private down(e: PointerEvent): void {
     if (this.blocked || e.pointerType !== 'mouse') return;
     this.canvas.setPointerCapture(e.pointerId);
-    this.drag = { x: e.clientX, y: e.clientY, button: e.button, moved: false };
+    this.drag = { x: e.clientX, y: e.clientY, button: e.button, at: performance.now(), moved: false, scrolls: false, grabs: this.space !== undefined };
+    if (this.space) this.space.used = true;
     this.track(e);
     if (e.button === 1) e.preventDefault();
   }
@@ -224,8 +285,14 @@ export class Controls {
 
   private move(e: PointerEvent): void {
     if (e.pointerType !== 'mouse') return;
-    const { drag } = this;
-    if (drag) {
+    const { drag, space } = this;
+    if (space && Math.hypot(e.clientX - space.x, e.clientY - space.y) > DRAG_PIXELS) space.used = true;
+    if (this.grabbing) {
+      if (!this.blocked && (drag || space?.used)) {
+        const [a, b] = [this.scene.groundAt(this.mouse.x, this.mouse.y), this.scene.groundAt(e.clientX, e.clientY)];
+        this.scene.rig.slide(a.x - b.x, a.z - b.z);
+      }
+    } else if (drag) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > DRAG_PIXELS) drag.moved = true;
       if (drag.button === 1 && drag.moved) this.scene.rig.goal.yaw -= (e.clientX - this.mouse.x) * 0.006;
       const frame = drag.button === 0 && drag.moved && !this.game.busy;
@@ -237,12 +304,13 @@ export class Controls {
   private up(e: PointerEvent): void {
     if (e.pointerType !== 'mouse') return;
     const { drag, game } = this;
+    this.track(e);
+    const scrolled = drag !== undefined && this.scrolls(drag);
     this.drag = undefined;
     this.box.hidden = true;
-    if (!drag || this.blocked || !game.view) return;
+    if (!drag || drag.grabs || scrolled || this.blocked || !game.view) return;
     const at = this.scene.groundAt(e.clientX, e.clientY);
     if (drag.button === 2) {
-      if (drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 60) return;
       if (game.busy) game.dropTools();
       else if (e.altKey && game.squad.length > 0) this.go(at.x, at.z);
       else this.send(at.x, at.z, this.scene.pick(e.clientX, e.clientY), false);
@@ -354,7 +422,7 @@ export class Controls {
   }
 
   private key(e: KeyboardEvent): void {
-    const { game, scene } = this;
+    const { game } = this;
     if (e.metaKey || (e.ctrlKey && e.altKey)) return;
     if (e.ctrlKey || e.altKey) return this.chord(e);
     if (e.key === 'Escape') {
@@ -369,6 +437,11 @@ export class Controls {
       e.preventDefault();
       return;
     }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (!e.repeat) this.space = { x: this.mouse.x, y: this.mouse.y, at: performance.now(), used: false };
+      return;
+    }
     if (e.repeat) return;
     const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
     if (digit) return this.group(digit, e.shiftKey);
@@ -379,7 +452,7 @@ export class Controls {
     if (e.code === 'Home') return this.lookAtUnits(game.squad);
     // On some keyboards the digits need Shift, so the place of the key counts.
     const key = e.code === 'Digit0' ? '0' : e.key.toLowerCase().replace('y', 'z');
-    if (key === ' ' || key === 'tab') e.preventDefault();
+    if (key === 'tab') e.preventDefault();
     if (key === 'a') {
       if (game.squad.length > 0) game.aim();
     } else if (key === 's') this.stop();
@@ -391,7 +464,6 @@ export class Controls {
     else if (key === 'b') game.tab = 'build';
     else if (key === 'v') game.tab = 'train';
     else if (key === 'h') this.goHome();
-    else if (key === ' ' && game.lastAlert) scene.rig.lookAt(toScene(game.lastAlert.x), toScene(game.lastAlert.y));
     else {
       const slot = PANEL_KEYS.indexOf(key);
       const list = game.tab === 'build' ? BUILD_ORDER[game.faction] : TRAIN_ORDER[game.faction];
