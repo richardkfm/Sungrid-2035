@@ -222,7 +222,7 @@ export class Controls {
 
   /** Orders the building where it stands. For the button under the thumb. */
   placeHere(): void {
-    if (this.game.placing && this.game.place(toMap(this.pointer.x), toMap(this.pointer.z), false)) this.sound.order();
+    if (this.game.placing && this.game.place(toMap(this.pointer.x), toMap(this.pointer.z), false)) this.sound.placed();
   }
 
   /** One finger does what two mouse buttons do: own things are selected, everything else is a target for the units in hand. */
@@ -318,7 +318,7 @@ export class Controls {
     }
     if (drag.button !== 0) return;
     if (game.placing) {
-      if (game.place(toMap(at.x), toMap(at.z), e.shiftKey)) this.sound.order();
+      if (game.place(toMap(at.x), toMap(at.z), e.shiftKey)) this.sound.placed();
     } else if (game.aiming) this.send(at.x, at.z, this.scene.pick(e.clientX, e.clientY), true);
     else if (game.tool) this.useTool(this.scene.pick(e.clientX, e.clientY));
     else if (drag.moved) game.select(this.inBox(drag.x, drag.y, e.clientX, e.clientY), e.shiftKey);

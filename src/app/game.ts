@@ -46,6 +46,9 @@ export class Game {
   net: NetState | undefined;
   private online: number | undefined;
   onRefused: ((why: string) => void) | undefined;
+  /** The player has selected something, or gave an order. For sounds only. */
+  onSelect: (() => void) | undefined;
+  onOrder: ((order: Order) => void) | undefined;
   private readonly worker: Worker;
   private map = new GameMap(italy);
   private matchNumber = 0;
@@ -87,6 +90,7 @@ export class Game {
   }
 
   order(order: Order): void {
+    this.onOrder?.(order);
     this.say({ kind: 'order', order });
   }
 
@@ -160,6 +164,7 @@ export class Game {
     }
     const b = this.chosenBuilding;
     if (b?.owner === this.view?.player && b && rules.buildings[b.type]!.trains) this.tab = 'train';
+    this.onSelect?.();
   }
 
   startPlacing(type: string): void {

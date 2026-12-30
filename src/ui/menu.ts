@@ -18,6 +18,8 @@ export interface Settings {
   options: MatchOptions;
   quality: Quality;
   volume: number;
+  voices: number;
+  music: number;
   edgeScroll: boolean;
   /** Where map and cards are on a large screen: in a bar on the right, or in the corners. A phone has a layout of its own. */
   panels: 'sidebar' | 'corners';
@@ -31,7 +33,7 @@ export interface Settings {
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
 // The guide was once turned off under a key of its own. Whoever did that keeps it off.
-const DEFAULTS: Settings = { level: 'easy', faction: 'consortium', options: USUAL, quality: 'medium', volume: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, guide: storage.read('sungrid.steps') !== 'off', name: '' };
+const DEFAULTS: Settings = { level: 'easy', faction: 'consortium', options: USUAL, quality: 'medium', volume: 0.6, voices: 0.7, music: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, guide: storage.read('sungrid.steps') !== 'off', name: '' };
 
 /** Against the computer, every match shows both. */
 export const otherFaction = (faction: FactionId): FactionId => (faction === 'assembly' ? 'consortium' : 'assembly');
@@ -45,6 +47,8 @@ export function loadSettings(): Settings {
       options: readOptions(saved.options) ?? DEFAULTS.options,
       quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
       volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
+      voices: Number.isFinite(saved.voices) ? saved.voices : DEFAULTS.voices,
+      music: Number.isFinite(saved.music) ? saved.music : DEFAULTS.music,
       edgeScroll: saved.edgeScroll !== false,
       panels: saved.panels === 'corners' ? 'corners' : 'sidebar',
       showStats: saved.showStats === true,
@@ -255,11 +259,14 @@ export class Menu {
       settings.panels = panels.value as Settings['panels'];
       this.save();
     };
-    const volume = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings.volume), id: 'volume' });
-    volume.oninput = () => {
-      settings.volume = Number(volume.value);
-      this.save();
-    };
+    const loudness = ([['volume', 'Sound'], ['voices', 'Voices'], ['music', 'Music']] as const).map(([id, name]) => {
+      const slider = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings[id]), id });
+      slider.oninput = () => {
+        settings[id] = Number(slider.value);
+        this.save();
+      };
+      return el('label', { for: id }, name, slider);
+    });
     const edge = el('input', { type: 'checkbox', id: 'edge' });
     edge.checked = settings.edgeScroll;
     edge.onchange = () => {
@@ -279,7 +286,7 @@ export class Menu {
       this.save();
     };
     return el('div.settings', {},
-      el('label', { for: 'quality' }, 'Picture', quality), el('label.panels', { for: 'panels' }, 'Panels', panels), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'guide' }, guide, 'Show guide'), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
+      el('label', { for: 'quality' }, 'Picture', quality), el('label.panels', { for: 'panels' }, 'Panels', panels), el('div.loudness', {}, ...loudness), el('label', { for: 'guide' }, guide, 'Show guide'), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
   }
 
   factionChoice(chosen: FactionId, pick: (faction: FactionId) => void): HTMLElement {

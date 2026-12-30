@@ -149,7 +149,7 @@ A **Sensor Mast** sees 90 m far for 500 Credits and 3 MW. It warns of attacks an
 
 ### Controls
 
-On a computer, map and cards are in a sidebar on the right. The setting "Panels" moves them into the corners.
+On a computer, map and cards are in a sidebar on the right. The setting "Panels" moves them into the corners. Sound, voices and music each have their own volume in the settings.
 
 | Input | What it does |
 | --- | --- |
@@ -196,6 +196,7 @@ The game is an early version, and its name is a working title. Values and balanc
 - A Data Centre with advanced units for each faction, among them drone swarms, and a Jammer against them. It also prepares cyber attacks or forecasts clouds
 - An energy market: sell surplus power or bank it for a Grid Lockdown
 - Three computer opponents
+- Units that answer, an announcer, and techno that follows the match: it grows with your base, gets harder in a fight and sinks with the grid frequency
 - Online matches, one against one
 
 **Next: the last unit of the Assembly**
@@ -256,7 +257,8 @@ To try online play alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `
 | `public/game/` | The models and the Italy map |
 | `public/art-scene/` | The interactive 3D scene from the concept |
 | `public/media/`, `docs/images/` | The video and pictures on this page |
-| `tools/` | Scripts that generate the models, the maps, and the logo with its typeface and icons |
+| `public/game/voices/` | What units and the announcer say, spoken by the open speech model [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). All other sounds and the music are made live in the browser |
+| `tools/` | Scripts that generate the models, the maps, the voices, and the logo with its typeface and icons |
 | `tests/replays/` | Recorded matches that every change is compared with |
 
 ## Licence

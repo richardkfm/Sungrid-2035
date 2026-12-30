@@ -4,6 +4,7 @@ interface Inside {
   sungrid: {
     game: import('../../src/app/game.ts').Game;
     scene: import('../../src/render/scene.ts').GameScene;
+    sound: import('../../src/ui/sound.ts').Sound;
   };
 }
 declare const window: Window & Inside;
@@ -242,6 +243,8 @@ test('mouse: a click selects the Headquarters and a right click sends the buggy'
   const box = (await page.locator('canvas.world').boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator('.chosen')).toContainText('Headquarters');
+  // The buggy answered both, and the recordings were found and unpacked.
+  expect(await page.evaluate(() => window.sungrid.sound.heard)).toEqual(expect.arrayContaining(['buggy select', 'buggy move']));
   expect(errors).toEqual([]);
 });
 

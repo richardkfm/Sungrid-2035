@@ -180,7 +180,7 @@ export class Hud {
 
   refuse(why: string): void {
     this.refusal = { text: why, until: performance.now() + 1800 };
-    this.sound.refuse();
+    this.sound.refuse(why);
   }
 
   events(events: GameEvent[]): void {
