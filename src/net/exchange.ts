@@ -38,7 +38,8 @@ export class PeerExchange implements Exchange {
 
   async open(code: string, onLink: (link: Link) => void): Promise<void> {
     const peer = await this.register(PREFIX + code);
-    peer.on('connection', (c) => c.on('open', () => onLink(linkOf(c))));
+    // `once`, because Chromium sometimes says twice that a connection is open. Two links would share it, and closing one would end both.
+    peer.on('connection', (c) => c.once('open', () => onLink(linkOf(c))));
   }
 
   async call(code: string): Promise<Link> {
@@ -59,7 +60,7 @@ export class PeerExchange implements Exchange {
       const failed = (e: { type: string }) => done(new NoConnection(e.type === 'peer-unavailable' ? 'There is no open game with this code. Ask for a new invite.' : 'The connection service does not answer. Try again in a moment.'));
       const timer = setTimeout(() => done(new NoConnection('Your two networks do not let a connection through. Another network, such as a phone hotspot, often helps.')), PATIENCE_MS);
       peer.on('error', failed);
-      connection.on('open', () => done());
+      connection.once('open', () => done());
     });
   }
 

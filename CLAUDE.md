@@ -41,6 +41,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 
 - Every change to `src/sim/` or `data/` replays the recorded matches in `tests/replays/`. If one differs and you did not mean it to, fix the change. If you meant it, run `npm run replay:record` and say in the pull request what changed for players.
 - To add a recording, copy one, edit its players, seed and orders, set `hashes` to `[]` and record.
+- When a test in `online.spec.ts` fails, the log holds a timeline of both connections, written by `tests/e2e/recorder.ts`. Read it before guessing.
 - `tests/e2e/game.spec.ts` holds the drawing budget for integrated graphics: under 150 draw calls and 1 million triangles. Do not raise it to make a change fit.
 
 ## Values
