@@ -357,7 +357,7 @@ vec4 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
           float ripple = texture2D(uNoise, vWorld.xz * vec2(0.03, 0.05) - uTime * vec2(0.12, 0.05)).b;
           float along = fract(dot(vWorld.xz, vec2(0.066, 0.024)) - uTime * 0.35 + air.r * 3.0 + ripple * 0.5 + (max(s0.a, s1.a) - 0.6) * 0.35);
           float bent = along * along * along * smoothstep(1.0, 0.95, along) * smoothstep(0.40, 0.55, air.g * 0.6 + ripple * 0.4);
-          c *= 1.0 + 0.45 * (bent - 0.12) * (top.x * 0.8 + top.y) * (1.0 - bare * 0.7);
+          c *= 1.0 + 0.22 * (bent - 0.12) * (top.x * 0.8 + top.y) * (1.0 - bare * 0.7);
           c *= 1.0 - 0.5 * wear.g * wear.g;
           ${detailed ? LARGE_GROUND : ''}
           c *= mix(vec3(1.0), vec3(0.80, 0.98, 0.84), top.y);
