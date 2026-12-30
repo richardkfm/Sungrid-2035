@@ -80,19 +80,13 @@ export interface PlayerView {
   /** Building types that may be ordered now, Credits aside. */
   unlocked: string[];
   /** `wins`: false when this match is played without it. */
-  lockdown: { wins: boolean; ownTicks: number; ownCharge: number; ownFull: number; enemyTicks: number };
+  lockdown: { wins: boolean; ownTicks: number; ownCharge: number; enemyTicks: number };
   /** Per cell: 0 never seen, 1 seen before, 2 in sight. */
   sight: Uint8Array;
   events: GameEvent[];
   stats: { own: Player['stats']; enemy: Player['stats'] };
   result: Result | undefined;
 }
-
-/** Connected Battery Halls that hold enough for their share of a Lockdown. */
-const fullHalls = (world: World, player: Player): number => player.grid.nodes.filter((n) => {
-  const type = world.rules.buildings[n.type];
-  return type?.lockdown && !n.dark && n.chargeKwTicks * 100 >= type.store!.capacityKwTicks * 98;
-}).length;
 
 export function viewFor(world: World, id: PlayerId, events: GameEvent[], result: Result | undefined, everything = false): PlayerView {
   // `everything` lifts the fog of war. For watching two computers play, never for a player.
@@ -151,7 +145,7 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     gridProgramme: player.gridProgramme,
     hackCharge: player.hackCharge,
     unlocked: Object.keys(world.rules.buildings).filter((type) => unlocked(world, id, type)),
-    lockdown: { wins: world.rules.match.lockdown.wins, ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks, ownFull: fullHalls(world, player) },
+    lockdown: { wins: world.rules.match.lockdown.wins, ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks },
     sight,
     events: events.filter((e) => (e.kind === 'alert' ? e.player === id : sees(e.x, e.y) || (e.kind === 'shot' && sees(e.toX, e.toY)))),
     stats: { own: player.stats, enemy: enemy.stats },

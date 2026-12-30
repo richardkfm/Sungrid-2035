@@ -220,7 +220,7 @@ export class Menu {
       el('div.help', {},
         el('div', {},
           el('h2', {}, 'Winning'),
-          el('p', {}, `Win with a Grid Lockdown: charge six Battery Halls and hold them for ${LOCKDOWN_SECONDS} seconds. The enemy sees it coming from half charge on, so protect them with Gun Turrets. The match options in the settings can turn it off. A side also loses when all its buildings that make units are gone: Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars.`),
+          el('p', {}, `Win with a Grid Lockdown: charge as much as six full Battery Halls hold, and keep it for ${LOCKDOWN_SECONDS} seconds. With more halls you get there sooner. The enemy sees it coming from half charge on, so protect them with Gun Turrets. The match options in the settings can turn it off. A side also loses when all its buildings that make units are gone: Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars.`),
           el('h2', {}, 'The grid'),
           el('p', {}, 'Every building joins the grid through underground cables, best through a hub: the large Switchyard of the Consortium, or the small Grid Nodes of the Assembly. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only hub and everything it joined goes dark, then falls apart into islands. Factories stand still without power.'),
           el('h2', {}, 'Sources'),

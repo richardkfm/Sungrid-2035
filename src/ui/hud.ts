@@ -6,6 +6,7 @@ import { CELL_CM, type BuildingType, type Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
 import { el, setText } from './dom.ts';
+import { Guide } from './guide.ts';
 import { icon } from './icons.ts';
 import { PowerPanel, effectOf } from './power.ts';
 import type { Sound } from './sound.ts';
@@ -25,7 +26,6 @@ const INCOME_TICKS = 60 * rules.match.ticksPerSecond;
 
 /** Shorter hiccups are not worth a message. */
 export const SHORT_WAIT_MS = 1200;
-const HALLS_NEEDED = Math.ceil(rules.match.lockdown.storedKwTicks / rules.buildings.batteryHall!.store!.capacityKwTicks);
 
 export class Hud {
   readonly root = el('div.hud');
@@ -70,8 +70,7 @@ export class Hud {
   onGuideOff: (() => void) | undefined;
   private readonly guidePanel = el('section.guide.panel');
   private guideKey = '';
-  /** Steps that were done once stay done. */
-  private readonly guideDone = new Set<string>();
+  private readonly steps = new Guide();
   private chosenKey = '';
   private gridKey = '';
   /** Parts of the selection panel that change all the time. They are written in place, so no click gets lost. */
@@ -163,7 +162,7 @@ export class Hud {
     this.earnings = [];
     this.dockOpen = false;
     this.look(undefined);
-    this.guideDone.clear();
+    this.steps.reset();
     this.chosenKey = this.gridKey = this.guideKey = '';
   }
 
@@ -376,12 +375,12 @@ export class Hud {
 
   private updateLockdown(view: PlayerView): void {
     const { ticks, storedKwTicks } = rules.match.lockdown;
-    const { wins, ownTicks, ownCharge, ownFull, enemyTicks } = view.lockdown;
+    const { wins, ownTicks, ownCharge, enemyTicks } = view.lockdown;
     const left = (t: number) => Math.ceil((ticks - t) / rules.match.ticksPerSecond);
     const text = enemyTicks > 0
       ? `Enemy Grid Lockdown: ${left(enemyTicks)} s. Destroy a Battery Hall`
       : ownTicks > 0 ? `Grid Lockdown: hold for ${left(ownTicks)} s`
-      : wins && ownCharge * 4 >= storedKwTicks ? `Grid Lockdown: ${ownFull} of ${HALLS_NEEDED} Battery Halls full` : '';
+      : wins && ownCharge * 4 >= storedKwTicks ? `Grid Lockdown: ${Math.min(99, Math.floor((ownCharge * 100) / storedKwTicks))}% charged` : '';
     this.lockdown.hidden = text === '';
     setText(this.lockdown, text);
     this.lockdown.className = `lockdown${enemyTicks > 0 ? ' bad' : ''}`;
@@ -616,27 +615,10 @@ export class Hud {
     while (this.gridList.children.length > islands.length) this.gridList.lastElementChild!.remove();
   }
 
-  /** What to do next on the way to a Grid Lockdown. It ticks itself off, and never tells anybody to attack. */
+  /** What to do next on the way to a Grid Lockdown. */
   private updateGuide(view: PlayerView): void {
-    const { ownBuildings: b, ownUnits: u, faction } = this.game;
-    const count = (type: string) => b.filter((o) => o.type === type).length;
-    const assembly = faction === 'assembly';
-    const { wins } = view.lockdown;
-    const list: [string, boolean][] = [
-      ['Build a second Solar Field', count('solarField') > 1],
-      ['Train a third Hauler for more Credits', u.filter((o) => o.type === 'hauler').length > 2],
-      assembly ? ['Add a Wind Turbine for cloudy spells', count('windTurbine') + count('gasPlant') > 0] : ['Add a Battery Hall for cloudy spells', count('batteryHall') + count('gasPlant') > 0],
-      ['Protect your grid with two Gun Turrets. They need a Barracks', count('gunTurret') > 1],
-      assembly ? ['Add a third Grid Node, in case one is lost', count('gridNode') > 2] : ['Add a second Switchyard, in case one is lost', count('switchyard') > 1],
-      ['Sell surplus power: send a unit to a yellow diamond on the map and build a Grid Link there', count('gridLink') > 0],
-      ['Build four Solar Fields for more surplus', count('solarField') > 3],
-      // Two are not enough to hold out for long, even against the Easy computer.
-      ['Protect your grid with six Gun Turrets', count('gunTurret') > 5],
-      ...(wins ? [[`Build ${HALLS_NEEDED} Battery Halls`, count('batteryHall') >= HALLS_NEEDED] as [string, boolean]] : []),
-      [wins ? `To win, fill ${HALLS_NEEDED} Battery Halls and hold them for ${secondsOf(rules.match.lockdown.ticks)} seconds` : 'Keep the power on and sell the surplus', false],
-    ];
-    for (const [text, done] of list) if (done) this.guideDone.add(text);
-    const open = list.map(([text]) => text).filter((text) => !this.guideDone.has(text));
+    const { ownBuildings: buildings, ownUnits: units, faction } = this.game;
+    const open = this.steps.open({ faction, buildings, units, lockdown: view.lockdown.wins, touch: document.body.classList.contains('touch') });
     const key = !this.guide || this.game.power ? '' : open.join();
     if (key === this.guideKey) return;
     this.guideKey = key;

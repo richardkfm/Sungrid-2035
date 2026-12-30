@@ -109,7 +109,7 @@ test('the guide leads to a Grid Lockdown and can be turned off and on', async ({
   await open(page, 'seed=5');
   const guide = page.locator('.guide.panel');
   await expect(guide).toContainText('Build a second Solar Field');
-  await expect(guide).toContainText('To win, fill 6 Battery Halls');
+  await expect(guide).toContainText('To win, fill your Battery Halls');
   await guide.getByText('Turn off').dispatchEvent('click');
   await expect(guide).toBeHidden();
   await expect(page.locator('.feed')).toContainText('Guide turned off');
@@ -134,7 +134,7 @@ test('match options change the match and are remembered', async ({ page }) => {
   await expect(page.locator('.begin')).toContainText('You changed the match options');
   await page.getByText('Start match').dispatchEvent('click');
   await page.waitForFunction(() => window.sungrid.game.view?.lockdown.wins === false);
-  await expect(page.locator('.guide.panel')).not.toContainText('Battery Halls');
+  await expect(page.locator('.guide.panel')).not.toContainText('To win');
   expect(await page.evaluate(() => window.sungrid.game.view!.credits)).toBeGreaterThanOrEqual(10_000);
   const ticks = await page.evaluate(async () => {
     const { game } = window.sungrid;
