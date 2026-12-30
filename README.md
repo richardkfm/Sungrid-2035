@@ -1,6 +1,6 @@
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-on-dark.svg"><img src="docs/images/logo-on-light.svg" alt="Sungrid 2035" width="520"></picture></h1>
 
-A real-time strategy game that runs in your browser. You build a base in an Italian valley, and every building in it hangs on one working power grid under the ground. So does the enemy's. Destroy the right building and the rest of their base goes dark.
+A real-time strategy game that runs in your browser. You build a base in an Italian valley, and every building in it hangs on one working power grid under the ground. So does the other company's. Whoever builds the stronger grid can lock the other one out of it.
 
 **[Play it now](https://richardkfm.github.io/Sungrid-2035/)**: nothing to install, no account. Against the computer or online against a friend.
 
@@ -16,7 +16,7 @@ There is also [a video of a match](https://richardkfm.github.io/Sungrid-2035/med
 - **Buildings are the targets.** Cables run underground and cannot be attacked. A hub joins everything around it, so losing the only one splits a base into parts that must survive alone.
 - **Every energy source has a price.** Solar costs nothing to run, but needs space and fades under clouds. Gas is steady in any weather, but burns Credits all the time and needs an outpost that you have to defend.
 - **Two factions.** The Consortium holds its base together with a few large Switchyards. The Assembly spreads many small Grid Nodes, builds turbines that give most under clouds, and raids with fast missile cars.
-- **Two ways to win.** Take the enemy base apart, or charge enough batteries to lock the enemy out of the grid.
+- **Two ways to win.** Charge enough batteries to lock the enemy out of the grid, which is what the game is mainly about. Or take their base apart.
 - **A fair computer opponent.** It has three levels, gives the same orders as you and knows only what it has seen.
 
 | | |
@@ -36,18 +36,21 @@ Open **[the game](https://richardkfm.github.io/Sungrid-2035/)** in a browser wit
 
 1. **Choose who you lead.** For a first match, take the Consortium. The computer leads the other faction.
 2. **Choose the opponent:** Easy, Normal or Hard. Take Easy for your first match.
-3. **Set the match options** if you like: game speed, starting Credits, and whether a Grid Lockdown wins. Online, the one who opens the game chooses them.
+3. **Set the match options** under "Settings" if you like: game speed, starting Credits, and whether a Grid Lockdown wins. Online, the one who opens the game chooses them.
 4. **Press "Start match".** `Esc` pauses at any time.
 
-You begin with a Headquarters, a hub for the cables, a Solar Field, a Salvage Yard and a few units. A list in the corner of the screen leads you through the first minutes:
+You begin with a Headquarters, a hub for the cables, a Solar Field, a Salvage Yard and a few units. A guide in the corner of the screen leads you to a win without attacking anybody:
 
 1. **Build a second Solar Field.** Click it in the build panel, then click a place near your base. A line shows the cable that will connect it.
-2. **Build a Barracks** and train a few squads to protect yourself.
-3. **Train a third Hauler.** Haulers collect scrap by themselves, and scrap is your income.
-4. **Build a Vehicle Works** for tanks or Raiders. It stands still without 24 MW of power.
-5. **Add a Battery Hall** to get through cloudy spells.
-6. **Send the Scout Buggy** to find the enemy base in the opposite corner.
-7. **Attack.** Look for the hubs first: a Switchyard, or the Grid Nodes of the Assembly.
+2. **Train a third Hauler.** Haulers collect scrap by themselves, and scrap is your first income.
+3. **Prepare for clouds** with a Battery Hall, or a Wind Turbine if you lead the Assembly.
+4. **Protect your grid** with two Gun Turrets. They need a Barracks.
+5. **Add another hub:** a second Switchyard, or a third Grid Node. Then one lost building does not black out the base.
+6. **Sell surplus power.** Send a unit to a yellow diamond on the map and build a Grid Link there.
+7. **Build four Solar Fields** and **six Gun Turrets.** The computer does attack, and two turrets do not hold for long.
+8. **Build six Battery Halls,** fill them and hold them for 150 seconds. That is a Grid Lockdown, and you win.
+
+"Turn off" on the guide hides it. "Show guide" in the settings, on the start screen or in the pause menu, turns it on and off at any time.
 
 ![Placing a Solar Field: a yellow line shows its cable to the Switchyard](docs/images/place.jpg)
 
@@ -73,10 +76,10 @@ Good to know:
 
 ### Winning
 
-- **Destruction:** destroy every enemy building that makes units. These are the Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars.
-- **Grid Lockdown:** charge six Battery Halls and hold them for 150 seconds. The enemy is warned from half charge on and will come for them.
+- **Grid Lockdown:** charge six Battery Halls and hold them for 150 seconds. The enemy is warned from half charge on and will come for them, so protect them well.
+- **Destruction:** a side also loses when all its buildings that make units are gone. These are the Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars.
 
-Both are meant to work, so decide early. An army costs Credits that the batteries need, and the other way round. The computer decides as well: about one time in three it stays at home and charges instead of attacking.
+The game is mainly about the first one: the better grid wins. The computer decides for itself: about one time in three it stays at home and charges instead of attacking.
 
 Fighting leaves something behind for the side that holds the ground. A destroyed vehicle leaves 40% of its price as a wreck, a building 50%. Select Haulers and right click or tap the wreck to fetch it. They load three times as much there as at a scrap pile and then clear the wrecks around it.
 
@@ -86,7 +89,7 @@ Fighting leaves something behind for the side that holds the ground. A destroyed
 
 - Two connection points to the national grid lie outside the bases. They are yellow diamonds on the map. Send a unit there and build a **Grid Link** on one, 1,000 Credits, one per player.
 - It sells up to 60 MW of power that you do not use. Your batteries fill first, and only the rest is sold. Press `M`, or use the power view, to sell first instead.
-- That is the choice: a full battery brings you closer to a Grid Lockdown, sold power pays for an army.
+- That is the choice: a full battery brings you closer to a Grid Lockdown, sold power pays for more buildings and their protection.
 - A MW brings 5 Credits a minute in full sun and up to 10 under clouds. The price is the same for both players and falls the more they sell together.
 - Stored power cannot be sold, and nobody can buy power in a shortage. The link stands alone out there, and the computer raids it on Normal and Hard, so guard it.
 
@@ -117,7 +120,7 @@ Choose yours on the start screen. The computer leads the other one. Online, each
 - It comes after the Vehicle Works, costs 1,200 Credits and needs 24 MW. You can have one.
 - The Consortium can add a **Swarm Hangar** after it, 700 Credits and 8 MW, which builds and reloads Swarms.
 - While it has power, the Vehicle Works builds the advanced unit of your faction, and it earns 140 Credits a minute.
-- Without power, or when it is destroyed, no advanced units can be built, and those you have shoot half as often. So it is a target worth a raid, and the first thing to protect from a blackout.
+- Without power, or when it is destroyed, no advanced units can be built, and those you have shoot half as often. So it is the first thing to protect, also from a blackout.
 - It runs one of two programmes, and you can switch in its panel. **Command** prepares a cyber attack in three minutes: for 300 Credits it switches off one enemy building you have seen for 20 seconds, or for 10 when the enemy has a running Data Centre. Hubs and the Headquarters are out of reach. **Forecast** shows clouds 90 seconds ahead instead of 45.
 - Against swarms, combine Lasers with a Jammer. Neither stops them alone.
 

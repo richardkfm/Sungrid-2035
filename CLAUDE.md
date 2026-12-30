@@ -50,6 +50,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 
 ## Design limits
 
+- The game is mainly about winning by energy. The guide (`updateGuide` in `hud.ts`), the help and the start screen lead to a Grid Lockdown and never suggest attacking. They may suggest defence.
 - Buildings are the targets. Cables run underground and cannot be attacked.
 - The game does not praise or punish any energy source. Each one has real strengths and a weakness the enemy can use.
 - Gas costs Credits for as long as it burns. Solar and wind cost nothing to run.

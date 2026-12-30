@@ -5,7 +5,7 @@ import { italy, rules } from '../data/index.ts';
 import { CELL_CM, type BuildingType, type Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
-import { el, setText, storage } from './dom.ts';
+import { el, setText } from './dom.ts';
 import { icon } from './icons.ts';
 import { PowerPanel, effectOf } from './power.ts';
 import type { Sound } from './sound.ts';
@@ -65,11 +65,13 @@ export class Hud {
   private readonly gridPanel = el('section.grid-panel.panel');
   private readonly gridList = el('ul');
   private readonly gridPrice = el('p.price');
-  private readonly steps = el('section.steps.panel');
-  private stepsOff = false;
-  private stepsKey = '';
+  /** Whether the player wants the guide. It is one of the settings. */
+  guide = true;
+  onGuideOff: (() => void) | undefined;
+  private readonly guidePanel = el('section.guide.panel');
+  private guideKey = '';
   /** Steps that were done once stay done. */
-  private readonly stepsDone = new Set<string>();
+  private readonly guideDone = new Set<string>();
   private chosenKey = '';
   private gridKey = '';
   /** Parts of the selection panel that change all the time. They are written in place, so no click gets lost. */
@@ -140,10 +142,10 @@ export class Hud {
       this.power.root,
       el('div.facts.panel', {}, el('span', { title: 'Units and the most you may have' }, 'Units ', numbers.units), numbers.time, menu),
     ];
-    this.selectionBox.hidden = this.chosen.hidden = this.gridPanel.hidden = this.steps.hidden = this.lockdown.hidden = this.banner.hidden = this.versus.hidden = true;
+    this.selectionBox.hidden = this.chosen.hidden = this.gridPanel.hidden = this.guidePanel.hidden = this.lockdown.hidden = this.banner.hidden = this.versus.hidden = true;
     this.mapSlot.classList.add('panel');
     // The map and the selection come after the dock, because the open dock hides them on a small screen.
-    this.root.append(this.labels, this.selectionBox, ...top, el('div.left', {}, this.versus, this.lockdown, this.hack, this.feed, this.gridPanel, this.steps), this.mode, this.banner,
+    this.root.append(this.labels, this.selectionBox, ...top, el('div.left', {}, this.versus, this.lockdown, this.hack, this.feed, this.gridPanel, this.guidePanel), this.mode, this.banner,
       this.dock, this.mapSlot, this.chosen, this.tip, el('nav.pads', {}, pick('build'), pick('train'), powerView(), army), this.confirm);
     // Clicks on panels must not leave the keyboard focus on a button, or Space would press it again.
     this.root.addEventListener('click', () => (document.activeElement as HTMLElement | null)?.blur());
@@ -161,9 +163,8 @@ export class Hud {
     this.earnings = [];
     this.dockOpen = false;
     this.look(undefined);
-    this.stepsDone.clear();
-    this.chosenKey = this.gridKey = this.stepsKey = '';
-    this.stepsOff = storage.read('sungrid.steps') === 'off';
+    this.guideDone.clear();
+    this.chosenKey = this.gridKey = this.guideKey = '';
   }
 
   /** With every frame, also while no news comes from the match. `startsIn` counts down to the first tick, in ms. */
@@ -191,10 +192,14 @@ export class Hud {
       for (const old of [...this.feed.children]) if (old.textContent === text) old.remove();
       const line = el(`button.alert.${ALERT_TONE[e.alert] ?? 'plain'}`, { type: 'button' }, icon(ALERT_TONE[e.alert] ?? 'plain'), text);
       if (e.x || e.y) line.onclick = () => this.onAlertClick?.(e.x, e.y);
-      this.feed.prepend(line);
-      while (this.feed.children.length > (COMPACT.matches ? 2 : 5)) this.feed.lastElementChild!.remove();
-      setTimeout(() => line.remove(), 9000);
+      this.tell(line);
     }
+  }
+
+  private tell(line: HTMLElement): void {
+    this.feed.prepend(line);
+    while (this.feed.children.length > (COMPACT.matches ? 2 : 5)) this.feed.lastElementChild!.remove();
+    setTimeout(() => line.remove(), 9000);
   }
 
   update(view: PlayerView): void {
@@ -214,7 +219,7 @@ export class Hud {
     this.updateTip(view);
     this.updateChosen(view);
     this.updateGrid(view);
-    this.updateSteps(view);
+    this.updateGuide(view);
     const { placing, aiming, tool } = this.game;
     const touch = document.body.classList.contains('touch');
     this.confirm.hidden = !touch || !this.game.busy;
@@ -611,36 +616,40 @@ export class Hud {
     while (this.gridList.children.length > islands.length) this.gridList.lastElementChild!.remove();
   }
 
-  /** A short list for the first minutes. It ticks itself off. */
-  private updateSteps(view: PlayerView): void {
-    const { ownBuildings: b, ownUnits: u } = this.game;
-    const has = (...types: string[]) => types.some((t) => b.some((o) => o.type === t));
+  /** What to do next on the way to a Grid Lockdown. It ticks itself off, and never tells anybody to attack. */
+  private updateGuide(view: PlayerView): void {
+    const { ownBuildings: b, ownUnits: u, faction } = this.game;
+    const count = (type: string) => b.filter((o) => o.type === type).length;
+    const assembly = faction === 'assembly';
+    const { wins } = view.lockdown;
     const list: [string, boolean][] = [
-      ['Build a second Solar Field', b.filter((o) => o.type === 'solarField').length > 1],
-      ['Build a Barracks and train a few squads', has('barracks') && u.filter((o) => o.type === 'rifle' || o.type === 'missile').length > 3],
+      ['Build a second Solar Field', count('solarField') > 1],
       ['Train a third Hauler for more Credits', u.filter((o) => o.type === 'hauler').length > 2],
-      ['Build a Vehicle Works. It needs 24 MW', has('vehicleWorks')],
-      this.game.faction === 'assembly' ? ['Add a Wind Turbine for cloudy spells', has('windTurbine', 'gasPlant')] : ['Add a Battery Hall for cloudy spells', has('batteryHall', 'gasPlant')],
-      ['Find the enemy base with a Scout Buggy', view.buildings.some((o) => o.owner !== view.player)],
-      ['Destroy every building that makes units', false],
+      assembly ? ['Add a Wind Turbine for cloudy spells', count('windTurbine') + count('gasPlant') > 0] : ['Add a Battery Hall for cloudy spells', count('batteryHall') + count('gasPlant') > 0],
+      ['Protect your grid with two Gun Turrets. They need a Barracks', count('gunTurret') > 1],
+      assembly ? ['Add a third Grid Node, in case one is lost', count('gridNode') > 2] : ['Add a second Switchyard, in case one is lost', count('switchyard') > 1],
+      ['Sell surplus power: send a unit to a yellow diamond on the map and build a Grid Link there', count('gridLink') > 0],
+      ['Build four Solar Fields for more surplus', count('solarField') > 3],
+      // Two are not enough to hold out for long, even against the Easy computer.
+      ['Protect your grid with six Gun Turrets', count('gunTurret') > 5],
+      ...(wins ? [[`Build ${HALLS_NEEDED} Battery Halls`, count('batteryHall') >= HALLS_NEEDED] as [string, boolean]] : []),
+      [wins ? `To win, fill ${HALLS_NEEDED} Battery Halls and hold them for ${secondsOf(rules.match.lockdown.ticks)} seconds` : 'Keep the power on and sell the surplus', false],
     ];
-    for (const step of list) {
-      if (step[1]) this.stepsDone.add(step[0]);
-      step[1] = this.stepsDone.has(step[0]);
-    }
-    const next = list.findIndex(([, done]) => !done);
-    const key = this.stepsOff || this.game.power || view.tick > 9000 ? '' : list.map(([, done]) => done).join();
-    if (key === this.stepsKey) return;
-    this.stepsKey = key;
-    this.steps.hidden = key === '';
+    for (const [text, done] of list) if (done) this.guideDone.add(text);
+    const open = list.map(([text]) => text).filter((text) => !this.guideDone.has(text));
+    const key = !this.guide || this.game.power ? '' : open.join();
+    if (key === this.guideKey) return;
+    this.guideKey = key;
+    this.guidePanel.hidden = key === '';
     if (!key) return;
-    const close = el('button', { type: 'button', title: 'Do not show again' }, 'Hide');
-    close.onclick = () => {
-      this.stepsOff = true;
-      storage.write('sungrid.steps', 'off');
+    const off = el('button', { type: 'button', title: 'The settings in the menu turn it on again' }, 'Turn off');
+    off.onclick = () => {
+      this.onGuideOff?.();
+      this.tell(el('button.alert.plain', { type: 'button' }, icon('plain'), 'Guide turned off. The settings in the menu turn it on again'));
     };
-    this.steps.replaceChildren(el('div.title', {}, el('h2', {}, 'First steps'), close),
-      el('ol', {}, ...list.map(([text, done], i) => el('li', { class: done ? 'done' : i === next ? 'next' : '' }, text))));
+    // The next three steps and the goal. More would only be in the way.
+    this.guidePanel.replaceChildren(el('div.title', {}, el('h2', {}, 'Guide'), off),
+      el('ol', {}, ...open.filter((_, i) => i < 3 || i === open.length - 1).map((text, i) => el('li', { class: i === 0 ? 'next' : '' }, text))));
   }
 }
 

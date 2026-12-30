@@ -105,15 +105,36 @@ test('the Assembly has its own cards, and its turbine joins a Grid Node', async 
   expect(errors).toEqual([]);
 });
 
+test('the guide leads to a Grid Lockdown and can be turned off and on', async ({ page }) => {
+  await open(page, 'seed=5');
+  const guide = page.locator('.guide.panel');
+  await expect(guide).toContainText('Build a second Solar Field');
+  await expect(guide).toContainText('To win, fill 6 Battery Halls');
+  await guide.getByText('Turn off').dispatchEvent('click');
+  await expect(guide).toBeHidden();
+  await expect(page.locator('.feed')).toContainText('Guide turned off');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#guide')).not.toBeChecked();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).guide)).toBe(false);
+  await page.locator('#guide').check();
+  await page.getByText('Continue').click();
+  await expect(guide).toBeVisible();
+});
+
 test('match options change the match and are remembered', async ({ page }) => {
   await open(page, 'seed=5');
   await page.keyboard.press('Escape');
   await page.getByText('Leave to start screen').click();
+  // Folded away, so that a match is only a few choices from the start.
+  await expect(page.locator('#speed')).toBeHidden();
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.locator('#speed').selectOption('faster');
   await page.locator('#credits').selectOption('10000');
   await page.locator('#lockdown').selectOption('off');
+  await expect(page.locator('.begin')).toContainText('You changed the match options');
   await page.getByText('Start match').dispatchEvent('click');
   await page.waitForFunction(() => window.sungrid.game.view?.lockdown.wins === false);
+  await expect(page.locator('.guide.panel')).not.toContainText('Battery Halls');
   expect(await page.evaluate(() => window.sungrid.game.view!.credits)).toBeGreaterThanOrEqual(10_000);
   const ticks = await page.evaluate(async () => {
     const { game } = window.sungrid;
