@@ -38,7 +38,7 @@ async function run(): Promise<void> {
   app.append(canvas);
   const scene = new GameScene(canvas, assets, settings.quality);
   const portraits = scene.portraits([...Object.values(BUILD_ORDER).flat(), 'headquarters', 'pipeline', ...Object.values(TRAIN_ORDER).flat(), 'tanker', 'swarmDrone'], 192, 132, '#2c2f33');
-  const sound = new Sound(settings.volume);
+  const sound = new Sound(settings);
   const game = new Game();
   const hud = new Hud(game, sound, portraits);
   const controls = new Controls(game, scene, canvas, hud.selectionBox, sound);
@@ -61,7 +61,7 @@ async function run(): Promise<void> {
   /** Counts matches, so that a late end screen does not cover the next one. */
   let round = 0;
   const applySettings = () => {
-    sound.setVolume(settings.volume);
+    sound.setVolumes(settings);
     controls.edgeScroll = settings.edgeScroll;
     document.body.classList.toggle('sidebar', settings.panels === 'sidebar');
     hud.guide = settings.guide;
@@ -89,6 +89,7 @@ async function run(): Promise<void> {
     startsAt = online ? performance.now() + COUNTDOWN_MS : 0;
     const factions: [FactionId, FactionId] = [settings.faction, otherFaction(settings.faction)];
     game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.factions ?? factions, online?.speed ?? speed, demo ? undefined : (online?.options ?? settings.options));
+    sound.begin(demo ? undefined : game.faction);
     scene.reset();
     hud.reset();
     document.body.classList.toggle('playing', !demo);
@@ -104,6 +105,7 @@ async function run(): Promise<void> {
     else scene.rig.lookAt(toScene((x + 3 * side) * CELL_CM), toScene(y * CELL_CM), true);
     scene.rig.tilt = demo ? 12 : undefined;
     if (demo) return;
+    sound.calm(false);
     menu.hide();
     back.arm();
   };
@@ -116,6 +118,7 @@ async function run(): Promise<void> {
     if (menu.failed || !playing || !game.view || game.view.result) return;
     if (menu.open) return resume();
     game.pause(true);
+    sound.calm(game.paused);
     controls.blocked = true;
     menu.showPause(room !== undefined, unreachable());
   };
@@ -123,6 +126,7 @@ async function run(): Promise<void> {
   const resume = () => {
     asking = false;
     game.pause(false);
+    sound.calm(ended);
     controls.blocked = false;
     menu.hide();
   };
@@ -271,6 +275,11 @@ async function run(): Promise<void> {
   scene.onEvent = (event, near) => {
     if (playing) sound.event(event, near);
   };
+  game.onSelect = () => {
+    const b = game.chosenBuilding;
+    sound.selected(game.squad, b?.owner === game.view?.player ? b : undefined);
+  };
+  game.onOrder = (order) => sound.ordered(order, game.squad);
   game.onRefused = (why) => hud.refuse(why);
   game.onFailure = (message) => {
     ended = true;
@@ -286,13 +295,14 @@ async function run(): Promise<void> {
     }
     // The match goes on, so the question has answered itself.
     if (asking && !view.result) resume();
+    sound.follow(view);
     hud.events(view.events);
     hud.update(view);
     for (const e of view.events) if (e.kind === 'alert' && (e.x || e.y) && e.alert !== 'unitReady' && e.alert !== 'buildingDone') minimap.ping(e.x, e.y);
     if (view.tick % 2 === 0) minimap.draw(view, scene.outline().map((p) => ({ x: toMap(p.x), y: toMap(p.z) })));
     if (view.result && !ended) {
       finish();
-      sound.finish(view.result.winner === view.player);
+      sound.result(view.result.winner === view.player);
       const played = room;
       const thisRound = round;
       setTimeout(() => {
@@ -306,6 +316,7 @@ async function run(): Promise<void> {
   window.addEventListener('keydown', () => sound.wake());
   // A match against the computer does not go on while nobody is looking. One against a person has to.
   document.addEventListener('visibilitychange', () => {
+    sound.hide(document.hidden);
     if (!document.hidden) document.title = TITLE;
     if (playing && room) return;
     if (!document.hidden) {
@@ -358,7 +369,7 @@ async function run(): Promise<void> {
   loading.remove();
   requestAnimationFrame(frame);
   // For the browser tests and for looking inside from the console.
-  Object.assign(window, { sungrid: { game, scene, controls, get room() { return room; } } });
+  Object.assign(window, { sungrid: { game, scene, controls, sound, get room() { return room; } } });
 }
 
 run().catch((error: unknown) => {
