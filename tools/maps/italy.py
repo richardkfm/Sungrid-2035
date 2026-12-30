@@ -91,27 +91,31 @@ print('open', (terrain == '.').mean().round(2), 'grove', (terrain == 'g').mean()
 out = os.path.join(ROOT, 'public/game'); EXT, S = 960, 241; e = np.linspace(-224, 736, S); ex, ey = np.meshgrid(e, e); np.round(height(ex, ey) * 100).astype('<i2').tofile(os.path.join(out, 'italy-height.bin'))
 col = lambda r, g, b: np.array([r, g, b]) / 255.
 def blend(a, b, t): return a + (np.asarray(b) - a) * t[..., None]
+def trodden(x, y, bx, by, mid_, torn): # ground around a base: bare in one piece with a torn edge
+    return step(0, .03, .27 - np.hypot(x - bx, y - by) / 200 + .25 * (mid_ - .5) + .15 * torn)
 def ground(x0, x1, px):
     v = x0 + (np.arange(px) + .5) * (x1 - x0) / px; x, y = np.meshgrid(v, v); g = (x1 - x0) / px; w = np.linspace(x0, x1, 512); wx, wy = np.meshgrid(w, w); z = np.asarray(Image.fromarray(height(wx, wy).astype('f4')).resize((px, px), Image.BICUBIC)); hy, hx = np.gradient(z, g); sl = np.hypot(hx, hy)
     big, mid_, fine = fbm(x, y, .011), fbm(x + 50, y, .05), fbm(x, y + 80, .35, 3); img = np.zeros((*x.shape, 3)) + col(168, 142, 92)
-    img = blend(img, col(140, 128, 74), step(.42, .62, big)); img = blend(img, col(112, 112, 62), step(.52, .72, mid_) * .75); img = blend(img, col(192, 170, 122), step(.55, .75, fbm(x + 300, y, .028)) * .7)
+    # A few wide meadows with torn edges. Many small patches in strong colours look like the skin of a leopard.
+    torn = fbm(x + 11, y + 37, .2, 4) - .5; lush = fbm(x + 40, y + 210, .0062, 3) - .53 + .05 * (mid_ - .5) + .06 * torn; meadow_ = step(0, .018, lush)
+    img = blend(img, col(156, 136, 84), step(.35, .65, big) * .7); img = blend(img, col(132, 126, 72), meadow_); img = blend(img, col(118, 118, 66), step(.02, .16, lush) * .7)
     o = outside(x, y); fields = step(4, 14, o) * step(.35, .12, sl) * step(-140, 40, y); tile = np.floor((x * .8 + y * .35) / 74) * 7 + np.floor((y * .8 - x * .35) / 58) * 13; pick = TABLE[(tile.astype(int) * 31) & 255, 7]; rows = .5 + .5 * np.sin((x * .8 + y * .35) * np.where(pick > .5, 1.6, .2) + (y * .8 - x * .35) * np.where(pick > .5, .2, 1.6))
     farm = np.where(pick[..., None] < .3, col(196, 168, 96), np.where(pick[..., None] < .55, col(122, 128, 62), np.where(pick[..., None] < .8, col(150, 110, 72), col(174, 156, 92)))); img = blend(img, farm * (.86 + .2 * rows)[..., None], fields * .85)
     for vx, vy, rx, ry in both(VINEYARDS): inside = step(3, -1, np.maximum(np.abs(x - vx) - rx, np.abs(y - vy) - ry)); img = blend(img, col(134, 100, 64) * (.85 + .2 * (np.sin(y * 2 * math.pi / 4) * .5 + .5))[..., None], inside * .9)
     for vx, vy, r in both(GROVES): img = blend(img, col(116, 106, 62), step(r + 8, r - 8, np.hypot(x - vx, y - vy) + 10 * (mid_ - .5)) * .8)
-    rd = road(x, y) + 2 * (mid_ - .5); worn = step(6.5, 3, rd); img = blend(img, col(186, 160, 118), step(9, 3, rd) * .55); img = blend(img, col(204, 184, 146), worn * .8); img = blend(img, col(150, 126, 88), step(.9, .3, np.abs(np.abs(rd) - 1.7)) * worn * .5)
-    for bx, by in both([BASE]): d_ = np.hypot(x - bx, y - by) + 26 * (mid_ - .5); img = blend(img, col(170, 146, 106), step(88, 50, d_) * .75)
+    rd = road(x, y) + 1.2 * (mid_ - .5); worn = step(4.6, 3.9, rd + 5 * torn); img = blend(img, col(178, 152, 108), step(7.2, 6.2, rd + 9 * torn) * .6); img = blend(img, col(204, 184, 146), worn * .85); img = blend(img, col(146, 122, 84), step(.75, .4, np.abs(rd - 2)) * worn * .6); strip = step(.95, .6, rd + 2.5 * torn) * step(-.12, .06, torn); img = blend(img, col(134, 126, 72), strip * .75)
+    for bx, by in both([BASE]): img = blend(img, col(172, 146, 104), trodden(x, y, bx, by, mid_, torn) * .5)
     for ox, oy in both(OIL): img = blend(img, col(66, 54, 42), step(17, 5, np.hypot(x - ox, y - oy) + 9 * (mid_ - .5)) * .8)
     for sx, sy in both([s['at'] for s in SCRAP]): img = blend(img, col(118, 90, 66), step(19, 6, np.hypot(x - sx, y - sy) + 10 * (mid_ - .5)) * .8)
     rock = step(.38, .75, sl + (mid_ - .5) * .3); band = .82 + .3 * fbm(x * .4, z * 1.6, .55, 3); img = blend(img, col(196, 178, 146) * band[..., None], rock); img *= (.8 + .4 * fine)[..., None]; img *= (.9 + .2 * fbm(x, y, .15, 2))[..., None]
     k = int(7 / g); around = (np.roll(z, k, 0) + np.roll(z, -k, 0) + np.roll(z, k, 1) + np.roll(z, -k, 1)) / 4; img *= np.clip(1 - (around - z) * .16, .68, 1.12)[..., None]
     # What grows or lies there, for the close-up surfaces: green grass, earth, rock. The rest is dry grass.
-    green = np.clip(step(.45, .66, big) * .8 + step(.52, .72, mid_) * .55, 0, 1); earth = np.maximum(step(8, 3.5, rd), step(74, 40, np.min([np.hypot(x - b[0], y - b[1]) for b in both([BASE])], axis=0) + 26 * (mid_ - .5)) * .22)
+    green = meadow_; earth = np.maximum(step(5.4, 4.4, rd + 6 * torn) * (1 - .8 * strip), .45 * np.max([trodden(x, y, *b, mid_, torn) for b in both([BASE])], axis=0))
     for vx, vy, rx, ry in both(VINEYARDS): earth = np.maximum(earth, .95 * step(3, -1, np.maximum(np.abs(x - vx) - rx, np.abs(y - vy) - ry)))
     for px_, py_, r in both([(*o, 15) for o in OIL] + [(*s['at'], 16) for s in SCRAP]): earth = np.maximum(earth, step(r, r * .35, np.hypot(x - px_, y - py_) + 9 * (mid_ - .5)))
     cover = np.dstack([green * (1 - earth), earth, rock])
     return [Image.fromarray((np.clip(a, 0, 1) * 255).astype('uint8')) for a in (img, cover)]
-near_, cover_ = ground(-64, 576, 2048); near_.save(os.path.join(out, 'italy-near.jpg'), quality=84); cover_.resize((640, 640), Image.BOX).save(os.path.join(out, 'italy-cover.webp'), quality=88, method=6); ground(-224, 736, 1024)[0].save(os.path.join(out, 'italy-far.jpg'), quality=84)
+near_, cover_ = ground(-64, 576, 2048); near_.save(os.path.join(out, 'italy-near.jpg'), quality=84); cover_.resize((1024, 1024), Image.BOX).save(os.path.join(out, 'italy-cover.webp'), quality=88, method=6); ground(-224, 736, 1024)[0].save(os.path.join(out, 'italy-far.jpg'), quality=84)
 
 props, r = {}, np.random.default_rng(3)
 def put(kind, x, y, s=1., turn=None, sink=0.): props.setdefault(kind, []).append([round(float(x), 1), round(float(y), 1), round(float(height(x, y)) - sink, 2), round(float(r.random() * 6.28 if turn is None else turn), 2), round(float(s), 2)])

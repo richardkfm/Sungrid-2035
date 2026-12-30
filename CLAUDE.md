@@ -53,6 +53,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 - Buildings are the targets. Cables run underground and cannot be attacked.
 - The game does not praise or punish any energy source. Each one has real strengths and a weakness the enemy can use.
 - Gas costs Credits for as long as it burns. Solar and wind cost nothing to run.
+- The ground stays calm: a few wide areas in related colours with clear, torn edges. No scattered dark dots, no small patches in strong colours, no moving waves or cloud shadows. Richard has turned all of these down.
 - Write all code fresh. Copy no code or rule files from OpenRA or Sungrid Protocol (GPLv3), and use no Red Alert names or units.
 
 ## Known gaps

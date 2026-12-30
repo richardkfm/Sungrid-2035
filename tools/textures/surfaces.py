@@ -5,7 +5,7 @@
 Every layer is a seamless square of colour around a middle grey, so it can tint any ground or paint below it.
 Light from the side of the game's sun is painted in. Alpha is the height, which decides where layers meet.
 Layers from top to bottom: dry grass, green grass, earth with stones, rock, concrete, sheet metal, cladding,
-asphalt, solar cells, vehicle paint, bare patches with weeds, armour, cloth.
+asphalt, solar cells, vehicle paint, bare patches with weeds, armour, cloth, meadow and stony ground from high above.
 """
 import os
 import numpy as np
@@ -322,6 +322,70 @@ def cloth():
     return colour * (1 - .35 * stitch)[..., None], .45 + .4 * folds - .2 * stitch
 
 
+def shade(height, slope):
+    """Where something higher towards the sun, at the lower left, keeps the light away."""
+    far = [np.roll(height, (-k, k), (0, 1)) - k * slope for k in range(1, int(.9 / slope), 2)]
+    return smooth(0, .1, np.max(far, axis=0) - height)
+
+
+def mounds(count, size, share, ragged):
+    """Scattered lumps with torn edges: how high they are, and a number from 0 to 1 for each."""
+    near, _, which = stones(count)
+    radius = size * (.45 + .75 * rng.random(count))[which] * (rng.random(count) < share)[which]
+    dome = np.sqrt(np.clip(1 - (near * (1 + ragged) / np.maximum(radius, .1)) ** 2, 0, 1)) * (radius > 0)
+    return dome * radius / size, rng.random(count)[which]
+
+
+def meadow():
+    """46 m of meadow from high above: tufts drawn as stars of blades, low clumps, bare spots and a few stones."""
+    cloud, grain = noise(14, 4, .6), noise(170, 2, .7)
+    bare = smooth(.60, .68, noise(16, 5, .6))
+    colour = tint(.50 + .14 * (cloud - .5) + .24 * (grain - .5) + .08 * bare, rgb(.10, .11, .05), rgb(.92, .86, .62))
+    picture = Image.fromarray((np.clip(colour, 0, 1) * 255).astype('uint8'))
+    relief = Image.fromarray((26 * grain).astype('uint8'))
+    pen, up = ImageDraw.Draw(picture), ImageDraw.Draw(relief)
+    clumps = rng.random((260, 2)) * FINE
+    for i in range(7800):
+        # Most tufts stand together, the rest anywhere.
+        x, y = (clumps[rng.integers(len(clumps))] + rng.normal(0, 19, 2)) % FINE if rng.random() < .55 else rng.random(2) * FINE
+        if bare[int(y), int(x)] > rng.random():
+            continue
+        size, tone, count = rng.uniform(4, 8) * (1.7 if rng.random() < .10 else 1), rng.uniform(.34, .66), rng.integers(6, 10)
+        leaves = [(a + rng.normal(0, .3), size * rng.uniform(.6, 1.15)) for a in np.linspace(0, 6.283, count, endpoint=False)]
+        for ox in (-FINE, 0, FINE):
+            for oy in (-FINE, 0, FINE):
+                if not (-20 < x + ox < FINE + 20 and -20 < y + oy < FINE + 20):
+                    continue
+                for a, long in leaves:
+                    # The side towards the sun, at the lower left, is the bright one.
+                    k = tone * (1 - .22 * np.cos(a + .8)) + .04
+                    end = (x + ox + np.cos(a) * long, y + oy + np.sin(a) * long)
+                    pen.line([(x + ox, y + oy), end], tuple(int(255 * k * c) for c in (1, .97, .70)), 3)
+                    up.line([(x + ox, y + oy), end], int(95 + 11 * size), 3)
+    colour, height = np.asarray(picture) / 255, np.asarray(relief) / 255
+    stone, tone = mounds(1500, 6, .07, .2)
+    colour = np.where((stone > .05)[..., None], tint(.55 + .25 * tone, rgb(0, 0, 0), rgb(1, .96, .88)), colour)
+    height = np.maximum(height, .4 * stone)
+    return colour * (1 - .42 * shade(height, .06))[..., None], height
+
+
+def stony():
+    """40 m of bare ground from high above: gravel, larger stones, dry cracks and low weeds."""
+    cloud, torn, grain = noise(12, 5, .6), (noise(70, 3, .7) - .5) * 1.5, noise(190, 2, .7)
+    near, second, _ = stones(420)
+    crack = smooth(4, 0, second - near + 9 * np.abs(torn)) * smooth(.45, .65, noise(8, 3))
+    height, value = .10 * grain + .10 * cloud, .52 + .24 * (cloud - .5) + .24 * (grain - .5) - .16 * crack
+    colour = tint(value, rgb(.12, .09, .06), rgb(.95, .84, .68))
+    for count, size, share, high in ((5200, 5, .25, .2), (700, 10, .14, .4)):
+        stone, tone = mounds(count, size, share, .4 * torn)
+        colour = np.where((stone > .05)[..., None], tint(.46 + .22 * tone + .1 * stone, rgb(0, 0, 0), rgb(1, .92, .80)), colour)
+        height = np.maximum(height, high * stone)
+    weed, tone = mounds(900, 10, .22, torn)
+    colour = np.where((weed > .05)[..., None], tint(.4 + .3 * tone, rgb(0, 0, 0), rgb(.80, .84, .50)), colour)
+    height = np.maximum(height, .3 * weed)
+    return colour * (1 - .45 * shade(height, .035))[..., None], height
+
+
 def finish(colour, height, steep, even):
     """Down to the final size, lit from the upper left like the game, with colour pulled to a middle grey."""
     h = np.asarray(Image.fromarray(height.astype('f4')).resize((SIDE, SIDE), Image.BOX))
@@ -343,7 +407,7 @@ def finish(colour, height, steep, even):
 if __name__ == '__main__':
     layers = [(dry_grass, .5, True), (green_grass, .5, True), (earth, 1.6, True), (rock, 3.5, True), (concrete, .8, False), (metal, .8, False),
               (cladding, .5, False), (asphalt, .9, False), (solar_cells, .3, False), (paint, .7, False), (scrub, 1.4, True),
-              (armour, .8, False), (cloth, 1.2, False)]
+              (armour, .8, False), (cloth, 1.2, False), (meadow, .5, True), (stony, 1.2, True)]
     sheet = np.concatenate([finish(*make(), steep, even) for make, steep, even in layers])
     Image.fromarray(sheet).save(OUT, quality=80, alpha_quality=50, method=6, exact=True)
     print('bytes', os.path.getsize(OUT))
