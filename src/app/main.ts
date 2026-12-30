@@ -64,6 +64,7 @@ async function run(): Promise<void> {
     sound.setVolume(settings.volume);
     controls.edgeScroll = settings.edgeScroll;
     document.body.classList.toggle('sidebar', settings.panels === 'sidebar');
+    hud.guide = settings.guide;
     stats.hidden = !settings.showStats && !query.has('stats');
   };
   applySettings();
@@ -257,6 +258,10 @@ async function run(): Promise<void> {
   };
   menu.onQuit = toStartScreen;
   menu.onSettings = applySettings;
+  hud.onGuideOff = () => {
+    settings.guide = false;
+    menu.save();
+  };
   hud.onMenu = pause;
   hud.onStop = () => controls.stop();
   hud.onArmy = () => controls.selectArmy();

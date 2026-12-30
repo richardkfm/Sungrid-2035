@@ -1,6 +1,6 @@
 // Start screen, pause menu, help and the end of a match.
 import { choices, levels, rules } from '../data/index.ts';
-import { readOptions, USUAL, type MatchOptions } from '../data/options.ts';
+import { readOptions, sameOptions, USUAL, type MatchOptions } from '../data/options.ts';
 import type { LevelId, SpeedId } from '../data/validate.ts';
 import { NAME_LENGTH } from '../net/wire.ts';
 import type { Quality } from '../render/scene.ts';
@@ -22,13 +22,16 @@ export interface Settings {
   /** Where map and cards are on a large screen: in a bar on the right, or in the corners. A phone has a layout of its own. */
   panels: 'sidebar' | 'corners';
   showStats: boolean;
+  /** The list in a match that says what to do next. */
+  guide: boolean;
   /** Shown to the other player online. */
   name: string;
 }
 
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
-const DEFAULTS: Settings = { level: 'easy', faction: 'consortium', options: USUAL, quality: 'medium', volume: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, name: '' };
+// The guide was once turned off under a key of its own. Whoever did that keeps it off.
+const DEFAULTS: Settings = { level: 'easy', faction: 'consortium', options: USUAL, quality: 'medium', volume: 0.6, edgeScroll: true, panels: 'sidebar', showStats: false, guide: storage.read('sungrid.steps') !== 'off', name: '' };
 
 /** Against the computer, every match shows both. */
 export const otherFaction = (faction: FactionId): FactionId => (faction === 'assembly' ? 'consortium' : 'assembly');
@@ -45,6 +48,7 @@ export function loadSettings(): Settings {
       edgeScroll: saved.edgeScroll !== false,
       panels: saved.panels === 'corners' ? 'corners' : 'sidebar',
       showStats: saved.showStats === true,
+      guide: saved.guide === true,
       name: typeof saved.name === 'string' ? saved.name.slice(0, NAME_LENGTH) : '',
     };
   } catch {
@@ -62,7 +66,7 @@ export class Menu {
   /** Stop waiting for a player who cannot be reached. */
   onAbandon: (() => void) | undefined;
   onQuit: (() => void) | undefined;
-  /** Volume, scrolling or panels changed. A new picture quality reloads the page by itself. */
+  /** Volume, scrolling, panels or guide changed. A new picture quality reloads the page by itself. */
   onSettings: (() => void) | undefined;
 
   constructor(settings: Settings) {
@@ -89,9 +93,9 @@ export class Menu {
   showStart(): void {
     const [own, about] = [el('p.about', { role: 'status' }), el('p.about', { role: 'status' })];
     const tell = () => {
-      const { faction, level } = this.settings;
+      const { faction, level, options } = this.settings;
       own.textContent = rules.factions[faction].about;
-      about.textContent = `Leads the ${rules.factions[otherFaction(faction)].name}. ${levels[level].about}`;
+      about.textContent = `Leads the ${rules.factions[otherFaction(faction)].name}. ${levels[level].about}${sameOptions(options, USUAL) ? '' : ' You changed the match options in the settings.'}`;
     };
     tell();
     const factions = this.factionChoice(this.settings.faction, (faction) => {
@@ -104,21 +108,25 @@ export class Menu {
       this.save();
       tell();
     });
-    const settings = el('div.more', {}, this.settingsRow(false), el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
+    const options = this.optionChoice(this.settings.options, (chosen) => {
+      this.settings.options = chosen;
+      this.save();
+      tell();
+    });
+    const settings = el('div.more', {}, options, this.settingsRow(false), el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
     settings.hidden = !this.settingsOpen;
     const toggle = this.button('Settings', () => {
       this.settingsOpen = !this.settingsOpen;
       settings.hidden = !this.settingsOpen;
       toggle.setAttribute('aria-expanded', String(this.settingsOpen));
+      // On a low screen they open below the edge.
+      if (this.settingsOpen) settings.scrollIntoView({ block: 'nearest' });
     });
     toggle.setAttribute('aria-expanded', String(this.settingsOpen));
     this.show('start',
-      el('div.title', {}, el('h1', {}, el('img', { src: logo, alt: 'Sungrid 2035' })), el('p.lead', {}, 'Two companies, one valley. Keep your grid alive and take the other one apart.')),
+      el('div.title', {}, el('h1', {}, el('img', { src: logo, alt: 'Sungrid 2035' })), el('p.lead', {}, 'Two companies, one valley. Build the grid that powers it.')),
       el('div.begin', {},
-        factions, own, list, about, this.optionChoice(this.settings.options, (options) => {
-          this.settings.options = options;
-          this.save();
-        }),
+        factions, own, list, about,
         this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'),
         el('div.row', {}, this.button('Play online', () => this.onOnline?.()), this.button('How to play', () => this.showHelp(() => this.showStart())), toggle),
         settings));
@@ -214,7 +222,7 @@ export class Menu {
       el('div.help', {},
         el('div', {},
           el('h2', {}, 'Winning'),
-          el('p', {}, `Destroy every enemy building that makes units: Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars. Or charge six Battery Halls and hold them for ${LOCKDOWN_SECONDS} seconds, which is a Grid Lockdown. The enemy sees it coming from half charge on. The match options can turn it off.`),
+          el('p', {}, `Win with a Grid Lockdown: charge as much as six full Battery Halls hold, and keep it for ${LOCKDOWN_SECONDS} seconds. With more halls you get there sooner. The enemy sees it coming from half charge on, so protect them with Gun Turrets. The match options in the settings can turn it off. A side also loses when all its buildings that make units are gone: Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars.`),
           el('h2', {}, 'The grid'),
           el('p', {}, 'Every building joins the grid through underground cables, best through a hub: the large Switchyard of the Consortium, or the small Grid Nodes of the Assembly. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only hub and everything it joined goes dark, then falls apart into islands. Factories stand still without power.'),
           el('h2', {}, 'Sources'),
@@ -225,7 +233,7 @@ export class Menu {
           el('p', {}, `It comes after the Vehicle Works, earns ${rules.buildings.dataCentre!.earnsPerMinute} Credits a minute and steers the advanced units: the Rail Tank and the Swarm of the Consortium, which needs a Swarm Hangar, and the Swarm Truck of the Assembly. Without its power none can be built, and those you have shoot half as often. Swarms are stopped by Lasers, turrets and Jammers. Infantry beats a Rail Tank up close.`),
           el('p', {}, `It runs one of two programmes, chosen in its panel. Command allows a cyber attack for ${hack.credits} Credits after ${seconds(hack.chargeTicks)} seconds: pick an enemy building you have seen, and it is off for ${seconds(hack.ticks)} seconds, or ${seconds(hack.guardedTicks)} when the enemy has a running Data Centre. Forecast shows clouds ${seconds(weather.earlyWarningTicks)} seconds ahead instead of ${seconds(weather.warningTicks)}.`),
           el('h2', {}, 'Credits'),
-          el('p', {}, `Haulers collect scrap by themselves. Wrecks of vehicles and buildings are worth ${rules.match.unitWreckPermille / 10}% and ${rules.match.buildingWreckPermille / 10}% of the price: win a fight, then send Haulers there. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.`)),
+          el('p', {}, `Haulers collect scrap by themselves. Wrecks of vehicles and buildings are worth ${rules.match.unitWreckPermille / 10}% and ${rules.match.buildingWreckPermille / 10}% of the price, and Haulers can fetch that too. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.`)),
         el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
       this.button('Back', back, 'primary'));
   }
@@ -264,8 +272,14 @@ export class Menu {
       settings.showStats = stats.checked;
       this.save();
     };
+    const guide = el('input', { type: 'checkbox', id: 'guide' });
+    guide.checked = settings.guide;
+    guide.onchange = () => {
+      settings.guide = guide.checked;
+      this.save();
+    };
     return el('div.settings', {},
-      el('label', { for: 'quality' }, 'Picture', quality), el('label.panels', { for: 'panels' }, 'Panels', panels), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
+      el('label', { for: 'quality' }, 'Picture', quality), el('label.panels', { for: 'panels' }, 'Panels', panels), el('label', { for: 'volume' }, 'Sound', volume), el('label', { for: 'guide' }, guide, 'Show guide'), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
   }
 
   factionChoice(chosen: FactionId, pick: (faction: FactionId) => void): HTMLElement {
