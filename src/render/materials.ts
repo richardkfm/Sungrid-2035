@@ -351,9 +351,13 @@ vec4 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
           vec4 patches = texture2D(uNoise, mat2(0.8, 0.6, -0.6, 0.8) * vWorld.xz * 0.047);
           c *= 0.78 + 0.44 * mix(patches.r, patches.g, 0.5) * (1.0 + 0.3 * (patches.b - 0.5));
           c = mix(c, c * vec3(0.80, 0.97, 0.66), top.y * 0.6);
-          // Grass bends in the wind: bright waves roll over the meadows, broken up by the ground.
-          float wave = texture2D(uNoise, vec2(vWorld.x * 0.020 - uTime * 0.115, vWorld.z * 0.034 - uTime * 0.045)).g * 0.6 + texture2D(uNoise, vec2(vWorld.x * 0.055 - uTime * 0.27, vWorld.z * 0.085 - uTime * 0.10)).b * 0.4;
-          c *= 1.0 + 0.55 * (wave - 0.5) * (top.x * 0.8 + top.y) * (1.0 - bare * 0.7) * (0.7 + 0.6 * max(s0.a, s1.a));
+          // Grass bends in the wind: gusts roll over the meadows in rows. Each has a clear front, broken up by the blades,
+          // and fades behind it. Soft on both sides they would look like fog. The steps of time fit into the hour of uTime.
+          vec4 air = texture2D(uNoise, vWorld.xz * 0.0085 - uTime * vec2(0.035, 0.0125));
+          float ripple = texture2D(uNoise, vWorld.xz * vec2(0.03, 0.05) - uTime * vec2(0.12, 0.05)).b;
+          float along = fract(dot(vWorld.xz, vec2(0.066, 0.024)) - uTime * 0.35 + air.r * 3.0 + ripple * 0.5 + (max(s0.a, s1.a) - 0.6) * 0.35);
+          float bent = along * along * along * smoothstep(1.0, 0.95, along) * smoothstep(0.40, 0.55, air.g * 0.6 + ripple * 0.4);
+          c *= 1.0 + 0.45 * (bent - 0.12) * (top.x * 0.8 + top.y) * (1.0 - bare * 0.7);
           c *= 1.0 - 0.5 * wear.g * wear.g;
           ${detailed ? LARGE_GROUND : ''}
           c *= mix(vec3(1.0), vec3(0.80, 0.98, 0.84), top.y);
