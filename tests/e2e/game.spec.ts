@@ -318,7 +318,10 @@ test.describe('on a phone', () => {
   test('fingers build, move the map and send a unit', async ({ page }) => {
     const errors = await open(page, 'seed=5&speed=3', 'low', '.pads');
     const press = async (selector: string) => {
-      const box = (await page.locator(selector).first().boundingBox())!;
+      // The cards open with the next view, which takes a moment on a busy machine.
+      const button = page.locator(selector).first();
+      await expect(button).toBeVisible();
+      const box = (await button.boundingBox())!;
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     };
     await press('.pads button');

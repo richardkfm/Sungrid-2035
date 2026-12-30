@@ -57,7 +57,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 
 ## Known gaps
 
-- Frame rate has only been measured without a graphics card, apart from one phone (Mi 11 Lite 5G: 50 to 70 fps on High, outside a fight). The drawing budget is a stand-in until someone reads `?stats` on a laptop.
+- Frame rate has only been measured without a graphics card, apart from one phone (Mi 11 Lite 5G: 50 to 70 fps on High, outside a fight) and one desktop (75 fps on High at 100% resolution, first minute of a match). The drawing budget is a stand-in until someone reads `?stats` on a laptop.
 - Only Italy and two players. No saved games.
 - The Assembly's Mobile Rig is designed but not built, so it still uses the Laser and Oil Outpost.
 - The Easy computer builds no Data Centre. The others never choose the forecast, and rarely get as far as a Sensor Mast.
