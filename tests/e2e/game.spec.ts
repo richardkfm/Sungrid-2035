@@ -45,6 +45,22 @@ const build = (page: Page, type: string) => page.evaluate((wanted) => {
   return false;
 }, type);
 
+/**
+ * The tick a paused match stopped at. Up to two older views still arrive after the pause, each only once the page
+ * has drawn the one before. A slow page needs long for that, so this counts drawn frames as well as time.
+ */
+async function settledTick(page: Page): Promise<number> {
+  const seen = await page.evaluateHandle(() => ({ tick: -1, frames: 0, since: 0 }));
+  // Called once per drawn frame.
+  await page.waitForFunction((seen) => {
+    const { tick } = window.sungrid.game.view!;
+    if (tick !== seen.tick) Object.assign(seen, { tick, frames: 0, since: performance.now() });
+    else seen.frames++;
+    return seen.frames >= 5 && performance.now() - seen.since >= 600;
+  }, seen, { polling: 'raf', timeout: 30_000 });
+  return seen.evaluate((s) => s.tick);
+}
+
 test('a player can build, train, see the power view, pause and give up', async ({ page }) => {
   const errors = await open(page, 'seed=5&speed=3');
   expect(await build(page, 'barracks')).toBe(true);
@@ -72,9 +88,7 @@ test('a player can build, train, see the power view, pause and give up', async (
   await page.keyboard.press('g');
   await page.keyboard.press('Escape');
   await expect(page.locator('.menu')).toContainText('Paused');
-  // The last view from before the pause may still be on its way.
-  await page.waitForTimeout(600);
-  const tick = await page.evaluate(() => window.sungrid.game.view!.tick);
+  const tick = await settledTick(page);
   await page.waitForTimeout(800);
   expect(await page.evaluate(() => window.sungrid.game.view!.tick)).toBe(tick);
   // The other layout is one setting away, and the picture then fills the window.
