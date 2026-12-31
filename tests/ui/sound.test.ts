@@ -131,12 +131,12 @@ describe('the music', () => {
     expect(PIECE_BARS % 16).toBe(0);
   });
 
-  it('plays the slow piece in the menus and at the start of a match, without drums', () => {
+  it('leaves the waves alone in the menus and at the start of a match', () => {
     const pulse = new Pulse();
-    expect(levelOf(pulse.mood)).toBeLessThan(ENTERS.shaker);
+    expect(levelOf(pulse.mood)).toBeLessThan(ENTERS.heart);
     pulse.mood.calm = false;
     pulse.follow(view({ buildings: base(4) }));
-    expect(levelOf(pulse.mood)).toBeLessThan(ENTERS.shaker);
+    expect(levelOf(pulse.mood)).toBeLessThan(ENTERS.heart);
   });
 
   it('has a chord for every part of the slow piece, with enough notes for the piano', () => {

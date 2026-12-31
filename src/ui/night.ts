@@ -1,4 +1,4 @@
-// The slow piece of the menus and of a young base: deep synth waves, a few notes of piano and guitar, and a lot of space.
+// The slow piece that runs through menus and matches: deep synth waves, a few notes of piano and guitar, and a lot of space.
 // It starts low on the ground and reaches further up the longer it lasts. Inspired by the music of Jameson Nathan Jones,
 // but written for this game: no melody, chord sequence or sample is taken from his or anybody's work.
 import type { Chord } from './music.ts';

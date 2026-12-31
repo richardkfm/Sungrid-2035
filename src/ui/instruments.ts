@@ -3,7 +3,7 @@
 /** The root note of the music, like the grid. */
 export const ROOT_HZ = 50;
 
-export type Hit = 'kick' | 'clap' | 'hat' | 'open' | 'wood' | 'ride' | 'snare';
+export type Hit = 'heart' | 'tick' | 'drum';
 
 /** One note of an instrument. Others are played faster or slower from the nearest one. */
 export interface Tone { hz: number; sound: AudioBuffer }
@@ -35,30 +35,25 @@ function splitter(hz: number, q: number, rate: number): (x: number) => { low: nu
 export function drumHits(context: BaseAudioContext, chance: () => number): Record<Hit, AudioBuffer> {
   const rate = context.sampleRate;
   const white = () => chance() * 2 - 1;
-  const metal = [317, 465, 541, 698, 811, 1047].map((hz) => hz * 6.3);
-  const ring = (t: number, scale = 1) => metal.reduce((sum, hz) => sum + Math.sign(Math.sin(2 * Math.PI * hz * scale * t)), 0) / metal.length;
-  let phase = 0;
-  const [clap, hat, open, ride, snare] = [splitter(1500, 1.1, rate), splitter(8200, 0.8, rate), splitter(7400, 0.8, rate), splitter(5200, 0.9, rate), splitter(2200, 0.8, rate)];
+  const [skin, wood] = [splitter(420, 0.8, rate), splitter(3200, 2.5, rate)];
+  let [slow, deep] = [0, 0];
   return {
-    // Falls onto the root note.
-    kick: buffer(context, 0.5, (t) => {
-      phase += (2 * Math.PI * (ROOT_HZ + 120 * Math.exp(-t / 0.028) + 420 * Math.exp(-t / 0.0035))) / rate;
-      return (Math.tanh(Math.sin(phase) * 2.2 * Math.min(1, Math.exp(-(t - 0.04) / 0.085))) + white() * 0.25 * Math.exp(-t / 0.002)) * 0.95;
+    // Falls onto the root note, without a click.
+    heart: buffer(context, 0.6, (t) => {
+      slow += (2 * Math.PI * (ROOT_HZ + 45 * Math.exp(-t / 0.03))) / rate;
+      return Math.tanh(Math.sin(slow) * 1.8) * Math.min(1, t / 0.004) * Math.exp(-t / 0.12);
     }),
-    clap: buffer(context, 0.32, (t) => {
-      const hands = [0, 0.011, 0.021].reduce((sum, start) => sum + (t >= start ? Math.exp(-(t - start) / 0.005) : 0), 0) + (t > 0.03 ? Math.exp(-(t - 0.03) / 0.06) * 0.8 : 0);
-      return clap(white()).band * hands * 0.9;
+    tick: buffer(context, 0.08, (t) => wood(white()).band * Math.exp(-t / 0.009)),
+    // A drum as large as a person, with loose skin.
+    drum: buffer(context, 1.4, (t) => {
+      deep += (2 * Math.PI * (72 + 38 * Math.exp(-t / 0.045))) / rate;
+      return Math.tanh((Math.sin(deep) * Math.exp(-t / 0.26) + Math.sin(deep * 1.59) * 0.35 * Math.exp(-t / 0.12) + skin(white()).low * 1.4 * Math.exp(-t / 0.035)) * 1.3) * Math.min(1, t / 0.002);
     }),
-    hat: buffer(context, 0.09, (t) => hat(white() * 0.6 + ring(t) * 0.6).high * Math.exp(-t / 0.014)),
-    open: buffer(context, 0.34, (t) => open(white() * 0.6 + ring(t) * 0.6).high * Math.exp(-t / 0.075)),
-    ride: buffer(context, 0.6, (t) => ride(ring(t, 0.83) + white() * 0.15).high * Math.exp(-t / 0.13)),
-    wood: buffer(context, 0.14, (t) => Math.sin(2 * Math.PI * 600 * t + 2.4 * Math.sin(2 * Math.PI * 910 * t) * Math.exp(-t / 0.012)) * Math.exp(-t / 0.026)),
-    snare: buffer(context, 0.2, (t) => (snare(white()).high * 0.7 + Math.sin(2 * Math.PI * 200 * t) * 0.5) * Math.exp(-t / 0.045)),
   };
 }
 
 /** A large hall: noise that fades and gets darker. `fade` is how long it takes to get much quieter. */
-export function hallSound(context: BaseAudioContext, chance: () => number, seconds = 2.1, fade = 0.5): AudioBuffer {
+export function hallSound(context: BaseAudioContext, chance: () => number, seconds: number, fade: number): AudioBuffer {
   const { sampleRate } = context;
   const hall = context.createBuffer(2, Math.ceil(sampleRate * seconds), sampleRate);
   for (let side = 0; side < 2; side++) {

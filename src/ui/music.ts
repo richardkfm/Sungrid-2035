@@ -1,7 +1,7 @@
-// The music, played live from noise and tones. It never repeats exactly and follows the match: a slow, dark piece in the menus
-// and while a base is small (night.ts), then steady techno, with drums and bass as the base grows and everything at once in a fight.
-// Both share one clock and one root note, so that one can turn into the other. The root note is 50 Hz, like the grid.
-// When the frequency falls, the music sinks with it.
+// The music, played live from noise and tones, like the score of a dark film. It never repeats exactly and follows the match.
+// Slow waves roll through all of it (night.ts). In the menus and while a base is small they are alone with a piano and a guitar.
+// As the base grows, a heartbeat, a pulse, strings and large drums build up under them, and a fight brings horns and war drums.
+// The root note is 50 Hz, like the grid. When the frequency falls, the music sinks with it.
 import { buffer, drumHits, guitarNotes, hallSound, pianoNotes, ROOT_HZ, type Hit, type Tone } from './instruments.ts';
 import { ANSWER_STEPS, NIGHTS, PHRASE_BARS, phrase, pulseLevel, reachOf, type Note } from './night.ts';
 
@@ -20,54 +20,34 @@ export interface Mood {
 const BEATS_PER_MINUTE = 124;
 export const STEP_SECONDS = 60 / BEATS_PER_MINUTE / 4;
 const STEPS = 16;
-/** Every second step comes a little late, so that it rolls instead of marching. */
-const SWING = 0.14;
 /** Bars one piece lasts before the next one takes over, about two minutes. */
 export const PIECE_BARS = 64;
 /** The drums rest for the last bars of a piece, unless there is a fight. */
 const REST_BARS = 8;
 
-/** Semitones above the root note. `root` is for the bass, `notes` for pads and echoes, `high` for the piano. */
-export interface Chord { root: number; notes: number[]; high?: number[] }
-interface Piece {
-  /** Each lasts four bars. */
-  chords: Chord[];
-  /** One sign per step, two bars. x: played, o: quiet, .: rest. */
-  kick: string;
-  /** Two bars. 0: root, 8: an octave up, 5: a fifth up, .: rest. */
-  bass: string;
+/** Semitones above the root note. `root` is for the bass, `notes` for waves and echoes, `high` for the piano. */
+export interface Chord { root: number; notes: number[]; high: number[] }
+/** One sign per step, two bars. x: played, o: quiet, .: rest. */
+interface Beat {
+  /** Two beats close together, then a long wait. */
+  heart: string;
+  /** Always the root. What moves is how far it opens. */
+  pulse: string;
   /** Lengths of the echo notes in steps. They do not add up to a bar, so the pattern keeps moving against the drums. */
   echo: number[];
-  clap: string;
-  wood: string;
+  drums: string;
 }
 
-const PIECES: Piece[] = [
-  {
-    chords: [{ root: 0, notes: [24, 31, 34, 38] }, { root: -4, notes: [24, 27, 31, 34] }, { root: 5, notes: [24, 29, 32, 39] }, { root: 3, notes: [22, 27, 31, 38] }],
-    kick: 'x.....x...x.....x.....x..x....o.', bass: '0..0..8...0..0..0..0..8..0..5...', echo: [3, 3, 4, 3, 3, 2],
-    clap: '....x.......x.......x.......x..o', wood: '..o....x..o.......o....x.o....o.',
-  },
-  {
-    chords: [{ root: 0, notes: [26, 31, 34, 36] }, { root: 0, notes: [24, 31, 34, 39] }, { root: 1, notes: [25, 29, 32, 36] }, { root: -2, notes: [22, 29, 32, 36] }],
-    kick: 'x..x..x...x...x.x..x..x.....x.o.', bass: '..0...0...0...0...0...0...0.0.8.', echo: [3, 2, 3, 3, 2],
-    clap: '....x.......x.......x..o....x...', wood: 'o..x..o...x...o.o..x..o..x....o.',
-  },
-  {
-    chords: [{ root: -4, notes: [24, 27, 31, 38] }, { root: -2, notes: [22, 26, 29, 36] }, { root: 0, notes: [24, 26, 31, 34] }, { root: 7, notes: [26, 29, 34, 36] }],
-    kick: 'x...x...x...x..ox...x...x..x..x.', bass: '0.0..0.0..0.0..80.0..0.0..0.5.8.', echo: [5, 3, 5, 3],
-    clap: '....x.......x.......x.......x.o.', wood: '...o..x....o..x....o..x..o.o..x.',
-  },
-  {
-    chords: [{ root: 0, notes: [24, 27, 34, 38] }, { root: 3, notes: [27, 31, 34, 38] }, { root: -2, notes: [22, 29, 31, 38] }, { root: 5, notes: [24, 27, 32, 36] }],
-    kick: 'x......x..x.....x.x....x..x...o.', bass: '0......0..8.0...0.0....0..5.3...', echo: [3, 3, 3, 3, 4],
-    clap: '........x...............x.....o.', wood: '..x..o....x..o....x..o..x.o..o..',
-  },
+const BEATS: Beat[] = [
+  { heart: 'x..o............x..o............', pulse: 'x.o.o.o.x.o.o.o.x.o.o.o.x.o.o.oo', echo: [6, 6, 4], drums: '........x.................o.x...' },
+  { heart: 'x..o............x..o......o.....', pulse: 'x.ooo.oox.ooo.oox.ooo.oox.ooo.oo', echo: [6, 5, 5], drums: '........x.............x...x...o.' },
 ];
-const FOUR = 'x...x...x...x...x...x...x...x.o.';
+/** What the large drums play in a fight, and in the last two bars before the next chord. */
+const WAR = 'x..o..x...o.x...x..o..x.o.o.x.oo';
+const BUILD = '........o...o...o.o.o.o.xoxoxoxx';
 
-/** From this level on a voice plays. A level of 1 is a full base or a heavy fight. */
-export const ENTERS = { shaker: 0.12, kick: 0.16, bass: 0.16, wood: 0.28, clap: 0.38, open: 0.5, choir: 0.3, four: 0.62, stab: 0.7, ride: 0.8 };
+/** From this level on a voice plays. A level of 1 is a full base or a heavy fight. `solo` is where piano and guitar fall silent. */
+export const ENTERS = { heart: 0.16, pulse: 0.16, strings: 0.22, tick: 0.26, drums: 0.3, build: 0.45, solo: 0.5, horns: 0.62 };
 
 /** How loud everything is meant to play, 0 to 1. */
 export function levelOf({ growth, heat, calm }: Mood): number {
@@ -95,9 +75,8 @@ export class Music {
   /** Gives way for a moment whenever the kick plays. */
   private readonly pump: GainNode;
   private readonly drums: GainNode;
-  private readonly hall: GainNode;
   private readonly echoes: GainNode;
-  /** Much larger than the hall. What goes in here sounds as if it came from far above. */
+  /** One huge hall. What goes in here sounds as if it came from far away. */
   private readonly space: GainNode;
   private readonly piano: Tone[];
   private readonly guitar: Tone[];
@@ -108,9 +87,7 @@ export class Music {
   private next: number;
   /** Level of the running bar. Changes only between bars. */
   private level = 0;
-  private piece: Piece;
-  /** The slow piece plays instead of the techno. Changes only between chords. */
-  private night = true;
+  private pattern: Beat;
   private now: Chord = NIGHTS[0]![0]!;
   /** What piano and guitar play over eight bars. */
   private phrase: Note[] = [];
@@ -125,22 +102,17 @@ export class Music {
     this.noise = buffer(context, 2, () => chance() * 2 - 1);
     this.piano = pianoNotes(context, chance);
     this.guitar = guitarNotes(context, chance);
-    this.piece = PIECES[0]!;
+    this.pattern = BEATS[0]!;
     this.next = context.currentTime + 0.1;
     this.grid = this.filter('lowpass', 17_000, 0.4);
     this.grid.connect(out);
     this.pump = this.gain(1, this.grid);
     this.drums = this.gain(1, this.grid);
 
-    const room = context.createConvolver();
-    room.buffer = hallSound(context, chance);
-    this.hall = this.gain(1, room);
-    room.connect(this.gain(0.5, this.pump));
-
-    const above = context.createConvolver();
-    above.buffer = hallSound(context, chance, 4, 1.1);
-    this.space = this.gain(1, above);
-    above.connect(this.gain(0.45, this.pump));
+    const hall = context.createConvolver();
+    hall.buffer = hallSound(context, chance, 4, 1.1);
+    this.space = this.gain(1, hall);
+    hall.connect(this.gain(0.45, this.pump));
 
     // Two echoes that throw the sound from side to side, darker each time.
     this.echoes = this.gain(1);
@@ -153,7 +125,7 @@ export class Music {
     this.echoes.connect(left).connect(right).connect(dull).connect(thin).connect(back).connect(left);
     left.connect(this.side(-0.75, this.pump));
     right.connect(this.side(0.75, this.pump));
-    right.connect(this.gain(0.35, this.hall));
+    right.connect(this.gain(0.35, this.space));
 
     this.dust();
   }
@@ -168,26 +140,24 @@ export class Music {
       this.next += missed * STEP_SECONDS;
     }
     while (this.next < until) {
-      this.play(this.step, this.next + (this.step % 2) * SWING * STEP_SECONDS);
+      this.play(this.step, this.next);
       this.step++;
       this.next += STEP_SECONDS;
     }
   }
 
   private play(step: number, time: number): void {
-    const { mood, piece } = this;
+    const { mood } = this;
     const bar = Math.floor(step / STEPS);
     const inPiece = bar % PIECE_BARS;
     const inBar = step % STEPS;
     if (inBar === 0) {
       this.level = levelOf(mood);
-      if (inPiece === 0) this.piece = PIECES[Math.floor(bar / PIECE_BARS) % PIECES.length]!;
+      const round = Math.floor(bar / PIECE_BARS);
+      this.pattern = BEATS[round % BEATS.length]!;
       if (bar % 4 === 0) {
-        this.night = this.level < ENTERS.kick;
-        const night = NIGHTS[Math.floor(bar / PIECE_BARS) % NIGHTS.length]!;
-        this.now = this.night ? night[Math.floor(inPiece / PHRASE_BARS)]! : this.piece.chords[Math.floor(bar / 4) % this.piece.chords.length]!;
-        if (this.night) this.wave(this.now, time, reachOf(inPiece));
-        else this.pad(this.now, time);
+        this.now = NIGHTS[round % NIGHTS.length]![Math.floor(inPiece / PHRASE_BARS)]!;
+        this.wave(this.now, time, reachOf(inPiece));
       }
       if (bar % PHRASE_BARS === 0) this.phrase = phrase(this.chance);
     }
@@ -201,65 +171,32 @@ export class Music {
     }
     this.grid.frequency.setTargetAtTime(open, time, 0.3);
 
-    // When the drums rest, the piano comes back for a moment.
-    if (this.night || (resting && level >= ENTERS.kick)) this.speak(step % (STEPS * PHRASE_BARS), time);
-    if (this.night) this.throb(inBar, time, inPiece);
+    // When the drums rest, piano and guitar come back for a moment.
+    if (level < ENTERS.solo || resting) this.speak(step % (STEPS * PHRASE_BARS), time);
+    if (level < ENTERS.pulse) this.throb(inBar, time, inPiece);
     else this.echo(step, time);
     // Wind that rises before the drums come back.
-    if (resting && inPiece === PIECE_BARS - 2 && inBar === 0 && level > ENTERS.kick) this.rise(time, STEP_SECONDS * STEPS * 2);
-    if (level >= ENTERS.choir && !fight && inBar === 6 && bar % 4 === (inPiece < 32 ? 1 : 3)) this.choir(this.now, time, inPiece % 8 < 4);
+    if (resting && inPiece === PIECE_BARS - 2 && inBar === 0 && level >= ENTERS.heart) this.rise(time, STEP_SECONDS * STEPS * 2);
 
-    const drums = !resting;
+    const { pattern } = this;
     const s = step % 32;
-    // The last beat of eight bars is left open.
-    const hole = bar % 8 === 7 && inBar >= 12;
-    if (drums && level >= ENTERS.kick && !hole) {
-      const hard = at(level >= ENTERS.four || fight ? FOUR : piece.kick, s);
-      if (hard) this.kick(time, hard * (0.78 + level * 0.22));
+    if (level >= ENTERS.pulse && (!resting || inPiece < PIECE_BARS - 4)) this.pulse(at(pattern.pulse, s), this.now.root, time, bar % 4 + inBar / STEPS);
+    if (resting) return;
+    // The first moment of a chord is the heaviest.
+    if (step % (STEPS * PHRASE_BARS) === 0 && level >= ENTERS.drums) this.drum(time, 0.9, 0.6, 0);
+    if (level >= ENTERS.heart) {
+      const hard = at(pattern.heart, s);
+      if (hard) this.beat(time, hard * (0.7 + level * 0.3));
     }
-    if (level >= ENTERS.bass && (drums || inPiece < PIECE_BARS - 4)) this.bass(piece.bass[s]!, this.now.root, time, inPiece);
-    if (level >= ENTERS.shaker) {
-      const soft = resting ? 0.4 : 1;
-      this.hit('hat', time, [0.42, 0.2, 0.62, 0.26][inBar % 4]! * soft * (0.75 + this.chance() * 0.35) * (0.9 + level * 0.9), 0.94 + this.chance() * 0.12, 0.25);
-    }
-    if (!drums) return;
-    if (level >= ENTERS.wood && at(piece.wood, s) && this.chance() < 0.86) this.hit('wood', time, at(piece.wood, s) * 0.42, [1, 1.19, 0.89][Math.floor(this.chance() * 3)]!, -0.4, 0.4);
-    if (level >= ENTERS.clap && at(piece.clap, s)) this.hit('clap', time, at(piece.clap, s) * 1.05, 1, 0, 0.35);
-    if (level >= ENTERS.open && inBar % 4 === 2) this.hit('open', time, 0.75, 1, 0.2);
-    if (level >= ENTERS.ride && inBar % 2 === 0) this.hit('ride', time, inBar % 4 === 2 ? 0.55 : 0.32, 1, -0.3);
-    if (level >= ENTERS.stab && [3, 6, 11, 14].includes(inBar) && (bar % 2 === 0 || fight)) this.stab(this.now, time, inBar);
-    if (level >= ENTERS.clap && bar % 8 === 7 && inBar >= 8) this.hit('snare', time, 0.08 + (inBar - 8) * 0.045, 1 + (inBar - 8) * 0.02, 0, 0.2);
+    // Like a clock in the next room.
+    if (level >= ENTERS.tick && inBar % 4 === 2) this.hit('tick', time, 0.1 + level * 0.12, inBar % 8 === 2 ? 1 : 0.88, 0.3, 0.3);
+    const build = level >= ENTERS.build && bar % PHRASE_BARS >= PHRASE_BARS - 2;
+    const struck = level >= ENTERS.drums ? at(fight ? WAR : build ? BUILD : pattern.drums, s) : 0;
+    if (struck) this.drum(time, struck * (build && !fight ? 0.3 + s * 0.012 : 0.45 + level * 0.25), [1, 0.8, 1.12][Math.floor(this.chance() * 3)]!, this.chance() - 0.5);
+    if (level >= ENTERS.horns && inBar === 0 && bar % 2 === 0) this.horns(this.now, time, bar % 4 === 0);
   }
 
-  /** Wide and slow. Fades into the next one. */
-  private pad({ root, notes }: Chord, time: number): void {
-    const length = STEP_SECONDS * STEPS * 4;
-    const end = time + length + 2.4;
-    const dark = this.filter('lowpass', 380, 0.8);
-    const bright = 900 + this.level * 1900;
-    dark.frequency.setValueAtTime(320, time);
-    dark.frequency.linearRampToValueAtTime(bright, time + length * 0.6);
-    dark.frequency.linearRampToValueAtTime(320, end);
-    const loud = this.gain(0);
-    loud.gain.setValueAtTime(0, time);
-    loud.gain.linearRampToValueAtTime(0.1 - this.level * 0.012, time + 2.2);
-    loud.gain.setValueAtTime(0.1 - this.level * 0.012, time + length);
-    loud.gain.linearRampToValueAtTime(0, end);
-    dark.connect(loud);
-    loud.connect(this.pump);
-    loud.connect(this.gain(0.8, this.hall));
-    notes.forEach((note, i) => {
-      for (const side of [-1, 1]) this.voice('sawtooth', note, time, end, this.side(side * (0.3 + i * 0.18), dark), side * (5 + i));
-    });
-    // The hum of a transformer under it.
-    const hum = this.gain(0, this.pump);
-    hum.gain.setValueAtTime(0, time);
-    hum.gain.linearRampToValueAtTime(this.level < ENTERS.bass ? 0.09 : 0.02, time + 2);
-    hum.gain.linearRampToValueAtTime(0, end);
-    this.voice('triangle', root + 12, time, end, hum);
-  }
-
-  /** The slow piece: a deep wave that rolls in and out over four bars. The further the piece has reached, the more it opens. */
+  /** A deep wave that rolls in and out over four bars. The further the piece has reached, the more it opens. */
   private wave({ root, notes, high }: Chord, time: number, reach: number): void {
     const length = STEP_SECONDS * STEPS * 4;
     const end = time + length + 3;
@@ -274,9 +211,9 @@ export class Music {
     };
     const dark = this.filter('lowpass', 150, 2.2);
     dark.frequency.setValueAtTime(150, time);
-    dark.frequency.exponentialRampToValueAtTime(520 + reach * 900, crest);
+    dark.frequency.exponentialRampToValueAtTime(520 + reach * 900 + this.level * 500, crest);
     dark.frequency.exponentialRampToValueAtTime(150, end);
-    const loud = swell(end, 0.1);
+    const loud = swell(end, 0.1 + this.level * 0.07);
     dark.connect(loud);
     loud.connect(this.pump);
     loud.connect(this.gain(0.5, this.space));
@@ -284,7 +221,7 @@ export class Music {
       for (const side of [-1, 1]) this.voice('sawtooth', note, time, end, this.side(side * (0.15 + i * 0.25), dark), side * (6 + i * 2));
     });
     // The ground: a clean low note, and a rumble as from far away.
-    const ground = swell(end, 0.12);
+    const ground = swell(end, this.level < ENTERS.pulse ? 0.12 : 0.04);
     ground.connect(this.pump);
     this.voice('triangle', root + 12, time, end, ground);
     this.voice('sine', root, time, end, ground);
@@ -294,15 +231,24 @@ export class Music {
     rumble.connect(this.filter('lowpass', 95, 0.7)).connect(this.gain(1.1, ground));
     rumble.start(time);
     rumble.stop(end);
+    // Strings join as the base grows, and lean into each wave.
+    if (this.level >= ENTERS.strings) {
+      const bows = this.filter('lowpass', 900 + this.level * 1500, 0.4);
+      const strings = swell(end, 0.014 + this.level * 0.026);
+      bows.connect(strings);
+      strings.connect(this.gain(0.7, this.pump));
+      strings.connect(this.gain(0.8, this.space));
+      for (const [i, note] of [notes[2]! + 12, high[1]!, high[3]!].entries()) for (const cents of [-9, 9]) this.voice('sawtooth', note, time, end, this.side((i - 1) * 0.6 + cents / 40, bows), cents);
+    }
     // The sky opens only in the second half of the piece.
-    if (reach < 0.4 || !high) return;
+    if (reach < 0.4) return;
     const sky = swell(end, 0.012 * reach);
     sky.connect(this.gain(0.4, this.pump));
     sky.connect(this.space);
     for (const [i, note] of [high[1]!, high[3]!, high[4]!].entries()) for (const cents of [-7, 7]) this.voice('triangle', note + 12, time, end, this.side((i - 1) * 0.8, sky), cents);
   }
 
-  /** A low pulse under the slow piece, like something large that is running underground. */
+  /** A low pulse under the waves, like something large that is running underground. */
   private throb(inBar: number, time: number, inPiece: number): void {
     const loud = at('x..o..x...o.x...', inBar) * pulseLevel(inPiece);
     if (!loud) return;
@@ -319,7 +265,7 @@ export class Music {
 
   /** Piano and guitar, one after the other. The last note of the piano goes out and is answered, much later and from far away. */
   private speak(step: number, time: number): void {
-    const { root, notes, high = notes.map((note) => note + 12) } = this.now;
+    const { root, notes, high } = this.now;
     for (const { on, step: due, pick, loud, last } of this.phrase) {
       // Nobody plays exactly on time.
       const when = time + this.chance() * 0.025;
@@ -360,88 +306,82 @@ export class Music {
   /** Short notes that wander through the chord and leave a trail. */
   private echo(step: number, time: number): void {
     if (this.wait-- > 0) return;
-    const { echo } = this.piece;
+    const { echo } = this.pattern;
     this.wait = echo[this.turn % echo.length]! - 1;
     const { notes } = this.now;
     const pick = [0, 2, 1, 3, 2, 0, 3, 1, 2][this.turn % 9]!;
-    const high = this.turn % 7 === 3 ? 12 : 0;
     this.turn++;
     // Early on it stays sparse.
-    if (this.chance() > 0.55 + this.level * 0.45) return;
+    if (this.chance() > 0.4 + this.level * 0.45) return;
     // Opens and closes slowly, over sixteen bars.
     const wave = 0.5 - 0.5 * Math.cos((step / (STEPS * 16)) * 2 * Math.PI);
-    const top = 800 + wave * 2400 + this.level * 1400;
-    const tone = this.filter('lowpass', top, 6);
+    const top = 380 + wave * 800 + this.level * 700;
+    const tone = this.filter('lowpass', top, 4);
     tone.frequency.setValueAtTime(top * 2.2, time);
     tone.frequency.exponentialRampToValueAtTime(top * 0.5, time + 0.16);
-    const loud = this.pluck(time, 0.15 + this.level * 0.07, 0.24);
+    const loud = this.pluck(time, 0.12 + this.level * 0.06, 0.34);
     tone.connect(loud);
     loud.connect(this.pump);
-    loud.connect(this.gain(0.75, this.echoes));
-    this.voice('sawtooth', notes[pick]! + 12 + high, time, time + 0.3, tone, -4);
-    this.voice('square', notes[pick]! + high, time, time + 0.3, tone, 4);
+    loud.connect(this.gain(0.7, this.echoes));
+    this.voice('sawtooth', notes[pick]! + 12, time, time + 0.4, tone, -5);
+    this.voice('sawtooth', notes[pick]!, time, time + 0.4, tone, 5);
   }
 
-  private bass(sign: string, root: number, time: number, inPiece: number): void {
-    if (sign === '.') return;
-    const note = root + Number(sign) + (sign === '8' ? 4 : sign === '5' ? 2 : 0);
-    const { heat } = this.mood;
-    const hard = Math.max(heat, this.level * 0.5);
-    const long = 0.26;
-    const wave = 0.5 - 0.5 * Math.cos((inPiece / 16) * 2 * Math.PI);
-    const top = 220 + wave * 420 + hard * 1100;
-    const tone = this.filter('lowpass', top, 5 + hard * 7);
-    tone.frequency.setValueAtTime(top * 2.4, time);
+  /** Always the same low note. It opens and closes with the wave above it, which is at its highest a little after half of the four bars. */
+  private pulse(loud: number, root: number, time: number, bar: number): void {
+    if (!loud) return;
+    const hard = Math.max(this.mood.heat, this.level * 0.5);
+    const long = 0.24;
+    const wave = 0.5 - 0.5 * Math.cos((bar / 4) * 2 * Math.PI);
+    const top = 130 + wave * 420 + hard * 700;
+    const tone = this.filter('lowpass', top, 3 + hard * 4);
+    tone.frequency.setValueAtTime(top * 1.8, time);
     tone.frequency.exponentialRampToValueAtTime(top * 0.6, time + long * 0.8);
-    const loud = this.pluck(time, 0.15, long);
-    tone.connect(this.rough(1 + hard * 3)).connect(loud).connect(this.pump);
-    this.voice('sawtooth', note + 12, time, time + long + 0.05, tone, -6);
-    this.voice('square', note, time, time + long + 0.05, tone, 6);
+    const gain = this.pluck(time, 0.15 * loud, long);
+    tone.connect(this.rough(1.5 + hard * 3)).connect(gain).connect(this.pump);
+    this.voice('sawtooth', root + 12, time, time + long + 0.05, tone, -7);
+    this.voice('sawtooth', root + 12, time, time + long + 0.05, tone, 7);
     // The low end stays clean.
-    this.voice('sine', note, time, time + long + 0.05, this.pluck(time, 0.2, long + 0.02, this.pump));
+    this.voice('sine', root, time, time + long + 0.05, this.pluck(time, 0.2 * loud, long + 0.02, this.pump));
   }
 
-  /** Something like a voice that was cut off, saying "oh" or "ah". */
-  private choir({ notes }: Chord, time: number, oh: boolean): void {
+  /** Horns from the far end of a valley: they swell for a bar and fall away. */
+  private horns({ root }: Chord, time: number, high: boolean): void {
+    const { heat } = this.mood;
+    const bar = STEP_SECONDS * STEPS;
+    const end = time + bar * 1.9;
+    const tone = this.filter('lowpass', 120, 1.5);
+    tone.frequency.setValueAtTime(120, time);
+    tone.frequency.exponentialRampToValueAtTime(520 + heat * 900, time + bar * 0.8);
+    tone.frequency.exponentialRampToValueAtTime(110, end);
     const loud = this.gain(0);
     loud.gain.setValueAtTime(0, time);
-    loud.gain.linearRampToValueAtTime(0.7, time + 0.05);
-    loud.gain.setValueAtTime(0.7, time + STEP_SECONDS * 3);
-    loud.gain.linearRampToValueAtTime(0, time + STEP_SECONDS * 3.6);
-    loud.connect(this.gain(0.35, this.pump));
-    loud.connect(this.gain(0.8, this.hall));
-    loud.connect(this.gain(0.6, this.echoes));
-    for (const [hz, share] of oh ? [[430, 0.5], [820, 0.35], [2500, 0.06]] as const : [[760, 0.5], [1180, 0.34], [2650, 0.1]] as const) {
-      const mouth = this.filter('bandpass', hz, 9);
-      mouth.connect(this.gain(share, loud));
-      for (const note of [notes[1]!, notes[3]!]) for (const side of [-9, 9]) this.voice('sawtooth', note, time, time + STEP_SECONDS * 4, mouth, side);
-    }
-  }
-
-  /** Short, rough chord for fights. */
-  private stab({ notes }: Chord, time: number, inBar: number): void {
-    const { heat } = this.mood;
-    const tone = this.filter('bandpass', 700 + heat * 900 + inBar * 40, 1.4);
-    const loud = this.pluck(time, 0.13 + heat * 0.14, 0.15);
-    tone.connect(this.rough(3)).connect(loud);
+    loud.gain.linearRampToValueAtTime(0.09 + heat * 0.1, time + bar * 0.7);
+    loud.gain.linearRampToValueAtTime(0, end);
+    tone.connect(this.rough(2)).connect(loud);
     loud.connect(this.pump);
-    loud.connect(this.gain(0.4, this.echoes));
-    for (const note of notes.slice(0, 3)) this.voice('sawtooth', note, time, time + 0.18, tone, note % 2 ? 8 : -8);
+    loud.connect(this.gain(0.6, this.space));
+    for (const note of [12, 19, high ? 24 : 26]) for (const cents of [-8, 8]) this.voice('sawtooth', root + note, time, end, tone, cents);
   }
 
-  private kick(time: number, loud: number): void {
-    this.hit('kick', time, loud * 0.62);
-    this.pump.gain.setTargetAtTime(0.3, time, 0.006);
-    this.pump.gain.setTargetAtTime(1, time + 0.07, 0.085);
+  /** One beat of the heart. Everything else gives way a little. */
+  private beat(time: number, loud: number): void {
+    this.hit('heart', time, loud * 0.46, 1, 0, 0.08);
+    this.pump.gain.setTargetAtTime(0.65, time, 0.015);
+    this.pump.gain.setTargetAtTime(1, time + 0.1, 0.16);
   }
 
-  private hit(name: Hit, time: number, loud: number, pace = 1, side = 0, wet = 0): void {
+  private drum(time: number, loud: number, pace: number, side: number): void {
+    this.hit('drum', time, loud * 0.5, pace * (0.98 + this.chance() * 0.04), side, 0.5);
+  }
+
+  private hit(name: Hit, time: number, loud: number, pace = 1, side = 0, far = 0): void {
     const source = this.context.createBufferSource();
     source.buffer = this.hits[name];
     source.playbackRate.value = pace;
     const gain = this.gain(loud, side ? this.side(side, this.drums) : this.drums);
     source.connect(gain);
-    if (wet) gain.connect(this.gain(wet, this.hall));
+    if (far) gain.connect(this.gain(far, this.space));
     source.start(time);
   }
 
@@ -457,7 +397,7 @@ export class Music {
     loud.gain.exponentialRampToValueAtTime(0.16, time + seconds * 0.95);
     loud.gain.linearRampToValueAtTime(0, time + seconds);
     source.connect(tone).connect(loud);
-    loud.connect(this.gain(0.5, this.hall));
+    loud.connect(this.gain(0.5, this.space));
     source.start(time);
     source.stop(time + seconds);
   }

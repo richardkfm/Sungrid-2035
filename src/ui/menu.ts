@@ -246,7 +246,7 @@ export class Menu {
         el('p', {}, `Haulers collect scrap by themselves. Wrecks of vehicles and buildings are worth ${rules.match.unitWreckPermille / 10}% and ${rules.match.buildingWreckPermille / 10}% of the price, and Haulers can fetch that too. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.`)),
       line(window.matchMedia('(pointer: coarse)').matches ? 'Touch' : 'Mouse and keys', el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
       line('Music',
-        el('p', {}, 'The slow music in the menus and at the start of a match is inspired by the music of Jameson Nathan Jones. It was written for this game, and he had no part in it.')));
+        el('p', {}, 'The music is inspired by the music of Jameson Nathan Jones. It was written for this game, and he had no part in it.')));
   }
 
   private showSettings(back: () => void, inMatch = false): void {

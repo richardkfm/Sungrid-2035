@@ -267,7 +267,7 @@ To try online play alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `
 
 ## Credits
 
-The slow music in the menus and at the start of a match is inspired by the music of [Jameson Nathan Jones](https://jamesonnathanjones.bandcamp.com), above all by "Abandoned" from *Signals, Vol. II*. It was written for this game: no recording, melody or chord sequence was taken from his work, and he had no part in it.
+The music is inspired by the music of [Jameson Nathan Jones](https://jamesonnathanjones.bandcamp.com), above all by "Abandoned" from *Signals, Vol. II*. It was written for this game: no recording, melody or chord sequence was taken from his work, and he had no part in it.
 
 ## Licence
 
