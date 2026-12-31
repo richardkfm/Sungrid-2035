@@ -19,6 +19,10 @@ export interface Volumes {
 /** The music is planned this far ahead, so that a slow picture never makes it stumble. */
 const AHEAD_SECONDS = 0.45;
 const PLAN_EVERY_MS = 100;
+/** Evens out the recordings and the music, so that with the usual settings a voice stands just above the music. */
+const LOUD = { units: 0.65, news: 0.8, music: 1.4 };
+/** What is left of the music while somebody speaks. */
+const BEHIND_VOICES = 0.6;
 
 interface Buses {
   effects: GainNode;
@@ -86,10 +90,10 @@ export class Sound {
     if (!buses || !context) return;
     const set = (bus: GainNode, value: number) => bus.gain.setTargetAtTime(value, context.currentTime, 0.05);
     set(buses.effects, volume);
-    set(buses.units, voices * 1.5);
-    set(buses.news, voices * 1.7);
+    set(buses.units, voices * LOUD.units);
+    set(buses.news, voices * LOUD.news);
     // Squared, because the lower half of the slider would otherwise hardly differ. Nobody wants to hear it from another tab.
-    set(buses.music, this.hidden ? 0 : music ** 2 * 1.1);
+    set(buses.music, this.hidden ? 0 : music ** 2 * LOUD.music);
   }
 
   /** The page went into the background or came back. */
@@ -241,7 +245,7 @@ export class Sound {
     source.start(0, Math.max(0, start / 1000 - 0.03), length / 1000 + 0.07);
     this.heard.unshift(name);
     this.heard.length = Math.min(this.heard.length, 20);
-    if (this.volumes.voices > 0) this.makeRoom(this.buses!.behind, 0.5, length / 1000);
+    if (this.volumes.voices > 0) this.makeRoom(this.buses!.behind, BEHIND_VOICES, length / 1000);
     return { source, long: length / 1000 };
   }
 
