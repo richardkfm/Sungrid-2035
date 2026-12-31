@@ -1,13 +1,17 @@
 // Start screen, pause menu, help and the end of a match.
 import { choices, levels, rules } from '../data/index.ts';
-import { readOptions, sameOptions, USUAL, type MatchOptions } from '../data/options.ts';
+import { readOptions, USUAL, type MatchOptions } from '../data/options.ts';
 import type { LevelId, SpeedId } from '../data/validate.ts';
 import { NAME_LENGTH } from '../net/wire.ts';
 import type { Quality } from '../render/scene.ts';
 import type { FactionId } from '../sim/types.ts';
 import type { PlayerView } from '../sim/view.ts';
-import logo from './brand/logo.svg';
+import mark from './brand/mark.svg';
 import { el, storage } from './dom.ts';
+import { icon } from './icons.ts';
+import assembly from './prints/assembly.webp';
+import consortium from './prints/consortium.webp';
+import town from './prints/town.webp';
 import { clock } from './words.ts';
 
 export interface Settings {
@@ -30,6 +34,8 @@ export interface Settings {
   name: string;
 }
 
+/** Line prints of the two sides, made by tools/prints. */
+const POSTERS: Record<FactionId, string> = { consortium, assembly };
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
 // The guide was once turned off under a key of its own. Whoever did that keeps it off.
@@ -80,13 +86,16 @@ export class Menu {
   /** The game has stopped for good; only a reload helps. */
   failed = false;
 
-  private settingsOpen = false;
-
   /** What the open menu of an online match says about the connection. */
   private saysWaiting: boolean | undefined;
 
   get open(): boolean {
     return !this.root.hidden;
+  }
+
+  /** Whether nothing of the match can be seen behind it, so that nobody has to draw it. */
+  get covers(): boolean {
+    return this.open && !this.root.classList.contains('pause');
   }
 
   hide(): void {
@@ -95,58 +104,55 @@ export class Menu {
   }
 
   showStart(): void {
-    const [own, about] = [el('p.about', { role: 'status' }), el('p.about', { role: 'status' })];
+    const { faction, level } = this.settings;
+    this.show('start',
+      sky(),
+      el('h1', {}, 'Sungrid ', el('br'), '2035'),
+      el('img.mark', { src: mark, alt: '' }),
+      el('p.lead', {}, 'Two companies, one valley. ', el('br'), 'Build the grid that powers it.'),
+      el('div.begin', {},
+        this.go('New match', () => this.showNewMatch(), `${rules.factions[faction].name} against ${levels[level].name}`),
+        el('nav.list', { 'aria-label': 'Start' },
+          this.item('Play online', () => this.onOnline?.(), 'Invite somebody with a link'),
+          this.item('How to play', () => this.showHelp(() => this.showStart()), 'Win by holding the whole grid'),
+          this.item('Settings', () => this.showSettings(() => this.showStart()), 'Picture, sound, controls'))));
+  }
+
+  private showNewMatch(): void {
+    const about = el('p.about', { role: 'status' });
+    const against = el('p', { role: 'status' });
     const tell = () => {
-      const { faction, level, options } = this.settings;
-      own.textContent = rules.factions[faction].about;
-      about.textContent = `Leads the ${rules.factions[otherFaction(faction)].name}. ${levels[level].about}${sameOptions(options, USUAL) ? '' : ' You changed the match options in the settings.'}`;
+      const { faction, level } = this.settings;
+      about.textContent = rules.factions[faction].about;
+      against.textContent = `${levels[level].name} leads the ${rules.factions[otherFaction(faction)].name}. ${levels[level].about}`;
     };
     tell();
-    const factions = this.factionChoice(this.settings.faction, (faction) => {
-      this.settings.faction = faction;
+    const keep = (change: Partial<Settings>) => {
+      Object.assign(this.settings, change);
       this.save();
       tell();
-    });
-    const list = choice('levels', 'Opponent', Object.keys(levels) as LevelId[], (id) => levels[id].name, this.settings.level, (id) => {
-      this.settings.level = id;
-      this.save();
-      tell();
-    });
-    const options = this.optionChoice(this.settings.options, (chosen) => {
-      this.settings.options = chosen;
-      this.save();
-      tell();
-    });
-    const settings = el('div.more', {}, options, this.settingsRow(false), el('a', { href: './art-scene/index.html' }, 'Look at the art scene'));
-    settings.hidden = !this.settingsOpen;
-    const toggle = this.button('Settings', () => {
-      this.settingsOpen = !this.settingsOpen;
-      settings.hidden = !this.settingsOpen;
-      toggle.setAttribute('aria-expanded', String(this.settingsOpen));
-      // On a low screen they open below the edge.
-      if (this.settingsOpen) settings.scrollIntoView({ block: 'nearest' });
-    });
-    toggle.setAttribute('aria-expanded', String(this.settingsOpen));
-    this.show('start',
-      el('div.title', {}, el('h1', {}, el('img', { src: logo, alt: 'Sungrid 2035' })), el('p.lead', {}, 'Two companies, one valley. Build the grid that powers it.')),
-      el('div.begin', {},
-        factions, own, list, about,
-        this.button('Start match', () => this.onStart?.(this.settings.level), 'primary'),
-        el('div.row', {}, this.button('Play online', () => this.onOnline?.()), this.button('How to play', () => this.showHelp(() => this.showStart())), toggle),
-        settings));
+    };
+    const posters = choice('posters', 'You lead', Object.keys(rules.factions) as FactionId[], (id) => rules.factions[id].name, this.settings.faction, (faction) => keep({ faction }));
+    [...posters.querySelectorAll('button')].forEach((b, i) => b.prepend(el('img', { src: Object.values(POSTERS)[i]!, alt: '' })));
+    const options = this.optionChoice(this.settings.options, (chosen) => keep({ options: chosen }));
+    options.prepend(choice('level', 'Opponent', Object.keys(levels) as LevelId[], (id) => levels[id].name, this.settings.level, (level) => keep({ level })));
+    this.show('setup', this.back(() => this.showStart()), posters, about, options,
+      el('div.foot', {}, against, this.go('Start match', () => this.onStart?.(this.settings.level))));
   }
 
   /** `waiting`: the other player cannot be reached right now, so nobody can give up. */
   showPause(online = false, waiting = false): void {
+    const again = () => this.showPause(online, waiting);
     this.show('pause',
       el('h1', {}, online ? 'Menu' : 'Paused'),
       ...(online ? [el('p.lead', {}, waiting ? 'The match is waiting for the other player.' : 'The match goes on while this is open.')] : []),
-      el('div.column', {},
-        this.button('Continue', () => this.onResume?.(), 'primary'),
-        this.button('How to play', () => this.showHelp(() => this.showPause(online, waiting))),
-        waiting ? this.button('End the match without a result', () => this.onAbandon?.()) : this.button('Give up', () => this.onGiveUp?.()),
-        this.button(online ? 'Give up and leave' : 'Leave to start screen', () => this.onQuit?.())),
-      this.settingsRow(true));
+      el('div.begin', {},
+        this.go('Continue', () => this.onResume?.()),
+        el('div.list', {},
+          this.item('How to play', () => this.showHelp(again)),
+          this.item('Settings', () => this.showSettings(again, true)),
+          waiting ? this.item('End the match without a result', () => this.onAbandon?.()) : this.item('Give up', () => this.onGiveUp?.()),
+          this.item(online ? 'Give up and leave' : 'Leave to start screen', () => this.onQuit?.()))));
     if (online) this.saysWaiting = waiting;
   }
 
@@ -160,9 +166,9 @@ export class Menu {
     this.show('pause',
       el('h1', {}, `Wait for ${opponent}?`),
       el('p.lead', {}, `The connection to ${opponent} has been gone for a minute. The match can wait as long as you like and goes on when they are back.`),
-      el('div.column', {},
-        this.button('Keep waiting', () => this.onResume?.(), 'primary'),
-        this.button('End the match without a result', () => this.onAbandon?.())));
+      el('div.begin', {},
+        this.go('Keep waiting', () => this.onResume?.()),
+        el('div.list', {}, this.item('End the match without a result', () => this.onAbandon?.()))));
   }
 
   /** `against` ends the sentence about the match, `left` says that the opponent went away. Without a result the connection was lost. */
@@ -175,19 +181,22 @@ export class Menu {
       surrender: won ? (left ? 'The other player left the match.' : 'The enemy gave up.') : 'You gave up.',
     }[result.how];
     const { own, enemy } = view.stats;
-    const line = (label: string, a: number, b: number) => el('tr', {}, el('th', { scope: 'row' }, label), el('td', {}, a.toLocaleString('en')), el('td', {}, b.toLocaleString('en')));
+    const row = (label: string, a: number, b: number) => el('tr', {}, el('th', { scope: 'row' }, label), el('td', {}, a.toLocaleString('en')), el('td', {}, b.toLocaleString('en')));
     this.show(won ? 'won' : 'lost',
-      el('h1', {}, !result ? 'No result' : won ? 'Victory' : 'Defeat'),
-      el('p.lead', {}, `${how} ${clock(view.tick)} minutes, ${against}.`),
-      el('table', {}, el('tr', {}, el('td'), el('th', {}, 'You'), el('th', {}, 'Enemy')),
-        line('Credits from scrap', own.earned, enemy.earned), line('Of these from wrecks', own.salvaged, enemy.salvaged), line('Credits from energy', Math.floor(own.milliSold / 1000), Math.floor(enemy.milliSold / 1000)), line('Credits from Data Centres', Math.floor(own.milliRented / 1000), Math.floor(enemy.milliRented / 1000)), line('Units lost', own.unitsLost, enemy.unitsLost), line('Buildings lost', own.lost, enemy.lost)),
-      ...more,
-      el('div.row', {}, this.button('Play again', again, 'primary'), this.button('Start screen', () => this.onQuit?.())));
+      el('div.top', {}, sky(),
+        el('h1', {}, !result ? 'No result' : won ? 'Victory' : 'Defeat'),
+        el('p.lead', {}, how),
+        el('p', {}, `${clock(view.tick)} minutes, ${against}`)),
+      el('table', {}, el('tr', {}, el('td'), el('th', { scope: 'col' }, 'You'), el('th', { scope: 'col' }, 'Enemy')),
+        row('Credits from scrap', own.earned, enemy.earned), row('Of these from wrecks', own.salvaged, enemy.salvaged), row('Credits from energy', Math.floor(own.milliSold / 1000), Math.floor(enemy.milliSold / 1000)), row('Credits from Data Centres', Math.floor(own.milliRented / 1000), Math.floor(enemy.milliRented / 1000)), row('Units lost', own.unitsLost, enemy.unitsLost), row('Buildings lost', own.lost, enemy.lost)),
+      el('div.foot', {}, ...more, this.button('Start screen', () => this.onQuit?.()), this.go('Play again', again)));
   }
 
   showFailure(message: string): void {
     this.failed = true;
-    this.show('lost', el('h1', {}, 'The game stopped'), el('p.lead', {}, `Something went wrong: ${message}`), this.button('Reload', () => location.reload(), 'primary'));
+    this.show('lost',
+      el('div.top', {}, sky(), el('h1', {}, 'The game stopped'), el('p.lead', {}, `Something went wrong: ${message}`)),
+      el('div.foot', {}, this.go('Reload', () => location.reload())));
   }
 
   private showHelp(back: () => void): void {
@@ -221,72 +230,62 @@ export class Menu {
     ];
     const { hack, weather } = rules.match;
     const seconds = (ticks: number) => ticks / rules.match.ticksPerSecond;
-    this.show('help',
-      el('h1', {}, 'How to play'),
-      el('div.help', {},
-        el('div', {},
-          el('h2', {}, 'Winning'),
-          el('p', {}, `Win with a Grid Lockdown: charge as much as six full Battery Halls hold, and keep it for ${LOCKDOWN_SECONDS} seconds. With more halls you get there sooner. The enemy sees it coming from half charge on, so protect them with Gun Turrets. The match options in the settings can turn it off. A side also loses when all its buildings that make units are gone: Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars.`),
-          el('h2', {}, 'The grid'),
-          el('p', {}, 'Every building joins the grid through underground cables, best through a hub: the large Switchyard of the Consortium, or the small Grid Nodes of the Assembly. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only hub and everything it joined goes dark, then falls apart into islands. Factories stand still without power.'),
-          el('h2', {}, 'Sources'),
-          el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. The Assembly's Wind Turbines give less, but most of it under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`),
-          el('h2', {}, 'Bank or sell'),
-          el('p', {}, `Surplus power charges your batteries, for the clouds or for a Grid Lockdown. With a Grid Link you can sell it instead, up to ${rules.buildings.gridLink!.exportKw! / 1000} MW. A MW brings ${rules.match.market.clearCredits} Credits a minute in the sun and ${rules.match.market.cloudCredits} under clouds, and less when you and the enemy sell a lot. The Grid Link goes on a connection point outside the base. What is already stored cannot be sold.`),
-          el('h2', {}, 'Data Centre'),
-          el('p', {}, `It comes after the Vehicle Works, earns ${rules.buildings.dataCentre!.earnsPerMinute} Credits a minute and steers the advanced units: the Rail Tank and the Swarm of the Consortium, which needs a Swarm Hangar, and the Swarm Truck of the Assembly. Without its power none can be built, and those you have shoot half as often. Swarms are stopped by Lasers, turrets and Jammers. Infantry beats a Rail Tank up close.`),
-          el('p', {}, `It runs one of two programmes, chosen in its panel. Command allows a cyber attack for ${hack.credits} Credits after ${seconds(hack.chargeTicks)} seconds: pick an enemy building you have seen, and it is off for ${seconds(hack.ticks)} seconds, or ${seconds(hack.guardedTicks)} when the enemy has a running Data Centre. Forecast shows clouds ${seconds(weather.earlyWarningTicks)} seconds ahead instead of ${seconds(weather.warningTicks)}.`),
-          el('h2', {}, 'Credits'),
-          el('p', {}, `Haulers collect scrap by themselves. Wrecks of vehicles and buildings are worth ${rules.match.unitWreckPermille / 10}% and ${rules.match.buildingWreckPermille / 10}% of the price, and Haulers can fetch that too. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.`)),
-        el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))),
-      this.button('Back', back, 'primary'));
+    this.spread('help', 'How to play', this.back(back),
+      line('Winning',
+        el('p', {}, `Win with a Grid Lockdown: charge as much as six full Battery Halls hold, and keep it for ${LOCKDOWN_SECONDS} seconds. With more halls you get there sooner. The enemy sees it coming from half charge on, so protect them with Gun Turrets. You can turn it off when you set up a match. A side also loses when all its buildings that make units are gone: Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars.`)),
+      line('The grid',
+        el('p', {}, 'Every building joins the grid through underground cables, best through a hub: the large Switchyard of the Consortium, or the small Grid Nodes of the Assembly. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only hub and everything it joined goes dark, then falls apart into islands. Factories stand still without power.')),
+      line('Sources',
+        el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. The Assembly's Wind Turbines give less, but most of it under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`)),
+      line('Bank or sell',
+        el('p', {}, `Surplus power charges your batteries, for the clouds or for a Grid Lockdown. With a Grid Link you can sell it instead, up to ${rules.buildings.gridLink!.exportKw! / 1000} MW. A MW brings ${rules.match.market.clearCredits} Credits a minute in the sun and ${rules.match.market.cloudCredits} under clouds, and less when you and the enemy sell a lot. The Grid Link goes on a connection point outside the base. What is already stored cannot be sold.`)),
+      line('Data Centre',
+        el('p', {}, `It comes after the Vehicle Works, earns ${rules.buildings.dataCentre!.earnsPerMinute} Credits a minute and steers the advanced units: the Rail Tank and the Swarm of the Consortium, which needs a Swarm Hangar, and the Swarm Truck of the Assembly. Without its power none can be built, and those you have shoot half as often. Swarms are stopped by Lasers, turrets and Jammers. Infantry beats a Rail Tank up close.`),
+        el('p', {}, `It runs one of two programmes, chosen in its panel. Command allows a cyber attack for ${hack.credits} Credits after ${seconds(hack.chargeTicks)} seconds: pick an enemy building you have seen, and it is off for ${seconds(hack.ticks)} seconds, or ${seconds(hack.guardedTicks)} when the enemy has a running Data Centre. Forecast shows clouds ${seconds(weather.earlyWarningTicks)} seconds ahead instead of ${seconds(weather.warningTicks)}.`)),
+      line('Credits',
+        el('p', {}, `Haulers collect scrap by themselves. Wrecks of vehicles and buildings are worth ${rules.match.unitWreckPermille / 10}% and ${rules.match.buildingWreckPermille / 10}% of the price, and Haulers can fetch that too. Select a pile to see what is left in it. When the scrap near your base runs out, a second Salvage Yard further out keeps the money coming.`)),
+      line(window.matchMedia('(pointer: coarse)').matches ? 'Touch' : 'Mouse and keys', el('dl', {}, ...keys.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))));
   }
 
-  private settingsRow(inMatch: boolean): HTMLElement {
+  private showSettings(back: () => void, inMatch = false): void {
     const { settings } = this;
-    const quality = el('select', { id: 'quality' }, ...[['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([v, t]) => el('option', { value: v! }, t!)));
-    quality.value = settings.quality;
-    quality.disabled = inMatch;
-    quality.title = inMatch ? 'Can be changed on the start screen' : 'Medium suits integrated graphics. High needs a graphics card';
-    quality.onchange = () => {
-      settings.quality = quality.value as Quality;
+    const keep = (change: Partial<Settings>) => {
+      Object.assign(settings, change);
       this.save();
+    };
+    const picture = choice('quality', 'Picture', ['low', 'medium', 'high'] as Quality[], (id) => ({ low: 'Low', medium: 'Medium', high: 'High' })[id], settings.quality, (quality) => {
+      keep({ quality });
       location.reload();
-    };
-    const panels = el('select', { id: 'panels' }, el('option', { value: 'sidebar' }, 'Sidebar'), el('option', { value: 'corners' }, 'In the corners'));
-    panels.value = settings.panels;
-    panels.onchange = () => {
-      settings.panels = panels.value as Settings['panels'];
-      this.save();
-    };
-    const loudness = ([['volume', 'Sound'], ['voices', 'Voices'], ['music', 'Music']] as const).map(([id, name]) => {
-      const slider = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings[id]), id });
-      slider.oninput = () => {
-        settings[id] = Number(slider.value);
-        this.save();
-      };
-      return el('label', { for: id }, name, slider);
     });
-    const edge = el('input', { type: 'checkbox', id: 'edge' });
-    edge.checked = settings.edgeScroll;
-    edge.onchange = () => {
-      settings.edgeScroll = edge.checked;
-      this.save();
+    if (inMatch) for (const b of picture.querySelectorAll('button')) b.disabled = true;
+    const panels = line('Build menu', choice('panels', 'Build menu', ['sidebar', 'corners'] as Settings['panels'][], (id) => ({ sidebar: 'Sidebar', corners: 'Corners' })[id], settings.panels, (panels) => keep({ panels })));
+    // A phone has a layout of its own.
+    panels.classList.add('large');
+    const loudness = ([['volume', 'Sound'], ['voices', 'Voices'], ['music', 'Music']] as const).map(([id, name]) => {
+      const slider = el('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(settings[id]), id, 'aria-label': name });
+      const share = el('output', { for: id });
+      const tell = () => {
+        share.textContent = `${Math.round(settings[id] * 100)}%`;
+        slider.style.setProperty('--share', String(settings[id]));
+      };
+      tell();
+      slider.oninput = () => {
+        keep({ [id]: Number(slider.value) });
+        tell();
+      };
+      return line(name, slider, share);
+    });
+    const check = (id: 'guide' | 'edgeScroll' | 'showStats', text: string) => {
+      const box = el('input', { type: 'checkbox', id });
+      box.checked = settings[id];
+      box.onchange = () => keep({ [id]: box.checked });
+      return el('label.check', { for: id }, box, text);
     };
-    const stats = el('input', { type: 'checkbox', id: 'stats' });
-    stats.checked = settings.showStats;
-    stats.onchange = () => {
-      settings.showStats = stats.checked;
-      this.save();
-    };
-    const guide = el('input', { type: 'checkbox', id: 'guide' });
-    guide.checked = settings.guide;
-    guide.onchange = () => {
-      settings.guide = guide.checked;
-      this.save();
-    };
-    return el('div.settings', {},
-      el('label', { for: 'quality' }, 'Picture', quality), el('label.panels', { for: 'panels' }, 'Panels', panels), el('div.loudness', {}, ...loudness), el('label', { for: 'guide' }, guide, 'Show guide'), el('label', { for: 'edge' }, edge, 'Scroll at the screen edge'), el('label', { for: 'stats' }, stats, 'Show frame rate'));
+    this.spread('settings', 'Settings', this.back(back),
+      line('Picture', picture, el('small', {}, inMatch ? 'Can be changed on the start screen' : 'Medium suits integrated graphics. High needs a graphics card')),
+      panels, ...loudness,
+      line('In a match', check('guide', 'Guide'), check('edgeScroll', 'Scroll at the edge'), check('showStats', 'Frame rate')),
+      ...(inMatch ? [] : [line('Models', el('a', { href: './art-scene/index.html' }, 'Look at the art scene'))]));
   }
 
   factionChoice(chosen: FactionId, pick: (faction: FactionId) => void): HTMLElement {
@@ -296,17 +295,11 @@ export class Menu {
   /** Speed, Credits and Grid Lockdown, side by side. */
   optionChoice(chosen: MatchOptions, pick: (options: MatchOptions) => void): HTMLElement {
     let now = chosen;
-    const row = el('div.options', { role: 'group', 'aria-label': 'Match options' });
-    const add = (id: string, label: string, list: [value: string, text: string][], value: string, change: (value: string) => Partial<MatchOptions>) => {
-      const select = el('select', { id }, ...list.map(([v, t]) => el('option', { value: v }, t)));
-      select.value = value;
-      select.onchange = () => pick((now = { ...now, ...change(select.value) }));
-      row.append(el('label', { for: id }, label, select));
-    };
-    add('speed', 'Game speed', Object.entries(choices.speeds).map(([id, { name }]) => [id, name]), chosen.speed, (v) => ({ speed: v as SpeedId }));
-    add('credits', 'Starting Credits', choices.credits.map((c) => [String(c), c.toLocaleString('en')]), String(chosen.credits), (v) => ({ credits: Number(v) }));
-    add('lockdown', 'Grid Lockdown', [['on', 'Wins'], ['off', 'Off']], chosen.lockdown ? 'on' : 'off', (v) => ({ lockdown: v === 'on' }));
-    return row;
+    const change = (part: Partial<MatchOptions>) => pick((now = { ...now, ...part }));
+    return el('div.options', { role: 'group', 'aria-label': 'Match options' },
+      choice('speed', 'Speed', Object.keys(choices.speeds) as SpeedId[], (id) => choices.speeds[id].name, chosen.speed, (speed) => change({ speed })),
+      choice('credits', 'Starting Credits', choices.credits.map(String), (c) => Number(c).toLocaleString('en'), String(chosen.credits), (c) => change({ credits: Number(c) })),
+      choice('lockdown', 'Grid Lockdown', ['on', 'off'], (id) => (id === 'on' ? 'Wins' : 'Off'), chosen.lockdown ? 'on' : 'off', (id) => change({ lockdown: id === 'on' })));
   }
 
   save(): void {
@@ -320,6 +313,35 @@ export class Menu {
     return b;
   }
 
+  /** The one button a screen leads to. */
+  go(text: string, run: () => void, more = ''): HTMLButtonElement {
+    const b = this.button('', run, 'go');
+    b.append(el('span', {}, text), ...(more ? [el('small', {}, more)] : []), icon('go'));
+    b.setAttribute('aria-label', text);
+    if (more) b.setAttribute('aria-description', more);
+    return b;
+  }
+
+  /** A line of a list. */
+  item(text: string, run: () => void, more = ''): HTMLButtonElement {
+    const b = this.button('', run, 'item');
+    b.append(el('span', {}, text), ...(more ? [el('small', {}, more)] : []));
+    b.setAttribute('aria-label', text);
+    if (more) b.setAttribute('aria-description', more);
+    return b;
+  }
+
+  back(run: () => void, text = 'Back'): HTMLButtonElement {
+    const b = this.button('', run, 'back');
+    b.append(icon('back'), text);
+    return b;
+  }
+
+  /** A page with its title on the printed sky, and what it is about beside it. */
+  spread(look: string, title: string, back: HTMLElement, ...children: Node[]): void {
+    this.show(`spread ${look}`, el('div.side', {}, sky(), back, el('h1', {}, title)), el('div.page', {}, ...children));
+  }
+
   show(look: string, ...children: Node[]): void {
     this.saysWaiting = undefined;
     this.root.hidden = false;
@@ -327,6 +349,12 @@ export class Menu {
     this.root.replaceChildren(el('div.sheet', { role: 'dialog' }, ...children));
   }
 }
+
+/** The hill town in front of the sun. */
+const sky = (): HTMLElement => el('div.sky', { 'aria-hidden': 'true' }, el('i'), el('img', { src: town, alt: '' }));
+
+/** A ruled line: what it is about on the left, the rest beside it. */
+export const line = (what: string, ...children: Node[]): HTMLElement => el('div.line', {}, el('h2', {}, what), el('div', {}, ...children));
 
 /** A row of buttons of which one is pressed. */
 function choice<T extends string>(look: string, label: string, ids: T[], name: (id: T) => string, chosen: T, pick: (id: T) => void): HTMLElement {

@@ -2,15 +2,15 @@
 import type { Game, ScrapView } from '../app/game.ts';
 import type { NetState } from '../app/messages.ts';
 import { italy, rules } from '../data/index.ts';
-import { CELL_CM, type BuildingType, type Order } from '../sim/types.ts';
+import { CELL_CM, type BuildingType } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
 import { el, setText } from './dom.ts';
 import { Guide } from './guide.ts';
 import { icon } from './icons.ts';
-import { PowerPanel, effectOf } from './power.ts';
+import { PowerBar, PowerPanel, darkBuildings, effectOf, saleText, soldBy } from './power.ts';
 import type { Sound } from './sound.ts';
-import { ALERT_TONE, BUILD_ORDER, PANEL_KEYS, TRAINERS, TRAIN_ORDER, alertText, clock, megawatts, nameOf, priceText, saleRate } from './words.ts';
+import { ALERT_TONE, BUILD_ORDER, PANEL_KEYS, TRAINERS, TRAIN_ORDER, alertText, clock, megawatts, nameOf, priceText } from './words.ts';
 
 interface Card {
   button: HTMLButtonElement;
@@ -34,11 +34,12 @@ export class Hud {
   private readonly game: Game;
   private readonly sound: Sound;
   private readonly portraits: Map<string, string>;
-  private readonly power = new PowerPanel();
+  private readonly power = new PowerBar();
+  private readonly gridPanel: PowerPanel;
   private readonly numbers: Record<'credits' | 'income' | 'units' | 'time', HTMLElement> = { credits: el('b'), income: el('span'), units: el('b'), time: el('b') };
   /** Ticks and the Credits earned until then. */
   private earnings: [number, number][] = [];
-  private readonly versus = el('div.versus.panel', { title: 'The other player, and how long an order takes to reach both computers' });
+  private readonly versus = el('div.versus', { title: 'The other player, and how long an order takes to reach both computers' });
   private readonly cards = new Map<string, Card>();
   private readonly tabs: Record<'build' | 'train', HTMLButtonElement[]> = { build: [], train: [] };
   private readonly powerButtons: HTMLButtonElement[] = [];
@@ -46,25 +47,22 @@ export class Hud {
   private readonly dock: HTMLElement;
   /** On a small screen the cards are only there while somebody chooses. */
   private dockOpen = false;
-  private readonly tip = el('section.tip.panel', { 'aria-live': 'polite' });
+  private readonly tip = el('section.tip', { 'aria-live': 'polite' });
   /** The card whose details are open, and the parts of them that change. */
   private looking: { type: string; effect: HTMLElement; order: HTMLButtonElement | undefined; undo: HTMLButtonElement | undefined } | undefined;
   /** Buttons for a finger while a building or an attack waits for a place. */
-  private readonly confirm = el('div.confirm.panel');
+  private readonly confirm = el('div.confirm');
   private readonly placeButton = el('button.primary', { type: 'button' }, 'Build here');
   private readonly feed = el('div.feed', { 'aria-live': 'polite' });
-  private readonly chosen = el('section.chosen.panel');
+  private readonly chosen = el('section.chosen');
   private readonly lockdown = el('div.lockdown');
   /** Is there while a cyber attack waits for its target, so that nobody has to look for the Data Centre in a fight. */
   private readonly hack = el('button.hack', { type: 'button', title: 'Choose an enemy building that goes off for a while' }, icon('hack'), `Cyber attack (${rules.match.hack.credits})`);
-  private readonly mode = el('div.mode.panel');
+  private readonly mode = el('div.mode');
   private readonly labels = el('div.labels');
   private readonly banner = el('div.banner', { role: 'status' });
   /** Name of the other player in an online match. */
   opponent: string | undefined;
-  private readonly gridPanel = el('section.grid-panel.panel');
-  private readonly gridList = el('ul');
-  private readonly gridPrice = el('p.price');
   /** Whether the player wants the guide. It is one of the settings. */
   guide = true;
   onGuideOff: (() => void) | undefined;
@@ -72,7 +70,6 @@ export class Hud {
   private guideKey = '';
   private readonly steps = new Guide();
   private chosenKey = '';
-  private gridKey = '';
   /** Parts of the selection panel that change all the time. They are written in place, so no click gets lost. */
   private live: { facts: HTMLElement; health: HTMLElement; training: HTMLElement | undefined } | undefined;
   private refusal = { text: '', until: 0 };
@@ -91,6 +88,7 @@ export class Hud {
     this.game = game;
     this.sound = sound;
     this.portraits = portraits;
+    this.gridPanel = new PowerPanel(game);
     const { numbers, tabs } = this;
     const menu = el('button.menu-button', { type: 'button', title: 'Pause and menu (Esc)', 'aria-label': 'Menu' }, icon('menu'));
     menu.onclick = () => this.onMenu?.();
@@ -98,7 +96,7 @@ export class Hud {
       const b = el('button', { type: 'button', title: tab === 'build' ? 'Buildings (B)' : 'Units (V)' }, icon(tab), tab === 'build' ? 'Build' : 'Train');
       b.onclick = () => {
         this.dockOpen = !(this.dockOpen && game.tab === tab);
-        game.tab = tab;
+        game.open(tab);
         this.look(undefined);
       };
       tabs[tab].push(b);
@@ -124,7 +122,7 @@ export class Hud {
     for (const tab of ['build', 'train'] as const) {
       Object.values(tab === 'build' ? BUILD_ORDER : TRAIN_ORDER).forEach((order) => order.forEach((type) => this.cards.has(type) || this.panels[tab].append(this.card(tab, type))));
     }
-    this.dock = el('aside.dock.panel', { 'aria-label': 'Build and train' }, el('div.tabs', {}, pick('build'), pick('train'), powerView()), this.panels.build, this.panels.train);
+    this.dock = el('aside.dock', { 'aria-label': 'Build and train' }, el('div.tabs', {}, pick('build'), pick('train'), powerView()), this.panels.build, this.panels.train, this.gridPanel.root, this.tip);
     const cancel = el('button', { type: 'button' }, 'Cancel');
     cancel.onclick = () => {
       game.dropTools();
@@ -136,16 +134,13 @@ export class Hud {
     this.placeButton.onclick = () => this.onPlaceHere?.();
     this.confirm.append(cancel, this.placeButton);
     this.confirm.hidden = this.tip.hidden = true;
-    const top = [
-      el('div.money.panel', { title: 'Credits. Haulers and a Grid Link bring more; running Gas Plants use them up' }, numbers.credits, numbers.income),
-      this.power.root,
-      el('div.facts.panel', {}, el('span', { title: 'Units and the most you may have' }, 'Units ', numbers.units), numbers.time, menu),
-    ];
-    this.selectionBox.hidden = this.chosen.hidden = this.gridPanel.hidden = this.guidePanel.hidden = this.lockdown.hidden = this.banner.hidden = this.versus.hidden = true;
-    this.mapSlot.classList.add('panel');
+    const purse = el('section.purse', { 'aria-label': 'Credits, units and time' },
+      el('div.money', { title: 'Credits. Haulers and a Grid Link bring more; running Gas Plants use them up' }, numbers.credits, ' Credits', numbers.income),
+      el('span.count', { title: 'Units and the most you may have' }, numbers.units, ' units'), numbers.time, menu);
+    this.selectionBox.hidden = this.chosen.hidden = this.guidePanel.hidden = this.lockdown.hidden = this.banner.hidden = this.versus.hidden = true;
     // The map and the selection come after the dock, because the open dock hides them on a small screen.
-    this.root.append(this.labels, this.selectionBox, ...top, el('div.left', {}, this.versus, this.lockdown, this.hack, this.feed, this.gridPanel, this.guidePanel), this.mode, this.banner,
-      this.dock, this.mapSlot, this.chosen, this.tip, el('nav.pads', {}, pick('build'), pick('train'), powerView(), army), this.confirm);
+    this.root.append(this.labels, this.selectionBox, el('div.topline', {}, this.power.root, purse), el('div.left', {}, this.versus, this.lockdown, this.hack, this.feed, this.guidePanel), this.mode, this.banner,
+      this.dock, el('div.shelf', {}, this.mapSlot, this.chosen), el('nav.pads', {}, pick('build'), pick('train'), powerView(), army), this.confirm);
     // Clicks on panels must not leave the keyboard focus on a button, or Space would press it again.
     this.root.addEventListener('click', () => (document.activeElement as HTMLElement | null)?.blur());
   }
@@ -163,7 +158,8 @@ export class Hud {
     this.dockOpen = false;
     this.look(undefined);
     this.steps.reset();
-    this.chosenKey = this.gridKey = this.guideKey = '';
+    this.chosenKey = this.guideKey = '';
+    this.gridPanel.reset();
   }
 
   /** With every frame, also while no news comes from the match. `startsIn` counts down to the first tick, in ms. */
@@ -190,7 +186,9 @@ export class Hud {
       // The same news again replaces the older line instead of filling the list.
       for (const old of [...this.feed.children]) if (old.textContent === text) old.remove();
       const line = el(`button.alert.${ALERT_TONE[e.alert] ?? 'plain'}`, { type: 'button' }, icon(ALERT_TONE[e.alert] ?? 'plain'), text);
-      if (e.x || e.y) line.onclick = () => this.onAlertClick?.(e.x, e.y);
+      // The power view shows what is wrong with the grid, and what helps.
+      if (e.alert === 'blackout' || e.alert === 'shortage') line.onclick = () => (this.game.power = true);
+      else if (e.x || e.y) line.onclick = () => this.onAlertClick?.(e.x, e.y);
       this.tell(line);
     }
   }
@@ -217,7 +215,9 @@ export class Hud {
     this.updateCards(view);
     this.updateTip(view);
     this.updateChosen(view);
-    this.updateGrid(view);
+    this.gridPanel.update(view);
+    this.root.classList.toggle('powered', this.game.power);
+    this.dock.classList.toggle('open', this.dockOpen || (this.game.power && this.chosen.hidden === true));
     this.updateGuide(view);
     const { placing, aiming, tool } = this.game;
     const touch = document.body.classList.contains('touch');
@@ -235,26 +235,30 @@ export class Hud {
     else this.mode.hidden = true;
   }
 
-  /** Power figures over the buildings, moved with every frame. `place` gives the screen position of a building. */
-  drawLabels(place: (b: BuildingView) => { x: number; y: number } | undefined): void {
+  /** Power figures over the buildings, moved with every frame. `place` gives the screen position of a building, `ground` that of a spot in cm. */
+  drawLabels(place: (b: BuildingView) => { x: number; y: number } | undefined, ground: (spot: { x: number; y: number }) => { x: number; y: number } | undefined): void {
     const { view, power } = this.game;
     let used = 0;
+    const write = (text: string, look: string, at: { x: number; y: number } | undefined, share = 0) => {
+      if (!at) return;
+      const label = (this.labelPool[used] ??= this.labels.appendChild(el('span')));
+      used++;
+      label.hidden = false;
+      label.className = look;
+      label.style.setProperty('--share', `${share * 100}%`);
+      setText(label, text);
+      label.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translate(-50%, -50%)`;
+    };
     if (view) {
-      const dark = new Set(view.grid.islands.filter((i) => i.dark).flatMap((i) => i.members));
+      const dark = power ? new Set(darkBuildings(view).map((b) => b.id)) : undefined;
       for (const b of view.buildings) {
         if (!b.done || (b.owner !== view.player && b.hackedTicks === 0)) continue;
         const kind = rules.buildings[b.type]!;
         // Without the power view only trouble is marked.
-        const text = b.hackedTicks > 0 ? ([`Hacked, ${secondsOf(b.hackedTicks)} s`, 'off'] as const) : power ? powerText(b, kind, dark.has(b.id), view) : kind.load && !b.lit ? (['No power', 'off'] as const) : undefined;
-        const at = text && place(b);
-        if (!at) continue;
-        const label = (this.labelPool[used] ??= this.labels.appendChild(el('span')));
-        used++;
-        label.hidden = false;
-        label.className = text[1];
-        setText(label, text[0]);
-        label.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translate(-50%, -50%)`;
+        const text = b.hackedTicks > 0 ? ([`Hacked, ${secondsOf(b.hackedTicks)} s`, 'off'] as const) : dark ? powerText(b, kind, dark.has(b.id), view) : kind.load && !b.lit ? (['No power', 'off'] as const) : undefined;
+        if (text) write(text[0], text[1], place(b), kind.store ? b.chargeKwTicks / kind.store.capacityKwTicks : 0);
       }
+      if (power) for (const { middle } of this.game.lostHubs) write('Hub lost', 'lost', ground(middle));
     }
     for (let i = used; i < this.labelPool.length; i++) this.labelPool[i]!.hidden = true;
   }
@@ -323,21 +327,19 @@ export class Hud {
     if (u && !ask) facts.push('Shift orders five, right click cancels');
     facts.push(`Takes ${kind.buildTicks / rules.match.ticksPerSecond} s`);
     const effect = el('p.effect');
-    this.tip.replaceChildren(el('h2', {}, kind.name, el('span', {}, kind.credits.toLocaleString('en'))), el('p', {}, kind.about), el('p', {}, `${facts.join('. ')}.`), effect);
+    this.tip.replaceChildren(el('div', {}, el('h2', {}, kind.name, ...(ask ? [] : [el('span', {}, kind.credits.toLocaleString('en'))])), el('p', {}, kind.about), el('p.facts', {}, `${facts.join('. ')}.`), effect));
     let order: HTMLButtonElement | undefined;
     let undo: HTMLButtonElement | undefined;
     if (ask) {
-      const back = el('button', { type: 'button' }, 'Back');
-      back.onclick = () => this.look(undefined);
       undo = el('button', { type: 'button' }, 'Cancel one');
       undo.onclick = () => this.game.cancel(type);
-      order = el('button.primary', { type: 'button' }, b ? 'Build' : 'Train');
+      order = el('button.primary', { type: 'button' }, el('b', {}, b ? 'Build' : 'Train'), el('span', {}, `${kind.credits.toLocaleString('en')} Credits`));
       order.onclick = () => {
         this.sound.click();
         this.give(b ? 'build' : 'train', type, 1);
         if (this.game.placing) this.look(undefined);
       };
-      this.tip.append(el('div.actions', {}, back, undo, order));
+      this.tip.append(el('div.actions', {}, order, undo));
     }
     this.looking = { type, effect, order, undo };
     if (this.game.view) this.updateTip(this.game.view);
@@ -374,13 +376,13 @@ export class Hud {
   }
 
   private updateLockdown(view: PlayerView): void {
-    const { ticks, storedKwTicks } = rules.match.lockdown;
-    const { wins, ownTicks, ownCharge, enemyTicks } = view.lockdown;
+    const { ticks } = rules.match.lockdown;
+    const { ownTicks, enemyTicks } = view.lockdown;
     const left = (t: number) => Math.ceil((ticks - t) / rules.match.ticksPerSecond);
     const text = enemyTicks > 0
       ? `Enemy Grid Lockdown: ${left(enemyTicks)} s. Destroy a Battery Hall`
       : ownTicks > 0 ? `Grid Lockdown: hold for ${left(ownTicks)} s`
-      : wins && ownCharge * 4 >= storedKwTicks ? `Grid Lockdown: ${Math.min(99, Math.floor((ownCharge * 100) / storedKwTicks))}% charged` : '';
+      : '';
     this.lockdown.hidden = text === '';
     setText(this.lockdown, text);
     this.lockdown.className = `lockdown${enemyTicks > 0 ? ' bad' : ''}`;
@@ -388,11 +390,10 @@ export class Hud {
 
   private updateCards(view: PlayerView): void {
     const { tab, placing, power } = this.game;
-    this.dock.classList.toggle('open', this.dockOpen);
     for (const b of this.powerButtons) b.setAttribute('aria-pressed', String(power));
     for (const t of ['build', 'train'] as const) {
-      for (const b of this.tabs[t]) b.setAttribute('aria-pressed', String(tab === t && (this.dockOpen || !COMPACT.matches)));
-      this.panels[t].hidden = tab !== t;
+      for (const b of this.tabs[t]) b.setAttribute('aria-pressed', String(!power && tab === t && (this.dockOpen || !COMPACT.matches)));
+      this.panels[t].hidden = power || tab !== t;
     }
     for (const [type, { button, badge, bar }] of this.cards) {
       const b = rules.buildings[type];
@@ -522,12 +523,7 @@ export class Hud {
     const { game } = this;
     if (own) {
       if (kind.trains && b.done) {
-        act('Train', 'Opens the units', () => {
-          game.tab = 'train';
-          this.dockOpen = true;
-        });
-        actions.lastElementChild!.classList.add('compact');
-        act('Gather point', 'Where new units gather. With a mouse, a right click on the ground sets it too', () => game.aim());
+        act('Gather', 'Where new units gather. With a mouse, a right click on the ground sets it too', () => game.aim());
       }
       if (b.done) act(b.repairing ? 'Stop repair' : 'Repair', 'Costs a few Credits while it runs. K repairs several with a click each', () => game.order({ kind: 'repair', building: b.id, on: !b.repairing }), !b.repairing && b.hp >= kind.hp);
       if (kind.fuelKw && b.done) act(b.running ? 'Shut down' : 'Start up', 'A stopped Gas Plant burns no fuel and costs nothing', () => game.order({ kind: 'setRunning', building: b.id, running: !b.running }));
@@ -584,37 +580,6 @@ export class Hud {
     return el('div.head', {}, el('img', { src: this.portraits.get(type) ?? '', alt: '' }), el('div', {}, el('h2', {}, own ? nameOf(type) : `Enemy ${nameOf(type)}`), facts, health), this.closeButton());
   }
 
-  /** What the power view explains besides the picture. */
-  private updateGrid(view: PlayerView): void {
-    const { islands, defenceFirst, sellFirst } = view.grid;
-    const linked = this.game.ownBuildings.some((b) => b.done && rules.buildings[b.type]!.exportKw);
-    const key = this.game.power ? [defenceFirst, sellFirst, linked].join() : '';
-    if (key !== this.gridKey) {
-      this.gridKey = key;
-      this.gridPanel.hidden = key === '';
-      const choice = (label: string, chosen: boolean, order: Order) => {
-        const b = el('button', { type: 'button', 'aria-pressed': String(chosen) }, label);
-        b.onclick = () => this.game.order(order);
-        return b;
-      };
-      const market = linked
-        ? [el('p', {}, 'Surplus goes first to:'), el('div.actions', {}, choice('Batteries', !sellFirst, { kind: 'market', sellFirst: false }), choice('Market', sellFirst, { kind: 'market', sellFirst: true }))]
-        : [];
-      this.gridPanel.replaceChildren(el('h2', {}, 'Power'), this.gridList, el('p', {}, 'In a shortage, keep running:'), el('div.actions', {}, choice('Lasers', defenceFirst, { kind: 'priority', defenceFirst: true }), choice('Factories', !defenceFirst, { kind: 'priority', defenceFirst: false })), ...market, this.gridPrice);
-    }
-    if (!key) return;
-    setText(this.gridPrice, linked ? saleText(view) : `Market: ${priceText(view.priceMilli)} Credits per MW a minute. A Grid Link sells your surplus`);
-    const trucks = new Set(this.game.ownUnits.filter((u) => u.plugged).map((u) => u.id));
-    islands.forEach((i, n) => {
-      const size = i.members.filter((id) => !trucks.has(id)).length;
-      const row = this.gridList.children[n] ?? this.gridList.appendChild(el('li', {}, el('b'), el('span')));
-      row.className = i.dark ? 'dark' : '';
-      setText(row.children[0] as HTMLElement, islands.length > 1 ? `Part ${n + 1}, ${size} ${size === 1 ? 'building' : 'buildings'}` : `One grid, ${size} buildings`);
-      setText(row.children[1] as HTMLElement, i.dark ? 'Dark. It restarts by itself once it has supply' : `${megawatts(i.supplyKw)} MW supply, ${megawatts(i.usedKw)} of ${megawatts(i.wantedKw)} MW used${i.storeKw > 500 ? `, ${megawatts(i.storeKw)} MW from storage` : ''}`);
-    });
-    while (this.gridList.children.length > islands.length) this.gridList.lastElementChild!.remove();
-  }
-
   /** What to do next on the way to a Grid Lockdown. */
   private updateGuide(view: PlayerView): void {
     const { ownBuildings: buildings, ownUnits: units, faction } = this.game;
@@ -643,23 +608,16 @@ function programmeText(view: PlayerView): string {
   return left > 0 ? `cyber attack in ${secondsOf(left)} s` : 'cyber attack ready';
 }
 
-const soldBy = (view: PlayerView): number => view.grid.islands.reduce((sum, i) => sum + i.soldKw, 0);
-
-function saleText(view: PlayerView): string {
-  const sold = soldBy(view);
-  const price = `${priceText(view.priceMilli)} Credits per MW`;
-  return sold > 0 ? `Sells ${megawatts(sold)} MW at ${price}: +${saleRate(sold, view.priceMilli)} a minute` : `Nothing to sell right now, at ${price} a minute`;
-}
-
 /** How a building changes the grid, for the corner of its card. */
 function powerMark(type: string): HTMLElement {
+  const unit = el('small', {}, ' MW');
   const kind = rules.buildings[type];
   const made = kind?.solarKw ?? kind?.fuelKw;
-  if (kind?.windKw) return el('span.mark.gives', {}, `+${windRange(kind.windKw, '–')} MW`);
-  if (made) return el('span.mark.gives', {}, `+${megawatts(made)} MW`);
-  if (kind?.store) return el('span.mark.stores', {}, 'Stores');
-  if (kind?.exportKw) return el('span.mark.stores', {}, 'Sells');
-  return el('span.mark', {}, kind?.load ? `−${megawatts(kind.load.kw)} MW` : '');
+  if (kind?.windKw) return el('span.mark.range', {}, `+${windRange(kind.windKw, '–')}`, unit);
+  if (made) return el('span.mark', {}, `+${megawatts(made)}`, unit);
+  if (kind?.store) return el('span.mark', {}, 'Stores');
+  if (kind?.exportKw) return el('span.mark', {}, 'Sells');
+  return el('span.mark', {}, ...(kind?.load ? [`−${megawatts(kind.load.kw)}`, unit] : []));
 }
 
 /** What a turbine gives in clear weather and under clouds. */
@@ -678,13 +636,13 @@ function setBar(node: HTMLElement, share: number): void {
 /** Text and look of a building's label in the power view. */
 function powerText(b: BuildingView, kind: BuildingType, dark: boolean, view: PlayerView): [string, string] | undefined {
   if (kind.offGrid) return undefined;
-  if (dark) return ['Dark', 'off'];
-  if (kind.exportKw) return [`Sells ${megawatts(soldBy(view))} MW`, 'stores'];
+  if (dark) return ['Dark', 'dark'];
+  if (kind.exportKw) return [soldBy(view) > 0 ? `Sells ${megawatts(soldBy(view))} MW` : 'Grid Link', 'link'];
   if (kind.solarKw || kind.windKw) return [`+${megawatts(b.outputKw)} MW`, 'gives'];
-  if (kind.fuelKw) return !b.running ? ['Shut down', 'off'] : b.outputKw === 0 ? ['No fuel', 'off'] : [`Gas +${megawatts(b.outputKw)} MW`, 'burns'];
-  if (kind.store) return [`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% stored`, 'stores'];
-  if (kind.hubReachCm) return ['Hub', 'plain'];
-  if (kind.steadyKw) return ['Own generator', 'plain'];
+  if (kind.fuelKw) return !b.running ? ['Shut down', 'dark'] : b.outputKw === 0 ? ['No fuel', 'off'] : [`Gas +${megawatts(b.outputKw)} MW`, 'gives'];
+  if (kind.store) return [`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}%`, 'stores'];
+  if (kind.hubReachCm) return ['Hub', 'hub'];
+  if (kind.steadyKw) return [`Makes its own ${megawatts(kind.steadyKw)} MW`, 'takes'];
   if (!kind.load) return undefined;
   return b.lit ? [`−${megawatts(kind.load.kw)} MW`, 'takes'] : ['Switched off', 'off'];
 }

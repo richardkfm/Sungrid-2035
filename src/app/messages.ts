@@ -6,14 +6,15 @@ import type { Packet } from '../net/wire.ts';
 import type { FactionId, Order } from '../sim/types.ts';
 import type { PlayerView } from '../sim/view.ts';
 
-/** `demo`: two computers play each other behind the start screen. */
-export type Opponent = { kind: 'computer'; level: LevelId } | { kind: 'demo' } | { kind: 'online'; start: OnlineStart };
+export type Opponent = { kind: 'computer'; level: LevelId } | { kind: 'online'; start: OnlineStart };
 
 /** Both players see their base before an online match begins. */
 export const COUNTDOWN_MS = 3000;
 
 export type ToSimulation =
   | { kind: 'start'; match: number; seed: number; speed: number; against: Opponent; factions: [FactionId, FactionId]; options: MatchOptions }
+  /** Nobody plays any more, as on the start screen. */
+  | { kind: 'stop' }
   | { kind: 'order'; order: Order }
   | { kind: 'pause'; paused: boolean }
   /** The page has shown the last view and is ready for the next. */

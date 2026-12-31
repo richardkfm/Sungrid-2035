@@ -72,6 +72,20 @@ test('a dark part restarts by itself once it has supply again', () => {
   expect(grid.powered(2)).toBe(true);
 });
 
+test('a dark part says when it will be back, and only once it has enough supply', () => {
+  const grid = make(['solarField', []], ['laser', [1]]);
+  run(grid, NIGHT, 60);
+  expect(grid.islands[0]).toMatchObject({ dark: true });
+  expect(grid.islands[0]!.backTicks).toBeUndefined();
+  grid.step(SUN);
+  const wait = grid.islands[0]!.backTicks!;
+  expect(wait).toBeGreaterThan(0);
+  run(grid, SUN, wait - 1);
+  expect(grid.islands[0]).toMatchObject({ dark: true, backTicks: 1 });
+  grid.step(SUN);
+  expect(grid.islands[0]).toMatchObject({ dark: false });
+});
+
 test('batteries fill from surplus, carry the grid through a cloud and give back what they took', () => {
   const grid = make(['solarField', []], ['batteryHall', [1]], ['laser', [1]]);
   run(grid, SUN, 300);

@@ -20,15 +20,25 @@ export class Markers {
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
       vertexShader: /* glsl */ `
         attribute vec4 iPlace, iColour, iShape;
-        varying vec2 vUv; varying vec4 vColour; varying vec4 vShape;
+        varying vec2 vUv; varying vec4 vColour; varying vec4 vShape; varying float vCorner;
         void main() {
-          vUv = position.xy * (iShape.xy + 1.0) * 2.0; vColour = iColour; vShape = iShape;
+          vUv = position.xy * (iShape.xy + 1.0) * 2.0; vColour = iColour; vShape = iShape; vCorner = iPlace.w;
           gl_Position = projectionMatrix * viewMatrix * vec4(iPlace.x + vUv.x, iPlace.y, iPlace.z + vUv.y, 1.0);
         }`,
       // A rounded frame around half sizes iShape.xy; z is the corner radius, w the line width.
+      // With iPlace.w only its corners are drawn, that many metres long and with a dark rim, so that they show on any ground.
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; varying vec4 vColour; varying vec4 vShape;
+        varying vec2 vUv; varying vec4 vColour; varying vec4 vShape; varying float vCorner;
         void main() {
+          if (vCorner > 0.0) {
+            vec2 way = abs(vUv) - vShape.xy;
+            float d = abs(max(way.x, way.y)), end = -min(way.x, way.y) - vCorner, edge = fwidth(max(way.x, way.y));
+            float line = smoothstep(vShape.w + edge, vShape.w, d) * smoothstep(edge, 0.0, end);
+            float rim = smoothstep(vShape.w * 2.0 + edge, vShape.w * 2.0, d) * smoothstep(edge, 0.0, end - vShape.w);
+            if (rim < 0.01) discard;
+            gl_FragColor = vec4(mix(vec3(0.094, 0.102, 0.125), vColour.rgb, line), vColour.a * rim);
+            return;
+          }
           vec2 q = abs(vUv) - vShape.xy + vShape.z;
           float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - vShape.z;
           float edge = fwidth(d);
@@ -73,6 +83,12 @@ export class Markers {
     set(this.rings, this.ringCount++, [x, y + 0.25, z, 0], [...colour, alpha], [halfWidth, halfDepth, corner, 0.16]);
   }
 
+  /** Four corners around a building. */
+  corners(x: number, y: number, z: number, halfWidth: number, halfDepth: number, colour: Colour, alpha = 1): void {
+    if (this.ringCount >= MOST) return;
+    set(this.rings, this.ringCount++, [x, y + 0.25, z, Math.min(halfWidth, halfDepth) * 0.3], [...colour, alpha], [halfWidth, halfDepth, 0, 0.2]);
+  }
+
   bar(x: number, y: number, z: number, width: number, share: number, colour: Colour, thickness = 0.011): void {
     if (this.barCount >= MOST) return;
     set(this.bars, this.barCount++, [x, y, z, width], [...colour, 1], [Math.max(0, Math.min(1, share)), thickness, 0, 0]);
@@ -107,6 +123,10 @@ export interface Ribbon {
   /** Metres per second at which the pulses travel. 0: a steady line. */
   speed: number;
   dashed: boolean;
+  /** Colour of the pulses. Without it they are a brighter form of the line. */
+  pulse?: Colour;
+  /** Share of the usual width. */
+  thin?: number;
 }
 
 /** Flat lines that follow the ground: cables, ranges, the way to a rally point. */
@@ -119,19 +139,19 @@ export class Ribbons {
       transparent: true, depthWrite: false, depthTest: !overEverything, side: THREE.DoubleSide,
       uniforms: { uTime: time, uAlpha: { value: 1 } },
       vertexShader: /* glsl */ `
-        attribute vec4 aColour; attribute vec3 aRun;
-        varying vec4 vColour; varying vec3 vRun;
-        void main() { vColour = aColour; vRun = aRun; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+        attribute vec4 aColour; attribute vec3 aRun, aPulse;
+        varying vec4 vColour; varying vec3 vRun, vPulse;
+        void main() { vColour = aColour; vRun = aRun; vPulse = aPulse; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float uTime, uAlpha;
-        varying vec4 vColour; varying vec3 vRun;
+        varying vec4 vColour; varying vec3 vRun, vPulse;
         void main() {
           float across = 1.0 - abs(vRun.y);
           float a = smoothstep(0.0, 0.5, across);
-          float glow = 1.0;
-          if (vRun.z != 0.0) { float p = fract((vRun.x - uTime * vRun.z) / 14.0); glow = 0.7 + 1.3 * smoothstep(0.75, 1.0, p); }
+          vec3 colour = vColour.rgb;
+          if (vRun.z != 0.0) colour = mix(colour, vPulse, smoothstep(0.72, 0.84, fract((vRun.x - uTime * vRun.z) / 14.0)));
           if (vColour.a < 0.5) a *= step(0.45, fract(vRun.x / 4.0));
-          gl_FragColor = vec4(vColour.rgb * glow, a * uAlpha);
+          gl_FragColor = vec4(colour, a * uAlpha);
         }`,
     });
     this.width = width;
@@ -153,6 +173,7 @@ export class Ribbons {
     this.signature = signature;
     const position: number[] = [];
     const colour: number[] = [];
+    const pulse: number[] = [];
     const run: number[] = [];
     const index: number[] = [];
     for (const r of ribbons) {
@@ -162,13 +183,14 @@ export class Ribbons {
         const [ax, az] = points[Math.max(0, i - 1)]!;
         const [bx, bz] = points[Math.min(points.length - 1, i + 1)]!;
         const long = Math.hypot(bx - ax, bz - az) || 1;
-        const nx = (-(bz - az) / long) * this.width;
-        const nz = ((bx - ax) / long) * this.width;
+        const nx = (-(bz - az) / long) * this.width * (r.thin ?? 1);
+        const nz = ((bx - ax) / long) * this.width * (r.thin ?? 1);
         if (i > 0) way += Math.hypot(x - points[i - 1]![0], z - points[i - 1]![1]);
         const base = position.length / 3;
         for (const side of [-1, 1]) {
           position.push(x + nx * side, heightAt(x + nx * side, z + nz * side) + 0.45, z + nz * side);
           colour.push(...r.colour, r.dashed ? 0 : 1);
+          pulse.push(...(r.pulse ?? r.colour.map((v) => Math.min(1, v * 1.8))));
           run.push(way, side, r.speed);
         }
         if (i > 0) index.push(base - 2, base - 1, base, base - 1, base + 1, base);
@@ -178,6 +200,7 @@ export class Ribbons {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
     g.setAttribute('aColour', new THREE.Float32BufferAttribute(colour, 4));
+    g.setAttribute('aPulse', new THREE.Float32BufferAttribute(pulse, 3));
     g.setAttribute('aRun', new THREE.Float32BufferAttribute(run, 3));
     g.setIndex(index);
     this.mesh.geometry = g;

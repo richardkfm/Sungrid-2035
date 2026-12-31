@@ -5,7 +5,7 @@ import { choices, rules } from '../data/index.ts';
 import type { MatchOptions } from '../data/options.ts';
 import type { FactionId } from '../sim/types.ts';
 import { el, setText } from './dom.ts';
-import type { Menu } from './menu.ts';
+import { line, type Menu } from './menu.ts';
 
 const ADDRESS = 'Your browsers connect directly, so the other player can see your internet address. Play with people you know.';
 
@@ -21,7 +21,7 @@ export class Lobby {
   private readonly inviteFor: (code: string) => string;
   /** What the room looked like when it was last drawn, so the ping does not rebuild buttons under the pointer. */
   private key = '';
-  private readonly ping = el('span');
+  private readonly ping = el('span.ping');
 
   constructor(menu: Menu, inviteFor: (code: string) => string) {
     this.menu = menu;
@@ -38,15 +38,16 @@ export class Lobby {
       menu.save();
       return name.value;
     };
-    const nameField = el('label.field', { for: 'name' }, 'Your name', name);
-    const back = menu.button('Back', () => this.onLeave?.());
+    const nameField = line('Your name', name);
+    name.setAttribute('aria-label', 'Your name');
+    const back = menu.back(() => this.onLeave?.());
     if (invited) {
       const join = () => this.onJoin?.(keepName(), invited);
       onEnter(name, join);
-      menu.show('online', el('h1', {}, 'You are invited'), el('p.lead', {}, 'One against one, in Italy.'), nameField, el('p.facts-note', {}, ADDRESS), el('div.row', {}, menu.button('Join game', join, 'primary'), back));
+      menu.spread('online', 'You are invited', back, el('p.lead', {}, 'One against one, in Italy.'), nameField, el('p.small', {}, ADDRESS), menu.go('Join game', join));
       return name.focus();
     }
-    const code = el('input', { type: 'text', id: 'code', autocomplete: 'off', spellcheck: 'false' });
+    const code = el('input', { type: 'text', id: 'code', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Code or link' });
     const problem = el('p.note', { role: 'alert' });
     const join = () => {
       const read = readCode(code.value);
@@ -54,15 +55,12 @@ export class Lobby {
       else setText(problem, 'A code has six letters or digits. You can also paste the whole link.');
     };
     onEnter(code, join);
-    menu.show('online',
-      el('h1', {}, 'Play online'),
+    menu.spread('online', 'Play online', back,
       el('p.lead', {}, 'One against one. Open a game and send the link to a friend.'),
       nameField,
-      menu.button('Open a game', () => this.onOpen?.(keepName()), 'primary'),
-      el('div.field', {}, el('label', { for: 'code' }, 'Or join with a code or link'), el('div.beside', {}, code, menu.button('Join', join))),
-      problem,
-      el('p.facts-note', {}, ADDRESS),
-      back);
+      line('New game', menu.go('Open a game', () => this.onOpen?.(keepName()))),
+      line('Or join one', el('div.beside', {}, code, menu.button('Join', join)), el('small', {}, 'With a code or a link'), problem),
+      el('p.small', {}, ADDRESS));
   }
 
   /** Draws the room as it is now. */
@@ -73,11 +71,11 @@ export class Lobby {
     const key = JSON.stringify([state, me, them, note, problem, code, connected, room.host ? 0 : options]);
     if (key === this.key && !force) return;
     this.key = key;
-    const leave = menu.button(state === 'closed' ? 'Back' : 'Leave', () => this.onLeave?.());
-    if (state === 'closed') return menu.show('online', el('h1', {}, 'No game'), el('p.lead', {}, problem ?? 'The game was closed.'), leave);
-    if (state === 'connecting') return menu.show('online', el('h1', {}, room.host ? 'Opening the game' : 'Joining'), el('p.lead', { role: 'status' }, 'This takes a few seconds.'), leave);
+    const leave = menu.back(() => this.onLeave?.(), state === 'closed' ? 'Back' : 'Leave');
+    if (state === 'closed') return menu.spread('online', 'No game', leave, el('p.lead', {}, problem ?? 'The game was closed.'));
+    if (state === 'connecting') return menu.spread('online', room.host ? 'Opening the game' : 'Joining', leave, el('p.lead', { role: 'status' }, 'This takes a few seconds.'));
     const seat = ({ name, ready, faction }: Seat, own: boolean) => el('li', { class: ready ? 'ready' : '' }, own ? `${name} (you)` : name, el('span', {}, rules.factions[faction].name, !them ? '' : ready ? ', ready' : ', not ready'));
-    const children: Node[] = [el('h1', {}, them ? 'Get ready' : 'Invite a friend')];
+    const children: Node[] = [];
     if (note) children.push(el('p.note', { role: 'status' }, note));
     if (them && !connected) children.push(el('p.note', { role: 'status' }, `The connection to ${them.name} broke. Trying again.`));
     if (!them) children.push(...this.invite(code));
@@ -85,9 +83,11 @@ export class Lobby {
     children.push(menu.factionChoice(me.faction, (faction) => this.onFaction?.(faction)));
     if (room.host) children.push(menu.optionChoice(options, (next) => this.onOptions?.(next)));
     else if (them) children.push(el('p.agreed', { role: 'status' }, `${them.name} chose: ${describe(options)}.`));
-    if (them) children.push(el('p.facts-note', {}, me.ready ? `The match starts when ${them.name} is ready.` : 'The match starts when both are ready. Chance decides who starts where.', ' ', this.ping));
-    const ready = menu.button(me.ready ? 'Not ready' : 'Ready', () => this.onReady?.(!me.ready), me.ready ? '' : 'primary');
-    menu.show('online', ...children, el('div.row', {}, ...(them ? [ready] : []), leave));
+    if (them) {
+      children.push(me.ready ? menu.button('Not ready', () => this.onReady?.(false), 'wide') : menu.go('Ready', () => this.onReady?.(true)));
+      children.push(el('p.small', {}, me.ready ? `The match starts when ${them.name} is ready.` : 'The match starts when both are ready. Chance decides who starts where.', ' ', this.ping));
+    }
+    menu.spread('online', them ? 'Get ready' : 'Invite a friend', leave, ...children);
   }
 
   private invite(code: string): Node[] {
@@ -99,8 +99,8 @@ export class Lobby {
       link.select();
       // Without permission for the clipboard the link stays selected, ready for the keyboard.
       navigator.clipboard?.writeText(link.value).then(done, () => setText(copy, 'Press Ctrl+C'));
-    }, 'primary');
-    return [el('p.lead', {}, 'Send this link. Leave this page open until your friend is here.'), el('div.beside', {}, link, copy), el('p.facts-note', {}, `Or tell them the code: ${code}`)];
+    }, 'strong');
+    return [el('p.lead', {}, 'Send this link. Leave this page open until your friend is here.'), el('div.beside', {}, link, copy), el('p.small', {}, `Or tell them the code: ${code}`)];
   }
 }
 

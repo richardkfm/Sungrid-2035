@@ -17,6 +17,12 @@ export const TRAINERS: Record<string, string> = Object.fromEntries(
 
 export const nameOf = (type: string): string => rules.buildings[type]?.name ?? rules.units[type]?.name ?? type;
 
+/** "Solar Fields, 4", or only the name for one. */
+export function several(type: string, count: number): string {
+  const name = nameOf(type);
+  return count === 1 ? name : `${name.endsWith('s') ? name : `${name}s`}, ${count}`;
+}
+
 const seconds = (ticks: number): number => ticks / rules.match.ticksPerSecond;
 
 export function alertText(alert: AlertKind, type: string | undefined): string {

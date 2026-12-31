@@ -17,7 +17,7 @@ import { Life } from './life.ts';
 import { Pace } from './pace.ts';
 import { Sharpener, shownSize } from './sharpen.ts';
 import { SQUAD, dying, march, muster, poseOf, type Soldier } from './squad.ts';
-import { useOwnTones } from './tone.ts';
+import { showPower, useOwnTones } from './tone.ts';
 import { Trails } from './trails.ts';
 import { Wear } from './wear.ts';
 import { HULK_MS, Wrecks, hullAt } from './wrecks.ts';
@@ -31,11 +31,22 @@ const QUALITY = {
   high: { physical: true, shadows: 3072, pixels: 2, budget: Infinity, antialias: true, smoke: 1 },
 };
 
+/** Cables. Violet carries power, red leads to the market at a Grid Link, grey is dead. */
+const LIVE: Omit<Ribbon, 'points'> = { colour: [0.561, 0.42, 1], pulse: [0.937, 0.91, 1], speed: 16, dashed: false };
+const TO_MARKET: Omit<Ribbon, 'points'> = { colour: [0.878, 0.235, 0.153], pulse: [1, 0.84, 0.79], speed: 16, dashed: false };
+const DEAD: Omit<Ribbon, 'points'> = { colour: [0.56, 0.545, 0.61], speed: 0, dashed: true, thin: 0.6 };
+const ENEMY: Omit<Ribbon, 'points'> = { colour: [0.93, 0.66, 0.3], speed: 0, dashed: false, thin: 0.6 };
+
 /** What the interface wants highlighted. */
 export interface Highlights {
   selected: Set<number>;
   hovered: number;
+  /** Shows the cables. */
   power: boolean;
+  /** Turns the whole picture violet, so that only the grid stands out. */
+  violet: boolean;
+  /** Hubs that are gone, and the buildings they joined. */
+  lost: { x: number; z: number; joined: number[] }[];
   /** Metres and radians, like everything below. */
   ghost: { type: string; x: number; z: number; ok: boolean; cables: number[] } | undefined;
   /** Recent orders, shown as a shrinking ring. */
@@ -123,6 +134,9 @@ const SUNSHINE = 4.3;
 const SKYLIGHT = 0.85;
 /** The low picture has no reflections of the sky, so its plain light has to stand in for them. */
 const PLAIN_SKYLIGHT = 1.5;
+const DAY = new THREE.Color(HAZE);
+/** Far away in the power view. */
+const DARKNESS = new THREE.Color(0x110d1d);
 const SUNNY = new THREE.Color(0xffe2b8);
 const BLUE_SKY = new THREE.Color(0xb4cdf0);
 const OVERCAST = new THREE.Color(0x93a7bb);
@@ -452,7 +466,10 @@ export class GameScene {
     this.resize();
     this.shared.uTime.value = (this.shared.uTime.value + seconds) % 3600;
     const { uPower, uCloud } = this.shared;
-    uPower.value += ((highlights.power ? 1 : 0) - uPower.value) * Math.min(1, seconds * 9);
+    uPower.value += ((highlights.violet ? 1 : 0) - uPower.value) * Math.min(1, seconds * 9);
+    showPower(this.renderer, uPower.value);
+    (this.scene.background as THREE.Color).copy(DAY).lerp(DARKNESS, uPower.value);
+    this.scene.fog!.color.copy(DAY).lerp(DARKNESS, uPower.value);
     const { clearSunPermille, cloudSunPermille } = rules.match.weather;
     const sun = this.view?.weather.sunPermille ?? clearSunPermille;
     uCloud.value = (clearSunPermille - sun) / (clearSunPermille - cloudSunPermille);
@@ -522,7 +539,7 @@ export class GameScene {
     for (const u of view.units) this.drawUnit(u, view, share, now, seconds, highlights);
     for (const p of highlights.pings) {
       const size = 3.2 * (1 - p.age) + 0.4;
-      this.markers.ring(p.x, this.heightAt(p.x, p.z), p.z, size, size, size, p.hostile ? [1, 0.25, 0.12] : [0.55, 0.95, 0.55], 1 - p.age);
+      this.markers.ring(p.x, this.heightAt(p.x, p.z), p.z, size, size, size, colourOf(!p.hostile), 1 - p.age);
     }
     this.drawLines(view, highlights);
   }
@@ -573,7 +590,7 @@ export class GameScene {
     }
     const selected = highlights.selected.has(b.id);
     const [w, d] = type.size;
-    if (selected || highlights.hovered === b.id) this.markers.ring(x, y, z, w * 2 + 0.8, d * 2 + 0.8, 1.2, colourOf(b.owner === view.player), selected ? 1 : 0.45);
+    if (selected || highlights.hovered === b.id) this.markers.corners(x, y, z, w * 2 + 1, d * 2 + 1, colourOf(b.owner === view.player), selected ? 1 : 0.5);
     const top = y + Math.min(model.height, 12) + 1.5;
     if (!b.done && !b.remembered) this.markers.bar(x, top, z, w * 3, b.progress / 1000, [0.98, 0.68, 0.16]);
     else if (selected || highlights.hovered === b.id || (health < 1 && !b.remembered && b.owner !== view.player)) this.markers.bar(x, top, z, w * 3, health, healthColour(health));
@@ -856,19 +873,27 @@ export class GameScene {
     for (const u of view.units) if (u.plugged) at.set(u.id, { x: toScene(u.x), y: 0, z: toScene(u.y) });
     const state = new Map<number, boolean>();
     for (const island of view.grid.islands) for (const id of island.members) state.set(id, island.dark);
+    const links = new Set(view.buildings.filter((b) => rules.buildings[b.type]!.exportKw).map((b) => b.id));
     const cable = (a: number, b: number, look: Omit<Ribbon, 'points'>) => {
       const [p, q] = [at.get(a), at.get(b)];
       if (p && q) cables.push({ points: [[p.x, p.z], [q.x, q.z]], ...look });
     };
     if (highlights.power) {
       for (const [a, b] of view.grid.cables) {
-        const dark = state.get(a) || state.get(b);
-        cable(a, b, dark ? { colour: [1, 0.2, 0.12], speed: 0, dashed: true } : { colour: [0.2, 0.85, 1], speed: 16, dashed: false });
+        cable(a, b, state.get(a) || state.get(b) ? DEAD : links.has(a) || links.has(b) ? TO_MARKET : LIVE);
       }
-      for (const [a, b] of view.enemyCables) cable(a, b, { colour: [1, 0.5, 0.25], speed: 0, dashed: false });
+      for (const [a, b] of view.enemyCables) cable(a, b, ENEMY);
+      // What hung on a lost hub now ends in nothing, a little before the place where it stood.
+      for (const { x, z, joined } of highlights.lost) {
+        for (const id of joined) {
+          const p = at.get(id);
+          const long = p ? Math.hypot(p.x - x, p.z - z) : 0;
+          if (p && long > 8) cables.push({ points: [[p.x, p.z], [x + ((p.x - x) * 5) / long, z + ((p.z - z) * 5) / long]], ...DEAD });
+        }
+      }
     }
     // A selected Battery Truck shows where it is plugged in.
-    else for (const [a, b] of view.grid.cables) if (highlights.selected.has(b) && !view.buildings.some((o) => o.id === b)) cable(a, b, { colour: [0.2, 0.85, 1], speed: 16, dashed: false });
+    else for (const [a, b] of view.grid.cables) if (highlights.selected.has(b) && !view.buildings.some((o) => o.id === b)) cable(a, b, LIVE);
     const { ghost } = highlights;
     if (ghost) {
       for (const id of ghost.cables) {
@@ -878,7 +903,7 @@ export class GameScene {
       const { weapon, hubReachCm, sensorCm } = rules.buildings[ghost.type]!;
       const range = weapon?.rangeCm;
       if (sensorCm) lines.push({ points: circle(ghost.x, ghost.z, sensorCm / METRE), colour: [0.55, 0.95, 0.55], speed: 0, dashed: true });
-      if (hubReachCm) lines.push({ points: circle(ghost.x, ghost.z, hubReachCm / METRE), colour: [0.2, 0.85, 1], speed: 0, dashed: true });
+      if (hubReachCm) lines.push({ points: circle(ghost.x, ghost.z, hubReachCm / METRE), colour: LIVE.colour, speed: 0, dashed: true });
       if (range) lines.push({ points: circle(ghost.x, ghost.z, range / METRE), colour: [1, 0.55, 0.3], speed: 0, dashed: true });
     }
     for (const b of view.buildings) {
@@ -1195,5 +1220,5 @@ export function mostPixels(quality: Quality, density: number, width: number, hei
 /** An Engineer at work. */
 const mending = (u: UnitView, a: Actor): boolean => u.type === 'engineer' && u.task === 'mend' && !a.moving;
 
-const colourOf = (own: boolean): [number, number, number] => (own ? [0.6, 0.95, 0.6] : [1, 0.35, 0.22]);
+const colourOf = (own: boolean): [number, number, number] => (own ? [0.914, 0.902, 0.875] : [0.878, 0.235, 0.153]);
 const healthColour = (share: number): [number, number, number] => (share > 0.6 ? [0.42, 0.85, 0.42] : share > 0.3 ? [0.98, 0.75, 0.2] : [0.95, 0.28, 0.18]);
