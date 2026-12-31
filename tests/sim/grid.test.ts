@@ -55,6 +55,15 @@ test('a second switchyard keeps the base together', () => {
   expect(grid.powered(5)).toBe(true);
 });
 
+test('losing a hub darkens only what hung on it alone, not the next hub and not a neighbour of the Headquarters', () => {
+  const grid = make(['headquarters', []], ['switchyard', [1]], ['switchyard', [1, 2]], ['solarField', [2, 3]], ['laser', [2]], ['laser', [3]], ['laser', [1, 2]]);
+  run(grid, SUN, 60);
+  grid.remove(2, rules.match.hubLossTicks);
+  expect(grid.nodes.filter((n) => n.dark).map((n) => n.id)).toEqual([5]);
+  grid.step(SUN);
+  expect([3, 4, 6, 7].map((id) => grid.powered(id))).toEqual([true, true, true, true]);
+});
+
 test('a dark part restarts by itself once it has supply again', () => {
   const grid = make(['solarField', []], ['laser', [1]]);
   run(grid, NIGHT, 60);
