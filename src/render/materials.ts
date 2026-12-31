@@ -104,8 +104,9 @@ vec4 surface(vec2 at, int layer) {
   return vec4(s.rgb * s.rgb * 4.0, s.a);
 }`;
 
-const powerView = (keep: string) => /* glsl */ `
-  { float g = dot(outgoingLight, vec3(0.3, 0.6, 0.1)); outgoingLight = mix(outgoingLight, mix((g * 0.45 + 0.09) * vec3(0.50, 0.60, 0.68), outgoingLight, ${keep}), uPower); }`;
+/** In the power view a building without power is nearly black. The violet of everything else comes with the tone curve, in tone.ts. */
+const UNLIT = /* glsl */ `
+  if (vInfo.x > 0.5 && vInfo.x < 1.5 && vInfo.w > 900.0 && vInfo.y < 0.5) outgoingLight *= 1.0 - 0.88 * uPower;`;
 
 const MODEL_VERTEX = /* glsl */ `
 attribute vec4 aColour;
@@ -249,7 +250,7 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
             reflectedLight.indirectSpecular *= shade;
           #endif
         }`)
-      .replace('#include <opaque_fragment>', `${powerView('0.55')}
+      .replace('#include <opaque_fragment>', `${UNLIT}
         outgoingLight = veil(outgoingLight, vWorld.xz);
         #include <opaque_fragment>`);
   };
@@ -346,8 +347,7 @@ vec3 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
           c = mix(c, vec3(0.022, 0.02, 0.018), clamp(wear.b * (0.7 + 0.6 * s2.a), 0.0, 0.88));
           diffuseColor.rgb = c;
         }`)
-      .replace('#include <opaque_fragment>', `${powerView('0.0')}
-        outgoingLight = veil(outgoingLight, vWorld.xz);
+      .replace('#include <opaque_fragment>', `outgoingLight = veil(outgoingLight, vWorld.xz);
         #include <opaque_fragment>`);
   };
   return material;

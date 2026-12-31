@@ -34,6 +34,8 @@ export interface IslandReport {
   storeKw: number;
   /** Power that goes to the market. */
   soldKw: number;
+  /** Ticks until a dark part is back, if nothing changes. Undefined: it is not dark, or has too little supply to come back. */
+  backTicks?: number;
 }
 
 export interface GridInput {
@@ -123,11 +125,11 @@ export class Grid {
     const reports: IslandReport[] = [];
     const timers: Record<string, number> = {};
     for (const island of this.connected()) {
-      this.restart(island, input);
+      const able = this.restart(island, input);
       const dark = island.filter((n) => n.dark);
       const live = island.filter((n) => !n.dark);
       if (live.length > 0) reports.push(this.balance(live, input, timers));
-      if (dark.length > 0) reports.push(this.darkReport(dark));
+      if (dark.length > 0) reports.push(able ? { ...this.darkReport(dark), backTicks: this.rules.restartTicks + 1 - Math.min(...dark.map((n) => n.restartWait)) } : this.darkReport(dark));
     }
     this.switchTimers = timers;
     this.islands = reports;
@@ -173,9 +175,9 @@ export class Grid {
     return islands;
   }
 
-  /** A dark part comes back once its island could carry the essential loads for long enough. */
-  private restart(island: GridNode[], input: GridInput): void {
-    if (!island.some((n) => n.dark)) return;
+  /** A dark part comes back once its island could carry the essential loads for long enough. Returns whether it could now. */
+  private restart(island: GridNode[], input: GridInput): boolean {
+    if (!island.some((n) => n.dark)) return false;
     const essentialKw = sum(island, (n) => (this.loadOf(n)?.priority === 0 ? this.loadOf(n)!.kw : 0));
     const able = this.supplyKw(island, input) + this.storeReachKw(island) >= Math.max(essentialKw, 1);
     for (const n of island) {
@@ -186,6 +188,7 @@ export class Grid {
       n.milliHz = this.rules.restartMilliHz;
       n.shed = (this.loadOf(n)?.priority ?? 0) > 0;
     }
+    return able;
   }
 
   private balance(island: GridNode[], input: GridInput, timers: Record<string, number>): IslandReport {

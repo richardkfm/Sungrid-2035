@@ -85,9 +85,9 @@ test('two players meet through an invite, play, give up and play again', async (
   await ben.getByRole('radio', { name: 'Assembly' }).dispatchEvent('click');
   await expect(anna.locator('.seats')).toContainText('Assembly, not ready');
   // The one who opened the game chooses the options, the other one reads them.
-  await anna.locator('#credits').selectOption('6000');
+  await anna.getByRole('radio', { name: '6,000' }).dispatchEvent('click');
   await expect(ben.locator('.agreed')).toContainText('6,000 starting Credits');
-  await expect(ben.locator('#credits')).toHaveCount(0);
+  await expect(ben.locator('.options')).toHaveCount(0);
   await begin(people);
   await expect(anna.locator('.banner')).toHaveAttribute('data-seen', /^Against Ben/, { timeout: 30_000 });
   for (const page of people) await reach(page, 10);

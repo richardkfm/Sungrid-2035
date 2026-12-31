@@ -1,7 +1,7 @@
-"""Draws the game's typeface, logo and icons. Everything is made here from lines and curves, no other font is used.
+"""Draws the game's logo and icons. Everything is made here from lines and curves, no other font is used.
 
 Needs Python with `pip install -r requirements.txt`. Writes
-  src/ui/brand/headings.woff2, logo.svg    used by the game
+  src/ui/brand/mark.svg                    the symbol alone, for the start screen
   public/icon.svg, icon-180.png, -512.png  icon for tabs, bookmarks and home screens
   docs/images/logo-on-dark.svg, logo-on-light.svg
 
@@ -11,10 +11,6 @@ Where a bar meets an upright there is a gap, like a breaker that has opened.
 import math
 from pathlib import Path
 
-from fontTools.agl import UV2AGL
-from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
-from fontTools.fontBuilder import FontBuilder
-from fontTools.pens.ttGlyphPen import TTGlyphPen
 from PIL import Image, ImageDraw
 from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
@@ -30,6 +26,7 @@ TOP, LOW, MID, LEFT = H - B / 2, B / 2, H / 2, V / 2
 
 INK, PAPER, TILE = '#131416', '#f4f4f1', '#1b1d20'
 RED, DEEP_RED = '#ff5d4d', '#b3261a'  # on dark and on pale ground
+PRINT_INK, PRINT_PAPER = '#181a20', '#e9e6df'  # the menus of the game
 
 
 # --- strokes ---------------------------------------------------------------
@@ -153,99 +150,7 @@ def digits():
     digit('9', n, line(*((n - q[0], H - q[1], *q[2:]) for q in six)))
 
 
-def signs():
-    q, n = V * 0.98, W * 0.9
-    R = n - LEFT
-    dot = lambda y, x=0: box(x, y, x + q, y + q)
-    comma = lambda y, x=0: unary_union([dot(y, x), Polygon([(x + q * 0.3, y), (x + q, y), (x + q * 0.62, y - q * 0.8), (x, y - q * 0.8)])])
-    near = dict(left=SIDE * 0.7, right=SIDE * 0.7)
-    add('.', q, dot(0), **near)
-    add(',', q, comma(0), **near)
-    add(':', q, dot(70), dot(420), **near)
-    add('·', q, dot(MID - q / 2), **near)
-    add('…', q * 5, *(dot(0, q * 2 * i) for i in range(3)), **near)
-    add("'", V * 0.9, box(0, H * 0.66, V * 0.9, H), **near)
-    add('’', q, comma(H - q), **near)
-    add('"', V * 2.4, box(0, H * 0.66, V * 0.9, H), box(V * 1.5, H * 0.66, V * 2.4, H), **near)
-    add('!', V, stem(LEFT, B * 1.75), box(0, 0, V, B * 1.05))
-    add('?', n, line((LEFT, TOP - HOOK * 0.8), (LEFT, TOP, BIG), (R, TOP, BIG), (R, MID, BIG), (n / 2, MID, SMALL * 0.6), (n / 2, B * 1.75)), box(n / 2 - LEFT, 0, n / 2 + LEFT, B * 1.05))
-    add('-', W * 0.5, bar(0, W * 0.5, MID), **near)
-    add('–', W * 0.8, bar(0, W * 0.8, MID), **near)
-    s = W * 0.72
-    add('−', s, bar(0, s, MID))
-    add('+', s, bar(0, s, MID), box(s / 2 - B / 2, MID - s / 2, s / 2 + B / 2, MID + s / 2))
-    add('/', W * 0.7, slope(V * 0.5, 0, W * 0.7 - V * 0.5, H, V * 0.85), left=10, right=10)
-    c = W * 0.36
-    paren = line((c, H + 40 - B / 2), (LEFT, H + 40 - B / 2, SMALL), (LEFT, B / 2 - 40, SMALL), (c, B / 2 - 40))
-    add('(', c, paren, right=SIDE * 0.3)
-    add(')', c, affinity.scale(paren, -1, 1, origin=(c / 2, 0)), left=SIDE * 0.3)
-    small = affinity.scale(glyphs['0'][0], 0.52, 0.5, origin=(0, 0))
-    p = W * 1.35
-    add('%', p, affinity.translate(small, 0, MID), affinity.translate(small, p - n * 0.52, 0), slope(W * 0.38, 0, W * 0.97, H, V * 0.7))
-
-
-def accents():
-    """Names of players can hold these."""
-    y = H + 50
-    marks = {
-        'dots': [box(-130, y, -130 + V, y + V), box(130 - V, y, 130, y + V)],
-        'acute': [slope(-30, y, 60, y + 130, V * 0.9)], 'grave': [slope(30, y, -60, y + 130, V * 0.9)],
-        'hat': [slope(-110, y, 0, y + 130, V * 0.8), slope(110, y, 0, y + 130, V * 0.8)],
-        'caron': [slope(0, y, -110, y + 130, V * 0.8), slope(0, y, 110, y + 130, V * 0.8)],
-        'tilde': [box(-140, y + 20, 140, y + 20 + B * 0.8)],
-        'ring': [Point(0, y + 75).buffer(100).difference(Point(0, y + 75).buffer(42))],
-        'tail': [slope(-50, -150, 10, 20, V * 0.8)],
-    }
-    for mark, pairs in {
-        'dots': 'AÄ EË IÏ OÖ UÜ YŸ', 'acute': 'AÁ CĆ EÉ IÍ NŃ OÓ SŚ UÚ YÝ ZŹ', 'grave': 'AÀ EÈ IÌ OÒ UÙ', 'hat': 'AÂ EÊ IÎ OÔ UÛ',
-        'caron': 'CČ EĚ RŘ SŠ ZŽ', 'tilde': 'AÃ NÑ OÕ', 'ring': 'AÅ UŮ', 'tail': 'CÇ SŞ',
-    }.items():
-        for base, char in pairs.split():
-            shape, width, left, right = glyphs[base]
-            add(char, width, shape, *(affinity.translate(m, width / 2, 0) for m in marks[mark]), left=left, right=right)
-    shape, width, left, right = glyphs['O']
-    add('Ø', width, shape, slope(V * 0.9, 0, width - V * 0.9, H, V * 0.7), left=left, right=right)
-
-
-# --- font file -------------------------------------------------------------
-
-KERN = {'LT': -60, 'LY': -60, 'LV': -52, 'TA': -8, 'AT': -8, 'PA': -40, 'FA': -32, 'TO': -10, 'RT': -10, 'T.': -60, 'YO': -20, '7.': -40}
-
-
 def polygons(shape): return [p for p in getattr(shape, 'geoms', [shape]) if p.area > 40]
-
-
-def write_font(path):
-    pen_of = lambda: TTGlyphPen(None)
-    names, cmap, shapes, metrics = {}, {32: 'space'}, {'.notdef': pen_of().glyph(), 'space': pen_of().glyph()}, {'.notdef': (500, 0), 'space': (250, 0)}
-    for char, (shape, width, left, right) in glyphs.items():
-        name = names[char] = UV2AGL.get(ord(char)) or f'uni{ord(char):04X}'
-        pen = pen_of()
-        for poly in polygons(shape.simplify(0.35)):
-            for n, ring in enumerate((poly.exterior, *poly.interiors)):
-                points = list(ring.coords)[:-1]
-                if ring.is_ccw == (n == 0): points.reverse()  # outlines run clockwise, holes the other way
-                pen.moveTo((round(points[0][0] + left), round(points[0][1])))
-                for x, y in points[1:]: pen.lineTo((round(x + left), round(y)))
-                pen.closePath()
-        shapes[name] = pen.glyph()
-        metrics[name] = (round(left + width + right), round(left + shape.bounds[0]))
-        cmap[ord(char)] = name
-        if len(char.lower()) == 1: cmap[ord(char.lower())] = name  # small letters look like capitals
-    font = FontBuilder(1000, isTTF=True)
-    font.setupGlyphOrder(list(shapes))
-    font.setupCharacterMap(cmap)
-    font.setupGlyf(shapes)
-    font.setupHorizontalMetrics(metrics)
-    font.setupHorizontalHeader(ascent=900, descent=-200)
-    font.setupNameTable({'familyName': 'Sungrid Headings', 'styleName': 'Regular', 'uniqueFontIdentifier': 'Sungrid Headings 1.0', 'fullName': 'Sungrid Headings', 'psName': 'SungridHeadings-Regular', 'version': 'Version 1.0'})
-    font.setupOS2(sTypoAscender=900, sTypoDescender=-200, sTypoLineGap=0, usWinAscent=950, usWinDescent=200, sCapHeight=H, sxHeight=H)
-    font.setupPost()
-    font.font['head'].created = font.font['head'].modified = 3850000000  # fixed, for the same file on every run
-    font.font.recalcTimestamp = False
-    addOpenTypeFeaturesFromString(font.font, 'feature kern {' + ''.join(f'pos {names[a]} {names[b]} {k};' for (a, b), k in KERN.items()) + '} kern;')
-    font.font.flavor = 'woff2'
-    font.font.save(path)
 
 
 # --- logo and icons --------------------------------------------------------
@@ -284,6 +189,11 @@ def write_logo(path, ink, accent):
     path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {math.ceil(name.bounds[2])} 100"><title>Sungrid 2035</title><path fill="{ink}" d="{path_of(lines)}{path_of(name)}"/><path fill="{accent}" d="{path_of(blade)}"/></svg>\n')
 
 
+def write_mark(path):
+    lines, blade = symbol()
+    path.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="{PRINT_INK}" d="{path_of(lines)}"/><path fill="{PRINT_PAPER}" d="{path_of(blade)}"/></svg>\n')
+
+
 def write_icons(folder):
     # Drawn on 16 x 16 whole points, so that it stays sharp in a browser tab.
     (folder / 'icon.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="{TILE}"/><path fill="none" stroke="{PAPER}" stroke-width="2" d="M10 4H6A2 2 0 0 0 6 8M10 8A2 2 0 0 1 10 12H6"/><path fill="{PAPER}" d="M10 2h4v4h-4zM2 10h4v4H2z"/><path stroke="{RED}" stroke-width="2" d="M5.5 9 10.5 6.5"/></svg>\n')
@@ -297,11 +207,10 @@ def write_icons(folder):
 
 
 if __name__ == '__main__':
-    letters(), digits(), signs(), accents()
+    letters(), digits()
     brand = ROOT / 'src/ui/brand'
     brand.mkdir(exist_ok=True)
-    write_font(brand / 'headings.woff2')
-    write_logo(brand / 'logo.svg', INK, DEEP_RED)
+    write_mark(brand / 'mark.svg')
     write_logo(ROOT / 'docs/images/logo-on-light.svg', INK, DEEP_RED)
     write_logo(ROOT / 'docs/images/logo-on-dark.svg', PAPER, RED)
     write_icons(ROOT / 'public')

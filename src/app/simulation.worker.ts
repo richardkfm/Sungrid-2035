@@ -21,7 +21,6 @@ const scope = self as unknown as { postMessage(message: FromSimulation, transfer
 let match: Match | undefined;
 /** Whose view the page gets. */
 let player: PlayerId = 0;
-let demo = false;
 /** Tells views of this match from late ones of the match before. */
 let matchNumber = 0;
 let computers: Computer[] = [];
@@ -41,6 +40,9 @@ scope.onmessage = ({ data }) => {
   switch (data.kind) {
     case 'start':
       return start(data);
+    case 'stop':
+      match = lockstep = undefined;
+      return clearTimeout(timer);
     case 'order': {
       if (lockstep) return lockstep.give(data.order);
       if (!match) return;
@@ -81,16 +83,10 @@ function start({ match: number, seed, speed, against, factions, options }: Extra
   match = new Match(rulesFor(options), italy, seed, factions);
   matchNumber = number;
   tickMs = 100_000 / rules.match.ticksPerSecond / speed / choices.speeds[options.speed].percent;
-  demo = against.kind === 'demo';
   player = against.kind === 'online' ? against.start.player : 0;
   computers = [];
   lockstep = undefined;
-  if (against.kind !== 'online') {
-    const level = levels[against.kind === 'demo' ? 'normal' : against.level];
-    computers.push(new Computer(1, level, seed ^ 0x5bd1e995, factions[1]));
-    // Behind the menu, two computers play each other.
-    if (demo) computers.push(new Computer(0, level, seed ^ 0x1b873593, factions[0]));
-  }
+  if (against.kind === 'computer') computers.push(new Computer(1, levels[against.level], seed ^ 0x5bd1e995, factions[1]));
   paused = waiting = unsent = toldOver = false;
   unsentEvents = [];
   send([]);
@@ -165,7 +161,7 @@ function send(events: GameEvent[]): void {
   unsent = waiting;
   if (waiting) return;
   waiting = true;
-  const view = viewFor(match.world, player, unsentEvents, match.result, demo);
+  const view = viewFor(match.world, player, unsentEvents, match.result);
   unsentEvents = [];
   scope.postMessage({ kind: 'view', match: matchNumber, view }, [view.sight.buffer]);
 }

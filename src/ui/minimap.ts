@@ -36,8 +36,8 @@ export class Minimap {
     return { x: at(clientX - box.left, box.width), y: at(clientY - box.top, box.height) };
   }
 
-  /** `outline`: corners of the visible ground in cm. */
-  draw(view: PlayerView, outline: { x: number; y: number }[]): void {
+  /** `outline`: corners of the visible ground in cm. `violet`: as in the power view. */
+  draw(view: PlayerView, outline: { x: number; y: number }[], violet = false): void {
     const { pen, canvas, shade } = this;
     const scale = canvas.width / (italy.size * CELL_CM);
     const [left, top, side] = this.crop;
@@ -46,6 +46,15 @@ export class Minimap {
     for (let i = 0; i < view.sight.length; i++) shade.data[i * 4 + 3] = [185, 95, 0][view.sight[i]!]!;
     this.fog.getContext('2d')!.putImageData(shade, 0, 0);
     pen.drawImage(this.fog, 0, 0, canvas.width, canvas.height);
+    // Darker than the ground in the match, so that the marks on it stand out.
+    pen.fillStyle = violet ? '#110d1d99' : '#181a2047';
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    if (violet) {
+      pen.globalCompositeOperation = 'color';
+      pen.fillStyle = '#5f5099';
+      pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.globalCompositeOperation = 'source-over';
+    }
     for (const s of view.scrap) {
       pen.fillStyle = s.wreck ? '#ff9a5c' : '#e8c872';
       this.dot(s.x * scale, s.y * scale, s.wreck ? 3 : 5);
@@ -81,7 +90,7 @@ export class Minimap {
       pen.fillStyle = u.owner === view.player ? '#c4e3ff' : '#ff8a76';
       this.dot(u.x * scale, u.y * scale, 4);
     }
-    pen.strokeStyle = '#ffffff';
+    pen.strokeStyle = '#e9e6df';
     pen.lineWidth = 2.5;
     pen.beginPath();
     outline.forEach((p, i) => (i ? pen.lineTo(p.x * scale, p.y * scale) : pen.moveTo(p.x * scale, p.y * scale)));
@@ -89,7 +98,7 @@ export class Minimap {
     pen.stroke();
     const now = performance.now();
     this.pings = this.pings.filter((p) => now - p.at < 2500);
-    pen.strokeStyle = '#ffd23e';
+    pen.strokeStyle = '#e9e6df';
     pen.lineWidth = 4;
     for (const p of this.pings) {
       pen.beginPath();

@@ -13,6 +13,8 @@ declare const window: Window & Inside;
 const MOST_CALLS = 150;
 const MOST_TRIANGLES = 1_000_000;
 
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).dispatchEvent('click');
+
 async function open(page: Page, query: string, quality = 'low', shows = '.card', faction?: string): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -22,8 +24,9 @@ async function open(page: Page, query: string, quality = 'low', shows = '.card',
   await page.goto(`/?${query}`);
   await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
   // dispatchEvent instead of click: a software-drawn page is too slow for Playwright's stability checks.
+  await press(page, 'New match');
   if (faction) await page.getByRole('radio', { name: faction }).dispatchEvent('click');
-  await page.getByText('Start match').dispatchEvent('click');
+  await press(page, 'Start match');
   await expect(page.locator(shows).first()).toBeVisible();
   await page.waitForFunction(() => window.sungrid.game.view !== undefined);
   return errors;
@@ -95,8 +98,10 @@ test('a player can build, train, see the power view, pause and give up', async (
   // The other layout is one setting away, and the picture then fills the window.
   const width = () => page.locator('canvas.world').evaluate((c) => c.clientWidth);
   expect(await width()).toBeLessThan(1000);
-  await page.locator('#panels').selectOption('corners');
+  await press(page, 'Settings');
+  await page.getByRole('radio', { name: 'Corners' }).dispatchEvent('click');
   expect(await width()).toBe(1000);
+  await press(page, 'Back');
   await expect(page.locator('.card[data-type=rifle]')).toBeVisible();
   await page.getByText('Give up').dispatchEvent('click');
   await expect(page.locator('.menu')).toContainText('Defeat', { timeout: 15_000 });
@@ -129,9 +134,11 @@ test('the guide leads to a Grid Lockdown and can be turned off and on', async ({
   await expect(guide).toBeHidden();
   await expect(page.locator('.feed')).toContainText('Guide turned off');
   await page.keyboard.press('Escape');
+  await press(page, 'Settings');
   await expect(page.locator('#guide')).not.toBeChecked();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).guide)).toBe(false);
   await page.locator('#guide').check();
+  await press(page, 'Back');
   await page.getByText('Continue').click();
   await expect(guide).toBeVisible();
 });
@@ -140,14 +147,15 @@ test('match options change the match and are remembered', async ({ page }) => {
   await open(page, 'seed=5');
   await page.keyboard.press('Escape');
   await page.getByText('Leave to start screen').click();
-  // Folded away, so that a match is only a few choices from the start.
-  await expect(page.locator('#speed')).toBeHidden();
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await page.locator('#speed').selectOption('faster');
-  await page.locator('#credits').selectOption('10000');
-  await page.locator('#lockdown').selectOption('off');
-  await expect(page.locator('.begin')).toContainText('You changed the match options');
-  await page.getByText('Start match').dispatchEvent('click');
+  const option = (group: string, name: string) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true });
+  const chosen = [['Speed', 'Very fast'], ['Starting Credits', '10,000'], ['Grid Lockdown', 'Off']] as const;
+  await press(page, 'New match');
+  for (const [group, name] of chosen) await option(group, name).dispatchEvent('click');
+  // Leaving the page and coming back keeps them.
+  await press(page, 'Back');
+  await press(page, 'New match');
+  for (const [group, name] of chosen) await expect(option(group, name)).toBeChecked();
+  await press(page, 'Start match');
   await page.waitForFunction(() => window.sungrid.game.view?.lockdown.wins === false);
   await expect(page.locator('.guide.panel')).not.toContainText('To win');
   expect(await page.evaluate(() => window.sungrid.game.view!.credits)).toBeGreaterThanOrEqual(10_000);
@@ -317,7 +325,7 @@ test('going back opens the menu instead of leaving the match', async ({ page }) 
   await expect(menu).toContainText('Paused');
   // From the start screen the browser goes back to where the player came from.
   await page.getByText('Leave to start screen').click();
-  await expect(menu).toContainText('Start match');
+  await expect(menu).toContainText('New match');
   expect(errors).toEqual([]);
   await back();
   await page.waitForURL('about:blank');

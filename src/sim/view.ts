@@ -2,6 +2,7 @@
 import { lockdownCharge, priceMilli, soldKw } from './surroundings.ts';
 import { unlocked } from './construction.ts';
 import { forecast } from './programmes.ts';
+import type { IslandReport } from './grid.ts';
 import type { Result } from './match.ts';
 import type { PlayerId } from './types.ts';
 import type { GameEvent, OilSeep, Player, Task, Weather, World } from './world.ts';
@@ -52,7 +53,7 @@ export interface BuildingView {
 
 export interface GridView {
   cables: [number, number][];
-  islands: { members: number[]; dark: boolean; milliHz: number; supplyKw: number; usedKw: number; wantedKw: number; storeKw: number; soldKw: number }[];
+  islands: IslandReport[];
   defenceFirst: boolean;
   sellFirst: boolean;
 }
@@ -89,7 +90,7 @@ export interface PlayerView {
 }
 
 export function viewFor(world: World, id: PlayerId, events: GameEvent[], result: Result | undefined, everything = false): PlayerView {
-  // `everything` lifts the fog of war. For watching two computers play, never for a player.
+  // `everything` lifts the fog of war. For pictures of a match, never for a player.
   const sees = (x: number, y: number) => everything || world.sees(id, x, y);
   const player = world.players[id];
   const enemy = world.players[id === 0 ? 1 : 0];

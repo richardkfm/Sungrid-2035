@@ -18,6 +18,22 @@ export type Tool = 'repair' | 'sell' | 'hack';
 /** How close to the middle of a scrap pile a click has to be. */
 const SCRAP_REACH_CM = 900;
 
+/** How long the power view shows a lost hub, even when nothing went dark. */
+const HUB_NEWS_TICKS = 300;
+
+/** A hub the enemy destroyed. */
+export interface LostHub {
+  id: number;
+  type: string;
+  /** In cm. */
+  middle: { x: number; y: number };
+  /** What its cables led to. */
+  joined: number[];
+  tick: number;
+  /** What was built later has a higher number. */
+  newestId: number;
+}
+
 export type ScrapView = PlayerView['scrap'][number];
 
 export class Game {
@@ -36,6 +52,8 @@ export class Game {
   paused = false;
   /** Where the last alert happened, in cm. */
   lastAlert: { x: number; y: number } | undefined;
+  /** Hubs that nothing has replaced yet, the latest first. */
+  lostHubs: LostHub[] = [];
   onView: ((view: PlayerView) => void) | undefined;
   onFailure: ((message: string) => void) | undefined;
   /** Orders for the other player's computer. */
@@ -73,20 +91,33 @@ export class Game {
     this.worker.onerror = (e) => this.onFailure?.(e.message || 'The simulation could not start');
   }
 
+  /** Leaves the match. What still arrives from it is ignored. */
+  stop(): void {
+    this.clear();
+    this.online = undefined;
+    this.matchNumber++;
+    this.say({ kind: 'stop' });
+  }
+
   /** `factions`: by player. */
   start(against: Opponent, seed: number, factions: [FactionId, FactionId], speed = 1, options: MatchOptions = USUAL): void {
     this.faction = factions[against.kind === 'online' ? against.start.player : 0];
-    this.view = this.net = undefined;
     this.online = against.kind === 'online' ? against.start.match : undefined;
+    this.clear();
+    this.say({ kind: 'start', match: ++this.matchNumber, seed, speed, against, factions, options });
+  }
+
+  private clear(): void {
+    this.view = this.net = undefined;
     this.selected.clear();
     this.groups.clear();
     this.dropTools();
     this.power = this.paused = false;
     this.tab = 'build';
     this.lastAlert = undefined;
+    this.lostHubs = [];
     this.map = new GameMap(italy);
     this.standing.clear();
-    this.say({ kind: 'start', match: ++this.matchNumber, seed, speed, against, factions, options });
   }
 
   order(order: Order): void {
@@ -246,6 +277,30 @@ export class Game {
     return true;
   }
 
+  /** Shows the cards for buildings or units. They take the place of the power view. */
+  open(tab: Tab): void {
+    this.tab = tab;
+    this.power = false;
+  }
+
+  /** The hub under construction that takes the place of a lost one. */
+  get newHub(): BuildingView | undefined {
+    const [lost] = this.lostHubs;
+    return lost && this.ownBuildings.find((b) => b.id > lost.newestId && !b.done && rules.buildings[b.type]!.hubReachCm);
+  }
+
+  /** Builds the hub that was lost last once more, on the same place if that is free. Otherwise the player looks for one. */
+  rebuildHub(): void {
+    const [lost] = this.lostHubs;
+    if (!lost) return;
+    const why = this.lockedBecause(lost.type);
+    if (why) return this.onRefused?.(why);
+    const { x, y } = lost.middle;
+    const { cx, cy, problem } = this.preview(lost.type, x, y);
+    if (problem) this.startPlacing(lost.type);
+    else this.order({ kind: 'build', type: lost.type, x: cx, y: cy });
+  }
+
   /** Surplus power goes to the market first, or into the stores first. */
   switchMarket(): void {
     const { view } = this;
@@ -365,7 +420,27 @@ export class Game {
     if (b) this.order({ kind: 'cancelTraining', building: b.id });
   }
 
+  /** The view only shows what is there, so a hub that is gone has to be remembered from the view before. */
+  private rememberHubs(view: PlayerView): void {
+    const before = this.view;
+    if (!before) return;
+    const there = new Set(view.buildings.map((b) => b.id));
+    const newestId = Math.max(0, ...before.buildings.map((b) => b.id));
+    for (const b of this.ownBuildings) {
+      const { hubReachCm, size } = rules.buildings[b.type]!;
+      // A sold one was given up on purpose.
+      if (!hubReachCm || !b.done || there.has(b.id) || !view.events.some((e) => e.kind === 'alert' && e.alert === 'buildingLost' && e.type === b.type)) continue;
+      const joined = before.grid.cables.filter((c) => c.includes(b.id)).map(([one, two]) => (one === b.id ? two : one));
+      this.lostHubs.unshift({ id: b.id, type: b.type, joined, middle: { x: (b.x + size[0] / 2) * CELL_CM, y: (b.y + size[1] / 2) * CELL_CM }, tick: view.tick, newestId });
+    }
+    if (this.lostHubs.length === 0) return;
+    const dark = new Set(view.grid.islands.flatMap((i) => (i.dark ? i.members : [])));
+    const newest = Math.max(0, ...view.buildings.filter((b) => b.owner === view.player && b.done && rules.buildings[b.type]!.hubReachCm).map((b) => b.id));
+    this.lostHubs = this.lostHubs.filter((h) => newest <= h.newestId && (view.tick < h.tick + HUB_NEWS_TICKS || h.joined.some((id) => dark.has(id))));
+  }
+
   private take(view: PlayerView): void {
+    this.rememberHubs(view);
     this.view = view;
     for (const e of view.events) if (e.kind === 'alert' && (e.x || e.y) && !QUIET.includes(e.alert)) this.lastAlert = { x: e.x, y: e.y };
     const now = new Map(view.buildings.map((b) => [b.id, `${b.type} ${b.x} ${b.y}`]));

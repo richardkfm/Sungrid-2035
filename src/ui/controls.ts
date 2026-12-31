@@ -461,8 +461,8 @@ export class Controls {
     else if (key === 'l') game.takeTool('sell');
     else if (key === 'g') game.power = !game.power;
     else if (key === 'm') game.switchMarket();
-    else if (key === 'b') game.tab = 'build';
-    else if (key === 'v') game.tab = 'train';
+    else if (key === 'b') game.open('build');
+    else if (key === 'v') game.open('train');
     else if (key === 'h') this.goHome();
     else {
       const slot = PANEL_KEYS.indexOf(key);

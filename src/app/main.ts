@@ -1,14 +1,13 @@
 // Puts the pieces together: loading, the menu, one match after another, and the frame loop.
-import '@fontsource/barlow-semi-condensed/latin-400.css';
-import '@fontsource/barlow-semi-condensed/latin-500.css';
-import '@fontsource/barlow-semi-condensed/latin-600.css';
-import '@fontsource/barlow-semi-condensed/latin-700.css';
+import '@fontsource/familjen-grotesk/latin-500.css';
+import '@fontsource/familjen-grotesk/latin-600.css';
+import '@fontsource/familjen-grotesk/latin-700.css';
 import '../ui/style.css';
 import { italy, levels, rules } from '../data/index.ts';
 import { PeerExchange } from '../net/exchange.ts';
 import { readCode, Room } from '../net/room.ts';
 import { loadAssets } from '../render/assets.ts';
-import { GameScene, toMap, toScene } from '../render/scene.ts';
+import { GameScene, toMap, toScene, type Highlights } from '../render/scene.ts';
 import { cornerFor } from '../sim/construction.ts';
 import { CELL_CM, type FactionId } from '../sim/types.ts';
 import { Controls } from '../ui/controls.ts';
@@ -37,7 +36,7 @@ async function run(): Promise<void> {
   const canvas = el('canvas.world');
   app.append(canvas);
   const scene = new GameScene(canvas, assets, settings.quality);
-  const portraits = scene.portraits([...Object.values(BUILD_ORDER).flat(), 'headquarters', 'pipeline', ...Object.values(TRAIN_ORDER).flat(), 'tanker', 'swarmDrone'], 192, 132, '#2c2f33');
+  const portraits = scene.portraits([...Object.values(BUILD_ORDER).flat(), 'headquarters', 'pipeline', ...Object.values(TRAIN_ORDER).flat(), 'tanker', 'swarmDrone'], 192, 132, '#181a20');
   const sound = new Sound(settings);
   const game = new Game();
   const hud = new Hud(game, sound, portraits);
@@ -79,39 +78,46 @@ async function run(): Promise<void> {
   let against = '';
 
   const start = (opponent: Opponent) => {
-    const demo = opponent.kind === 'demo';
     const online = opponent.kind === 'online' ? opponent.start : undefined;
-    playing = !demo;
+    playing = true;
     ended = left = asking = false;
     round++;
     hud.opponent = online && room?.them?.name;
     against = opponent.kind === 'computer' ? levels[opponent.level].name : `against ${hud.opponent}`;
     startsAt = online ? performance.now() + COUNTDOWN_MS : 0;
     const factions: [FactionId, FactionId] = [settings.faction, otherFaction(settings.faction)];
-    game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.factions ?? factions, online?.speed ?? speed, demo ? undefined : (online?.options ?? settings.options));
-    sound.begin(demo ? undefined : game.faction);
+    game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.factions ?? factions, online?.speed ?? speed, online?.options ?? settings.options);
+    sound.begin(game.faction);
     scene.reset();
     hud.reset();
-    document.body.classList.toggle('playing', !demo);
-    hud.root.hidden = demo;
-    controls.blocked = demo;
+    document.body.classList.add('playing');
+    hud.root.hidden = controls.blocked = false;
     controls.pings.length = 0;
     controls.reset();
     // The second player starts in the opposite corner, turned by half a circle.
     const side = online?.player === 1 ? -1 : 1;
     const [x, y] = italy.starts[0]!.map((v) => (side === 1 ? v : italy.size - v)) as [number, number];
-    Object.assign(scene.rig.goal, demo ? { distance: 150, yaw: 0 } : { distance: 165, yaw: 0 });
-    if (demo) scene.rig.lookAt(0, 0, true);
-    else scene.rig.lookAt(toScene((x + 3 * side) * CELL_CM), toScene(y * CELL_CM), true);
-    scene.rig.tilt = demo ? 12 : undefined;
-    if (demo) return;
+    Object.assign(scene.rig.goal, { distance: 165, yaw: 0 });
+    scene.rig.lookAt(toScene((x + 3 * side) * CELL_CM), toScene(y * CELL_CM), true);
     sound.calm(false);
     menu.hide();
     back.arm();
   };
+  /** Leaves the match behind. The screens outside of one cover the whole page. */
+  const stop = () => {
+    playing = ended = left = asking = false;
+    round++;
+    startsAt = 0;
+    hud.opponent = undefined;
+    hud.root.hidden = controls.blocked = true;
+    controls.reset();
+    document.body.classList.remove('playing');
+    game.stop();
+    sound.begin(undefined);
+  };
   const toStartScreen = () => {
     if (room) leaveRoom();
-    start({ kind: 'demo' });
+    stop();
     menu.showStart();
   };
   const pause = () => {
@@ -234,7 +240,7 @@ async function run(): Promise<void> {
   };
   /** Back to the lobby after a match, already ready for the next one. Or to the entrance when the other player is gone for good. */
   const again = () => {
-    start({ kind: 'demo' });
+    stop();
     if (!room || room.state === 'closed') return lobby.onLeave?.();
     lobby.showRoom(room, true);
     // Starts the match at once when the other player is already waiting for it.
@@ -273,7 +279,7 @@ async function run(): Promise<void> {
   hud.onAlertClick = (x, y) => scene.rig.lookAt(toScene(x), toScene(y));
   controls.onMenu = pause;
   scene.onEvent = (event, near) => {
-    if (playing) sound.event(event, near);
+    sound.event(event, near);
   };
   game.onSelect = () => {
     const b = game.chosenBuilding;
@@ -288,18 +294,13 @@ async function run(): Promise<void> {
   };
   game.onView = (view) => {
     scene.update(view);
-    if (!playing) {
-      // The two computers behind the start screen never stop.
-      if (view.result) start({ kind: 'demo' });
-      return;
-    }
     // The match goes on, so the question has answered itself.
     if (asking && !view.result) resume();
     sound.follow(view);
     hud.events(view.events);
     hud.update(view);
     for (const e of view.events) if (e.kind === 'alert' && (e.x || e.y) && e.alert !== 'unitReady' && e.alert !== 'buildingDone') minimap.ping(e.x, e.y);
-    if (view.tick % 2 === 0) minimap.draw(view, scene.outline().map((p) => ({ x: toMap(p.x), y: toMap(p.z) })));
+    if (view.tick % 2 === 0) minimap.draw(view, scene.outline().map((p) => ({ x: toMap(p.x), y: toMap(p.z) })), game.power);
     if (view.result && !ended) {
       finish();
       sound.result(view.result.winner === view.player);
@@ -319,40 +320,42 @@ async function run(): Promise<void> {
     sound.hide(document.hidden);
     if (!document.hidden) document.title = TITLE;
     if (playing && room) return;
-    if (!document.hidden) {
-      if (!playing) game.pause(false);
-    } else if (playing && !menu.open) pause();
-    else game.pause(true);
+    if (document.hidden && playing && !menu.open) pause();
   });
   canvas.addEventListener('webglcontextlost', () => menu.showFailure('the graphics card stopped answering'));
 
   let before = performance.now();
   let failed = false;
+  /** What to draw besides the match itself. */
+  const highlights = (): Highlights => {
+    const { placing } = game;
+    const spot = placing && game.view ? game.preview(placing, toMap(controls.pointer.x), toMap(controls.pointer.z)) : undefined;
+    const corner = placing && spot ? cornerFor(rules, placing, spot.cx, spot.cy) : undefined;
+    const at = placing && corner ? scene.placeOf({ type: placing, x: corner[0], y: corner[1] }) : undefined;
+    hud.placeProblem = spot?.problem;
+    hud.placeJoins = !placing || !spot || game.joins(placing, spot.cables);
+    return {
+      selected: game.selected, hovered: controls.hovered, power: game.power || placing !== undefined, violet: game.power, pings: controls.pings,
+      lost: game.lostHubs.map(({ middle, joined }) => ({ x: toScene(middle.x), z: toScene(middle.y), joined })),
+      ghost: placing && at && spot ? { type: placing, x: at.x, z: at.z, ok: !spot.problem, cables: spot.cables } : undefined,
+    };
+  };
   const frame = (now: number) => {
     if (failed) return;
     requestAnimationFrame(frame);
     const seconds = Math.min(0.1, (now - before) / 1000);
     before = now;
     try {
-      // A slow sway, with the hill town in the distance.
-      if (!playing) scene.rig.goal.yaw = 0.02 + Math.sin(now / 14_000) * 0.14;
+      // Behind a page of the menu nothing needs to be drawn.
+      if (menu.covers) return;
       controls.step(seconds);
-      const { placing } = game;
-      const spot = placing && game.view ? game.preview(placing, toMap(controls.pointer.x), toMap(controls.pointer.z)) : undefined;
-      const corner = placing && spot ? cornerFor(rules, placing, spot.cx, spot.cy) : undefined;
-      const at = placing && corner ? scene.placeOf({ type: placing, x: corner[0], y: corner[1] }) : undefined;
-      scene.frame(now, {
-        selected: game.selected, hovered: controls.hovered, power: game.power || placing !== undefined, pings: controls.pings,
-        ghost: placing && at && spot ? { type: placing, x: at.x, z: at.z, ok: !spot.problem, cables: spot.cables } : undefined,
-      });
+      scene.frame(now, highlights());
       hud.showOnline(game.net, startsAt - now);
       menu.followConnection(unreachable());
-      hud.placeProblem = spot?.problem;
-      hud.placeJoins = !placing || !spot || game.joins(placing, spot.cables);
       hud.drawLabels((b) => {
         const p = scene.placeOf(b);
         return scene.project(p.x, p.y + 6, p.z);
-      });
+      }, ({ x, y }) => scene.project(toScene(x), scene.heightAt(toScene(x), toScene(y)) + 2, toScene(y)));
       if (!stats.hidden) {
         const s = scene.stats;
         stats.textContent = `${(1000 / s.frameMs).toFixed(0)} fps · ${s.frameMs.toFixed(1)} ms · ${s.calls} draw calls · ${(s.triangles / 1000).toFixed(0)}k triangles · resolution ${(s.pixelRatio * 100).toFixed(0)}%`;
@@ -363,6 +366,8 @@ async function run(): Promise<void> {
       throw error;
     }
   };
+  // The first picture takes a moment, better now than when the match begins.
+  scene.frame(before, highlights());
   toStartScreen();
   const invited = readCode(query.get('join') ?? '');
   if (invited) lobby.showEntrance(invited);

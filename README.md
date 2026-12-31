@@ -32,12 +32,15 @@ Open **[the game](https://richardkfm.github.io/Sungrid-2035/)** in a browser wit
 
 ### One player: against the computer
 
-![The start screen: choose your faction and the opponent, then press Start match](docs/images/start.jpg)
+| The start screen | A new match |
+| --- | --- |
+| ![The start screen: a printed Italian hill town in front of the sun, with New match, Play online, How to play and Settings](docs/images/start.jpg) | ![A new match: two posters to choose the faction, the opponent and the match options below](docs/images/new-match.jpg) |
 
-1. **Choose who you lead.** For a first match, take the Consortium. The computer leads the other faction.
-2. **Choose the opponent:** Easy, Normal or Hard. Take Easy for your first match.
-3. **Set the match options** under "Settings" if you like: game speed, starting Credits, and whether a Grid Lockdown wins. Online, the one who opens the game chooses them.
-4. **Press "Start match".** `Esc` pauses at any time.
+1. **Press "New match".**
+2. **Choose who you lead.** For a first match, take the Consortium. The computer leads the other faction.
+3. **Choose the opponent:** Easy, Normal or Hard. Take Easy for your first match.
+4. **Change the match options** beside it if you like: game speed, starting Credits, and whether a Grid Lockdown wins. Online, the one who opens the game chooses them.
+5. **Press "Start match".** `Esc` pauses at any time.
 
 You begin with a Headquarters, a hub for the cables, a Solar Field, a Salvage Yard and a few units. A guide in the corner of the screen leads you to a win without attacking anybody:
 
@@ -52,7 +55,7 @@ You begin with a Headquarters, a hub for the cables, a Solar Field, a Salvage Ya
 
 Repair what is damaged and replace what you lose. The guide reminds you of both. In simulated matches against the Normal computer, a player who acted only every 15 seconds won 19 of 20 this way.
 
-"Turn off" on the guide hides it. "Show guide" in the settings, on the start screen or in the pause menu, turns it on and off at any time.
+"Turn off" on the guide hides it. "Guide" in the settings, on the start screen or in the pause menu, turns it on and off at any time.
 
 ![Placing a Solar Field: a yellow line shows its cable to the Switchyard](docs/images/place.jpg)
 
@@ -99,15 +102,16 @@ Fighting leaves something behind for the side that holds the ground. A destroyed
 
 ![Clouds cut the solar supply: the scale shows 24 MW missing, and the Vehicle Works has no power](docs/images/shortage.jpg)
 
-- Watch the power scale at the top. The coloured bars are your supply, the white line is what your buildings want, and the dial shows the frequency. Red means that something is about to be switched off, or already is.
-- Press `G` for the power view. It shows what each building supplies or uses.
+- Watch the line at the top. It says how much power you have to spare or are missing. The bar beside it fills with what your buildings need, up to everything you make. The circle fills with the charge for a Grid Lockdown, and beside it is the frequency. Red means that something is about to be switched off, or already is.
+- Press `G` for the power view. The map turns dark violet, and light runs along the cables. It shows what each building supplies or uses, what is stored, and how the frequency has changed.
+- When a hub is destroyed, the power view shows where it stood, what is dark and what still runs. "Rebuild the hub" puts a new one in the same place.
 - Build a second hub early, so that one lost building does not black out the whole base.
 - The game announces clouds 45 seconds ahead. Batteries, hydrogen or gas carry you through them.
 - Gun Turrets work without power. Lasers are stronger, but useless in a blackout.
 
 ### The two factions
 
-Choose yours on the start screen. The computer leads the other one. Online, each player chooses in the lobby. Both share most units and buildings, and differ in these:
+Choose yours when you set up a match. The computer leads the other one. Online, each player chooses in the lobby. Both share most units and buildings, and differ in these:
 
 | | Consortium | Assembly |
 | --- | --- | --- |
@@ -149,7 +153,7 @@ A **Sensor Mast** sees 90 m far for 500 Credits and 3 MW. It warns of attacks an
 
 ### Controls
 
-On a computer, map and cards are in a sidebar on the right. The setting "Panels" moves them into the corners. Sound, voices and music each have their own volume in the settings.
+On a computer, map and cards are in a sidebar on the right. The setting "Build menu" moves them into the corners. Sound, voices and music each have their own volume in the settings.
 
 | Input | What it does |
 | --- | --- |
@@ -235,7 +239,7 @@ node scripts/duel.ts 4 normal normal 1 assembly consortium   # the same with fac
 
 Add these to the address when testing:
 
-- `?stats` shows frames per second, draw calls and triangles, like "Show frame rate" in the settings
+- `?stats` shows frames per second, draw calls and triangles, like "Frame rate" in the settings
 - `?seed=7` repeats the same match conditions
 - `?speed=5` runs the match faster, up to 20
 
@@ -258,7 +262,7 @@ To try online play alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `
 | `public/art-scene/` | The interactive 3D scene from the concept |
 | `public/media/`, `docs/images/` | The video and pictures on this page |
 | `public/game/voices/` | What units and the announcer say, spoken by the open speech model [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). All other sounds and the music are made live in the browser |
-| `tools/` | Scripts that generate the models, the maps, the voices, and the logo with its typeface and icons |
+| `tools/` | Scripts that generate the models, the maps, the voices, the logo with its icons, and the printed pictures in the menus |
 | `tests/replays/` | Recorded matches that every change is compared with |
 
 ## Licence
