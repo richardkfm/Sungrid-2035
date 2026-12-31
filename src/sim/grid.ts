@@ -88,16 +88,20 @@ export class Grid {
     return this.cables.filter((c) => c.includes(id) && this.types[this.node(c[0] === id ? c[1] : c[0])!.type]!.hubReachCm !== undefined).length;
   }
 
-  /** The building fell or was sold. Its cables go with it, and whatever hung on this hub alone goes dark for `darkTicks`. */
+  /**
+   * The building fell or was sold. Its cables go with it, and whatever hung on this hub alone goes dark for `darkTicks`.
+   * Another hub hangs on nothing: it still joins what is around it.
+   */
   remove(id: number, darkTicks = 0): void {
     const i = this.nodes.findIndex((n) => n.id === id);
     if (i < 0) return;
     const hub = (other: number) => this.types[this.node(other)!.type]!.hubReachCm !== undefined;
+    // The Headquarters has its own generator, so neither it nor what has a cable to it goes dark.
+    const holds = (other: number) => hub(other) || this.types[this.node(other)!.type]!.steadyKw !== undefined;
     if (darkTicks > 0 && hub(id)) {
       for (const n of this.nodes) {
         const joined = this.cables.filter((c) => c.includes(n.id)).map(([a, b]) => (a === n.id ? b : a));
-        // The Headquarters has its own generator and never goes dark.
-        if (!joined.includes(id) || joined.some((o) => o !== id && hub(o)) || this.types[n.type]!.steadyKw) continue;
+        if (!joined.includes(id) || holds(n.id) || joined.some((o) => o !== id && holds(o))) continue;
         n.dark = true;
         n.milliHz = 0;
         n.restartWait = this.rules.restartTicks - darkTicks;
