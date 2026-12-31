@@ -17,6 +17,7 @@ interface Card {
   badge: HTMLElement;
   key: HTMLElement;
   bar: HTMLElement;
+  needs: HTMLElement;
 }
 
 /** A small window or a phone: the cards open from large buttons at the edge. Same limits as in style.css. */
@@ -122,6 +123,8 @@ export class Hud {
     for (const tab of ['build', 'train'] as const) {
       Object.values(tab === 'build' ? BUILD_ORDER : TRAIN_ORDER).forEach((order) => order.forEach((type) => this.cards.has(type) || this.panels[tab].append(this.card(tab, type))));
     }
+    // On a small screen the cards are one row. A finger swipes it, a wheel turns it.
+    for (const row of Object.values(this.panels)) row.addEventListener('wheel', (e) => COMPACT.matches && (row.scrollLeft += e.deltaY), { passive: true });
     this.dock = el('aside.dock', { 'aria-label': 'Build and train' }, el('div.tabs', {}, pick('build'), pick('train'), powerView()), this.panels.build, this.panels.train, this.gridPanel.root, this.tip);
     const cancel = el('button', { type: 'button' }, 'Cancel');
     cancel.onclick = () => {
@@ -152,6 +155,7 @@ export class Hud {
       setText(key, PANEL_KEYS[i]!.toUpperCase());
       return button;
     }));
+    for (const row of Object.values(this.panels)) row.scrollLeft = 0;
     this.feed.replaceChildren();
     this.shownCredits = 0;
     this.earnings = [];
@@ -273,9 +277,11 @@ export class Hud {
     const badge = el('em');
     const key = el('kbd');
     const bar = el('i');
+    // The building that has to stand first, shown on a phone.
+    const needs = el('span');
     const button = el('button.card', { type: 'button', 'data-type': type },
       bar, el('img', { src: this.portraits.get(type) ?? '', alt: '', draggable: 'false' }),
-      el('span.name', {}, kind.name), el('span.cost', {}, kind.credits.toLocaleString('en')), powerMark(type), key, badge);
+      el('span.name', {}, kind.name), el('span.cost', {}, kind.credits.toLocaleString('en')), powerMark(type), el('span.needs', {}, icon('locked'), needs), key, badge);
     button.onclick = (e) => {
       this.sound.click();
       // A finger cannot hover, so the first tap shows what the card is.
@@ -288,7 +294,7 @@ export class Hud {
     };
     button.onpointerenter = (e) => e.pointerType === 'mouse' && !COMPACT.matches && this.look(type);
     button.onpointerleave = (e) => e.pointerType === 'mouse' && !COMPACT.matches && this.look(undefined);
-    this.cards.set(type, { button, badge, key, bar });
+    this.cards.set(type, { button, badge, key, bar, needs });
     return button;
   }
 
@@ -305,6 +311,8 @@ export class Hud {
     this.looking = undefined;
     this.tip.hidden = type === undefined;
     if (type === undefined) return;
+    // A card at the edge of the row on a phone comes into sight as a whole.
+    if (ask) this.cards.get(type)!.button.scrollIntoView({ inline: 'nearest', block: 'nearest' });
     const b = rules.buildings[type];
     const u = rules.units[type];
     const kind = (b ?? u)!;
@@ -395,25 +403,28 @@ export class Hud {
       for (const b of this.tabs[t]) b.setAttribute('aria-pressed', String(!power && tab === t && (this.dockOpen || !COMPACT.matches)));
       this.panels[t].hidden = power || tab !== t;
     }
-    for (const [type, { button, badge, bar }] of this.cards) {
+    for (const [type, { button, badge, bar, needs }] of this.cards) {
       const b = rules.buildings[type];
-      let locked: boolean;
+      /** The building that is missing for this card. */
+      let missing: string | undefined;
       let count = 0;
       let share = 0;
       if (b) {
-        locked = !view.unlocked.includes(type);
+        if (!view.unlocked.includes(type)) missing = b.needs ?? 'headquarters';
         const rising = this.game.ownBuildings.filter((o) => o.type === type && !o.done);
         count = rising.length;
         share = rising[0] ? rising[0].progress / 1000 : 0;
       } else {
-        locked = !this.game.ownBuildings.some((o) => o.done && o.type === TRAINERS[type]) || (!view.online && rules.units[type]!.offlinePermille !== undefined);
+        if (!this.game.ownBuildings.some((o) => o.done && o.type === TRAINERS[type])) missing = TRAINERS[type];
+        else if (!view.online && rules.units[type]!.offlinePermille !== undefined) missing = 'dataCentre';
         for (const o of this.game.ownBuildings) {
           count += o.queue.filter((q) => q === type).length;
           if (o.queue[0] === type) share = Math.max(share, o.training / 1000);
         }
       }
-      button.classList.toggle('locked', locked);
-      button.classList.toggle('poor', !locked && view.credits < (b ?? rules.units[type]!).credits);
+      button.classList.toggle('locked', missing !== undefined);
+      if (missing) setText(needs, nameOf(missing));
+      button.classList.toggle('poor', !missing && view.credits < (b ?? rules.units[type]!).credits);
       button.classList.toggle('active', placing === type || (this.looking?.type === type && this.looking.order !== undefined));
       setText(badge, count ? String(count) : '');
       bar.style.width = `${share * 100}%`;

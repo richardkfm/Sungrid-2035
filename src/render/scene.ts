@@ -164,6 +164,22 @@ const COLLAPSE_MS = 1500;
 export const toScene = (cm: number): number => cm / METRE - HALF;
 export const toMap = (metres: number): number => Math.round((metres + HALF) * METRE);
 
+/** The part of a picture that holds what stands in front of the plain backdrop, with a little room around it: x, y, width, height. Thin things like aerials do not count. */
+function frameOf({ data, width, height }: ImageData, shape: number): [number, number, number, number] {
+  const [columns, rows] = [new Uint16Array(width), new Uint16Array(height)];
+  for (let i = 0; i < width * height; i++) {
+    // The first pixel is always backdrop.
+    if (Math.abs(data[i * 4]! - data[0]!) + Math.abs(data[i * 4 + 1]! - data[1]!) + Math.abs(data[i * 4 + 2]! - data[2]!) < 16) continue;
+    columns[i % width]!++;
+    rows[Math.floor(i / width)]!++;
+  }
+  const seen = (n: number) => n > 4;
+  const [left, right, top, bottom] = [columns.findIndex(seen), columns.findLastIndex(seen) + 1, rows.findIndex(seen), rows.findLastIndex(seen) + 1];
+  if (left < 0 || top < 0) return [0, 0, width, height];
+  const h = Math.max(bottom - top, (right - left) / shape) * 1.08;
+  return [(left + right - h * shape) / 2, (top + bottom - h) / 2, h * shape, h];
+}
+
 export class GameScene {
   readonly rig: CameraRig;
   readonly renderer: THREE.WebGLRenderer;
@@ -262,6 +278,11 @@ export class GameScene {
     const paper = document.createElement('canvas');
     [paper.width, paper.height] = [width, height];
     const pen = paper.getContext('2d')!;
+    // Drawn larger and from further away first, then cut to what can be seen, so that nothing is cropped and all of them fill their picture.
+    const [wide, high] = [width * 2.5, height * 2.5];
+    const draft = document.createElement('canvas');
+    [draft.width, draft.height] = [wide, high];
+    const sketch = draft.getContext('2d', { willReadFrequently: true })!;
     const camera = new THREE.PerspectiveCamera(20, width / height, 1, 400);
     const stage = new THREE.Scene();
     stage.background = new THREE.Color(backdrop);
@@ -269,16 +290,19 @@ export class GameScene {
     const crowd = new Crowd(this.assets, modelMaterial(this.shared, this.quality.physical), modelDepthMaterial(this.shared));
     const sun = new THREE.DirectionalLight(0xffe6c4, 3.8);
     sun.position.set(-2, 3, 2.4);
-    stage.add(crowd.group, sun, new THREE.HemisphereLight(0xc4d8f4, 0x8a7a60, 1.7));
+    const sky = new THREE.HemisphereLight(0xc4d8f4, 0x8a7a60);
+    stage.add(crowd.group, sun, sky);
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(width, height, false);
-    this.sharpener?.setSize(width, height, width, 4);
+    this.renderer.setSize(wide, high, false);
+    this.sharpener?.setSize(wide, high, wide, 4);
     this.sized = '';
     for (const name of names) {
       const { radius, height: tall } = this.crowd.model(name);
       const squad = SQUAD[name]?.places;
       const flock = name === 'swarm';
-      const reach = squad ? 2.6 : flock ? 4.8 : radius * 0.92;
+      // Units wear dark colours and need more light to stand out from the dark cards.
+      [sun.intensity, sky.intensity] = name in rules.units ? [7.5, 4] : [3.8, 1.7];
+      const reach = squad ? 3.4 : flock ? 6.5 : radius * 1.2;
       camera.position.set(reach * 2.9, reach * 2.3 + tall * 0.4, reach * 3.6);
       camera.lookAt(0, tall * 0.36, 0);
       camera.updateMatrixWorld();
@@ -291,7 +315,11 @@ export class GameScene {
       if (turret) crowd.add(`${name}Top`, Math.sin(0.35) * turret[1], turret[0], Math.cos(0.35) * turret[1], 0.35, [1, 1, 0, 1000], 1, 0, 0, name === 'hauler' ? pose : undefined);
       crowd.end();
       this.show(stage, camera);
-      pen.drawImage(this.canvas, 0, 0, width, height);
+      sketch.drawImage(this.canvas, 0, 0, wide, high);
+      const [x, y, w, h] = frameOf(sketch.getImageData(0, 0, wide, high), width / height);
+      pen.fillStyle = backdrop;
+      pen.fillRect(0, 0, width, height);
+      pen.drawImage(draft, x, y, w, h, 0, 0, width, height);
       out.set(name, paper.toDataURL('image/jpeg', 0.86));
     }
     return out;

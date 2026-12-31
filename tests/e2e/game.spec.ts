@@ -367,6 +367,7 @@ test.describe('on a phone', () => {
       // The cards open with the next view, which takes a moment on a busy machine.
       const button = page.locator(selector).first();
       await expect(button).toBeVisible();
+      await button.scrollIntoViewIfNeeded();
       const box = (await button.boundingBox())!;
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     };
@@ -383,6 +384,21 @@ test.describe('on a phone', () => {
     const fingers = await page.context().newCDPSession(page);
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) => fingers.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
     const goal = () => page.evaluate(() => ({ ...window.sungrid.scene.rig.goal }));
+    // The cards are one row. A finger swipes it and the map stays where it is.
+    await press('.pads button >> nth=1');
+    const row = page.locator('.cards:visible');
+    const { x, y, height } = (await row.boundingBox())!;
+    expect(height).toBeLessThan(110);
+    const unmoved = await goal();
+    const across = (from: number): [number, number] => [x + from, y + height / 2];
+    await Promise.all([touch('touchStart', across(300)), ...[270, 240, 210, 180, 150, 120, 90].map((at) => touch('touchMove', across(at))), touch('touchEnd')]);
+    await expect.poll(() => row.evaluate((e) => e.scrollLeft)).toBeGreaterThan(100);
+    expect(await goal()).toEqual(unmoved);
+    // What cannot be trained yet says what it needs.
+    await expect(page.locator('.card[data-type=buggy] .needs')).toHaveText('Vehicle Works');
+    await press('.pads button >> nth=1');
+    await expect(row).toHaveCount(0);
+
     const before = await goal();
     // Sent together: waiting for a slow page between two steps would turn the drag into a long press.
     await Promise.all([touch('touchStart', [200, 400]), touch('touchMove', [160, 380]), touch('touchMove', [120, 360]), touch('touchEnd')]);

@@ -11,6 +11,7 @@ const PATHS = {
   back: '<path d="M23 12H2M9 5l-7 7 7 7"/>',
   bad: '<path d="M12 4 2.5 20h19zM12 10v4M12 17v.01"/>',
   good: '<path d="m5 13 4 4L19 7"/>',
+  locked: '<path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/>',
   plain: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/>',
 };
 

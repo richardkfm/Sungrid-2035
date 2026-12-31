@@ -100,7 +100,7 @@ button:disabled { opacity: 0.45; cursor: default }
 .cards { display: grid; align-content: start }
 .card { position: relative; overflow: hidden; text-align: left; border: 0 solid var(--line); border-width: 1px 1px 0 0 }
 .card > * { position: absolute }
-.card img { left: 0; top: 0; width: 100%; height: calc(100% - 35px); object-fit: cover; pointer-events: none }
+.card img { left: 0; top: 0; width: 100%; height: calc(100% - 35px); object-fit: contain; pointer-events: none }
 .card .name { left: 8px; right: 2px; bottom: 19px; font-size: 13.3px; line-height: 15px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap }
 .card .cost { left: 8px; bottom: 4px; font-size: 13.5px; line-height: 15px; color: var(--dim) }
 .card .mark { right: 7px; bottom: 4px; font-size: 13px; line-height: 15px; color: var(--dim); white-space: nowrap }
@@ -116,6 +116,7 @@ button:disabled { opacity: 0.45; cursor: default }
 .card.poor .cost { color: var(--bad) }
 .card.locked img { filter: grayscale(1); opacity: 0.35 }
 .card.locked .name { color: var(--dim) }
+.card .needs { display: none }
 
 .tip { position: absolute; width: 350px; padding: 14px 16px; background: var(--ground); display: grid; gap: 12px }
 .tip > div:first-child { display: grid; gap: 6px }
@@ -192,7 +193,7 @@ button:disabled { opacity: 0.45; cursor: default }
 .powered .labels .stores::after { content: ''; position: absolute; left: 7px; bottom: 4px; right: 7px; height: 3px; background: linear-gradient(90deg, var(--violet) var(--share), var(--line) var(--share)) }
 .powered .labels .dark { background: #1b1826; color: #aaa6b8 }
 .powered .labels .lost { padding: 5px 10px; background: var(--words); color: var(--ground); font-size: 16px; font-weight: 700 }
-.stats { position: fixed; left: 0; bottom: 0; font-size: 13px; color: var(--paper); background: var(--ink); padding: 0 8px; pointer-events: none; z-index: 5 }
+.stats { position: fixed; left: 0; bottom: 0; font-size: 13px; color: var(--paper); background: var(--ink); padding: 0 8px; pointer-events: none; z-index: 5; white-space: nowrap }
 .pads { display: none }
 
 /* Beside the power view. */
@@ -264,7 +265,6 @@ button:disabled { opacity: 0.45; cursor: default }
 @media (min-width: 900px) and (max-width: 1349px) and (min-height: 500px) { body:not(.sidebar) .chosen { left: 0; bottom: var(--map) } }
 @media (max-width: 1420px) { .power { gap: 24px } .charge .long { display: none } }
 @media (max-width: 1180px) { .power { gap: 18px; padding: 0 16px; font-size: 16px } .flow span { display: none } .balance { font-size: 19px } }
-@media (max-height: 700px) { .card img { object-fit: contain } }
 /* The guide makes way for messages in a narrow window, and for what is selected. */
 @media (max-width: 1180px) { .hud:has(.mode:not([hidden])) .guide { display: none } }
 @media (max-height: 780px) { .hud:has(.chosen:not([hidden])) .guide { display: none } }
@@ -287,16 +287,26 @@ button:disabled { opacity: 0.45; cursor: default }
   .pads { position: absolute; display: flex; background: var(--ground) }
   .pads button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 14px; line-height: 16px; font-weight: 600 }
   .dock:not(.open), .dock.open + .shelf { display: none }
-  .dock { display: flex; border-bottom: 1px solid var(--line) }
-  .cards { flex: 1; grid-auto-rows: 90px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none }
-  .tip { position: static; width: auto }
-  .hud:has(.dock.open) .guide, .hud:has(.chosen:not([hidden])) .guide { display: none }
+  .dock { display: flex; flex-direction: column }
+  /* One row to swipe, so that most of the map stays in sight. What can be ordered comes first. A card cut at the edge shows that there are more. */
+  .cards { flex: none; display: flex; height: 96px; overflow-x: auto; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; background: var(--ground); border: 1px solid var(--line); border-width: 1px 0 }
+  .card { flex: none; width: 106px; border-width: 0 1px 0 0; scroll-margin-inline: 28px; touch-action: pan-x }
+  .card img { top: 3px; height: calc(100% - 41px) }
+  .card.locked { order: 1 }
+  .card.locked img { opacity: 0.65 }
+  .card.locked :is(.cost, .mark) { display: none }
+  .card.locked .needs { left: 7px; right: 2px; bottom: 4px; display: flex; align-items: center; gap: 4px; font-size: 12.5px; line-height: 15px; letter-spacing: -0.02em; white-space: nowrap; color: var(--dim) }
+  .needs .icon { width: 12px; height: 12px; stroke-width: 2.6 }
+  .dock .tip p { font-size: 14px }
+  .tip { position: static; order: -1; width: auto; grid-template-columns: 1fr 112px; gap: 16px; padding: 12px 16px; border-top: 1px solid var(--line) }
+  .hud.powered:has(.dock.open) .guide, .hud:has(.chosen:not([hidden])) .guide { display: none }
   .guide { padding: 10px 14px; display: flex; flex-direction: row-reverse; align-items: center; gap: 14px }
   .guide h2, .guide li:not(.next) { display: none }
   .guide .title { flex: none }
   .guide .next { padding: 0; font-size: 15px }
   .alert { min-height: 36px; font-size: 15px }
   .touch .left :is(.alert, .guide button) { min-height: 44px }
+  .touch .guide { padding-block: 0 }
   .halls i { height: 24px }
   /* While a building looks for its place, only its two buttons are at the edge. */
   .hud:has(.confirm:not([hidden])) :is(.pads, .shelf, .left, .dock) { display: none }
@@ -304,10 +314,10 @@ button:disabled { opacity: 0.45; cursor: default }
   .hud:has(.confirm:not([hidden])) .mode { top: auto; bottom: 72px; width: auto; padding: 12px 16px; text-align: left; font-size: 15.5px; line-height: 20px }
 }
 @media (max-width: 899px) and (min-height: 500px) {
-  .hud { --top: 104px }
+  .hud { --top: 88px; --pads: 60px }
   .topline { flex-direction: column-reverse; border-bottom: 0 }
   .purse { width: auto; height: 48px; padding: 0 6px 0 16px }
-  .power { height: 56px; padding: 0 16px 14px; gap: 14px; font-size: 16px }
+  .power { flex: none; height: 40px; padding: 0 16px 14px; gap: 14px; font-size: 16px }
   .balance { font-size: 18px }
   .flow { position: absolute; left: 16px; right: 16px; bottom: 8px }
   .scale { height: 6px }
@@ -316,12 +326,10 @@ button:disabled { opacity: 0.45; cursor: default }
   .left { top: calc(var(--top) + 8px); left: 8px; right: 8px; width: auto }
   .mode { top: calc(var(--top) + 8px) }
   .hud .banner { top: calc(var(--top) + 60px) }
-  .pads { left: 0; right: 0; bottom: 0; height: 80px; border-top: 1px solid var(--line) }
-  .shelf { bottom: 80px }
+  .pads { left: 0; right: 0; bottom: 0; height: var(--pads); border-top: 1px solid var(--line) }
+  .shelf { bottom: var(--pads) }
   .shelf:has(.chosen:not([hidden])) { right: 0 }
-  .dock { left: 0; right: 0; bottom: 80px; max-height: min(502px, 100vh - 240px); flex-direction: column; border-bottom: 0 }
-  .cards { grid-template-columns: repeat(3, 1fr) }
-  .dock .tip { flex: none; border-top: 1px solid var(--line); grid-template-columns: 1fr 112px; gap: 16px }
+  .dock { left: 0; right: 0; bottom: var(--pads) }
   .dock .grid-panel { max-height: min(400px, 100vh - 300px); display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px }
   .grid-panel > :not(.made, .needed) { grid-column: 1 / -1 }
   .confirm { left: 0; right: 0; width: auto; transform: none }
@@ -346,14 +354,20 @@ button:disabled { opacity: 0.45; cursor: default }
   .pads { right: 0; top: var(--top); bottom: 0; width: 72px; flex-direction: column }
   .shelf { bottom: 0 }
   .shelf:has(.chosen:not([hidden])) { width: 392px }
-  .dock { right: 72px; top: var(--top); bottom: 0; border: 0; border-right: 1px solid var(--line) }
-  .cards { width: min(420px, 100vw - 72px); grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)) }
-  .dock .tip { order: -1; width: 230px; align-content: space-between; border-right: 1px solid var(--line); overflow-y: auto }
-  .dock:has(.tip:not([hidden])) .cards { width: min(420px, 100vw - 302px) }
+  .dock { right: 72px; top: var(--top); bottom: 0; border-right: 1px solid var(--line) }
+  .hud:not(.powered) .dock { left: 0; top: auto; background: none; pointer-events: none }
+  .dock > * { pointer-events: auto }
+  .dock .tip { align-self: flex-end; width: min(480px, 100%); border-left: 1px solid var(--line) }
   .dock .grid-panel { width: var(--side) }
   .confirm { right: 0; left: auto; transform: none; padding: 12px }
   .hud:has(.confirm:not([hidden])) .mode { bottom: 16px; left: 16px; transform: none; max-width: calc(100vw - 480px) }
 }
+/* The frame rate stands below the top line, because the buttons are at the lower edge. What is there moves down. */
+@media (max-width: 899px), (max-height: 499px) {
+  .playing .stats { top: 88px; bottom: auto; font-size: 12px }
+  .hud:has(~ .stats:not([hidden])) .left, .hud:has(~ .stats:not([hidden])) .mode { margin-top: 20px }
+}
+@media (max-height: 499px) { .playing .stats { top: 44px } }
 @media (max-height: 499px) and (max-width: 760px) { .count, .hertz { display: none } .power { gap: 14px } }
 
 /* ---------- The menus. Every size is a part of the drawing, which is 1440 units wide and 900 high. */
