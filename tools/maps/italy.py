@@ -8,6 +8,7 @@ sides get the same ground. The land around it is scenery: a hill town in the nor
 import json, math, os
 import numpy as np
 from PIL import Image
+from noise import TABLE, fbm, segment, step
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 N, CELL, SIZE = 128, 4, 512
@@ -24,17 +25,7 @@ ROADS = [[(150, 372), (196, 318), (226, 290), (286, 222), (316, 194), (362, 140)
 mirror = lambda p: (SIZE - p[0], SIZE - p[1])
 both = lambda items: [q for p in items for q in (p, (*mirror(p), *p[2:]))]
 
-rng = np.random.default_rng(12); TABLE = rng.random((256, 256)).astype('f4')
-def vnoise(x, y):
-    xi, yi = np.floor(x).astype(int), np.floor(y).astype(int); u, v = x - xi, y - yi; u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
-    t = lambda a, b: TABLE[b & 255, a & 255]
-    return (t(xi, yi) * (1 - u) + t(xi + 1, yi) * u) * (1 - v) + (t(xi, yi + 1) * (1 - u) + t(xi + 1, yi + 1) * u) * v
-def fbm(x, y, f, octaves=4): return sum(vnoise(x * f * 2 ** o + o * 17.3, y * f * 2 ** o + o * 9.1) * .5 ** o for o in range(octaves)) / sum(.5 ** o for o in range(octaves))
 def sym(x, y, f, octaves=4): return (fbm(x, y, f, octaves) + fbm(SIZE - x, SIZE - y, f, octaves)) / 2
-def step(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
-def segment(x, y, a, b):
-    (ax, ay), (bx, by) = a, b; d = (bx - ax) ** 2 + (by - ay) ** 2; t = np.clip(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / d, 0, 1)
-    return np.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
 def road(x, y):
     if np.size(x) > 300000: # large pictures: sample coarsely, the distance is smooth
         n = x.shape[0]; return np.asarray(Image.fromarray(road(x[::4, ::4], y[::4, ::4]).astype('f4')).resize((n, n), Image.BICUBIC))
@@ -80,7 +71,7 @@ terrain[(terrain == '.') & ~seen] = '#'
 cell = lambda p: [int(p[0] // CELL), int(p[1] // CELL)]
 opposite = lambda p: [N - 1 - p[0], N - 1 - p[1]]
 def pairs(items): return [q for p in items for q in (cell(p), opposite(cell(p)))]
-rules = {'name': 'Italy: the southern hills', 'country': 'it', 'size': N, 'terrain': [''.join(r) for r in terrain], 'heightDm': [[int(round(v * 10)) for v in r] for r in (mid + mid[::-1, ::-1]) / 2],
+rules = {'name': 'Italy: the southern hills', 'country': 'it', 'fuel': 'oil', 'size': N, 'terrain': [''.join(r) for r in terrain], 'heightDm': [[int(round(v * 10)) for v in r] for r in (mid + mid[::-1, ::-1]) / 2],
          'starts': [cell(BASE), opposite(cell(BASE))], 'scrap': [{'x': p[0], 'y': p[1], 'amount': s['amount']} for s in SCRAP for p in (cell(s['at']), opposite(cell(s['at'])))], 'oil': [{'x': p[0], 'y': p[1]} for p in pairs(OIL)], 'connections': [{'x': p[0], 'y': p[1]} for p in pairs(CONNECTIONS)]}
 low = min(map(min, rules['heightDm'])); rules['heightDm'] = [[v - low for v in r] for r in rules['heightDm']]
 with open(os.path.join(ROOT, 'data/maps/italy.json'), 'w') as f:

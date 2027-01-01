@@ -1,6 +1,6 @@
 // Words and keys the interface uses.
 import { rules } from '../data/index.ts';
-import type { FactionId } from '../sim/types.ts';
+import type { FactionId, MapData } from '../sim/types.ts';
 import type { AlertKind } from '../sim/world.ts';
 
 /** In the order of the build panel. The Headquarters cannot be built and pipelines are laid from their outpost. */
@@ -15,7 +15,16 @@ export const TRAINERS: Record<string, string> = Object.fromEntries(
   Object.values(TRAIN_ORDER).flat().map((unit) => [unit, Object.keys(rules.buildings).find((b) => rules.buildings[b]!.trains?.includes(unit))!]),
 );
 
-export const nameOf = (type: string): string => rules.buildings[type]?.name ?? rules.units[type]?.name ?? type;
+let fuel: MapData['fuel'] = 'oil';
+/** Some things are called differently where Gas Plants live on gas from the ground instead of oil. */
+export const speakOf = (now: MapData['fuel']): void => void (fuel = now);
+
+const wordsFor = (type: string): { name: string; about: string } | undefined => {
+  const kind = rules.buildings[type] ?? rules.units[type];
+  return (fuel === 'gas' && kind?.onGas) || kind;
+};
+export const nameOf = (type: string): string => wordsFor(type)?.name ?? type;
+export const aboutOf = (type: string): string => wordsFor(type)?.about ?? '';
 
 /** "Solar Fields, 4", or only the name for one. */
 export function several(type: string, count: number): string {

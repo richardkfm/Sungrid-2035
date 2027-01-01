@@ -23,17 +23,18 @@ export interface Shared {
 /** Layers of public/game/surfaces.webp, painted by tools/textures/surfaces.py. */
 const SURFACE = { dryGrass: 0, greenGrass: 1, earth: 2, rock: 3, concrete: 4, metal: 5, cladding: 6, asphalt: 7, cells: 8, paint: 9, scrub: 10, armour: 11, cloth: 12, meadow: 13, stony: 14 };
 
-export function sharedUniforms(mapMetres: number, fog: THREE.Texture, surfaces: THREE.Texture, wear: THREE.Texture): Shared {
+/** Fog of war, wear and size come with the map. */
+export function sharedUniforms(surfaces: THREE.Texture): Shared {
   return {
     uTime: { value: 0 },
     uNoise: { value: noiseTexture() },
-    uFog: { value: fog },
-    uMapSize: { value: mapMetres },
+    uFog: { value: new THREE.Texture() },
+    uMapSize: { value: 1 },
     uCloud: { value: 0 },
     uPower: { value: 0 },
     uTeams: { value: [new THREE.Color(0x9a9a92), new THREE.Color(0x1c4672), new THREE.Color(0x84261a)] },
     uSurface: { value: surfaces },
-    uWear: { value: wear },
+    uWear: { value: new THREE.Texture() },
   };
 }
 
@@ -149,7 +150,13 @@ float lamp = 0.0, relief = 0.5; bool cut = false;
   vec2 flatAt = side.y > max(side.x, side.z) ? vPart.xz : side.x > side.z ? vec2(vPart.z, -vPart.y) : vec2(vPart.x, -vPart.y);
   int layer = ${SURFACE.concrete};
   float much = 0.0, metres = 8.0;
-  if (kind > 18.5) { layer = ${SURFACE.cloth}; much = 0.9; metres = 1.0; }
+  if (kind > 19.5) { // brick: joints up close, and from afar a wall of slightly uneven colour
+    vec2 bond = flatAt * vec2(2.2, 5.0);
+    bond.x += 0.5 * step(0.5, fract(bond.y * 0.5));
+    vec2 joint = smoothstep(0.0, 0.16, 0.5 - abs(fract(bond) - 0.5));
+    c *= (0.84 + 0.32 * fine.b) * mix(1.0, 0.72 + 0.34 * min(joint.x, joint.y), 1.0 - smoothstep(0.2, 0.7, max(length(dFdx(flatAt)), length(dFdy(flatAt))) * 5.0));
+  }
+  else if (kind > 18.5) { layer = ${SURFACE.cloth}; much = 0.9; metres = 1.0; }
   else if (kind > 17.5) { // armour: two more tones in large soft shapes over the paint, as on real vehicles
     layer = ${SURFACE.armour}; much = 0.95; metres = 3.0;
     vec4 shape = texture2D(uNoise, vec2(vPart.x * 0.8 + vPart.y * 0.5, vPart.z + vPart.y * 0.4) * 0.07 + 0.13);
@@ -282,15 +289,16 @@ const LARGE_GROUND = /* glsl */ `
 
 export function groundMaterial(shared: Shared, detailed: boolean, near: THREE.Texture, far: THREE.Texture, cover: THREE.Texture, origin: number, extent: number, nearRange: [number, number]): THREE.Material {
   const material = new THREE.MeshLambertMaterial();
-  const half = shared.uMapSize.value / 2;
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, shared, { uNear: { value: near }, uFar: { value: far }, uCover: { value: cover } });
+    Object.assign(shader.uniforms, shared, { uNear: { value: near }, uFar: { value: far }, uCover: { value: cover }, uNearPart: { value: nearRange }, uFarPart: { value: [origin, extent] } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${COMMON}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = transformed;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}
 uniform sampler2D uNear, uFar, uCover, uWear;
+/** Where the two pictures start on the map, and how wide they are, in metres. */
+uniform vec2 uNearPart, uFarPart;
 vec3 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
   vec3 s = textureGrad(uSurface, vec3(at / metres, float(layer)), dx / metres * 0.8, dy / metres * 0.8).rgb;
   return s * s * 4.0;
@@ -298,9 +306,9 @@ vec3 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', /* glsl */ `
         vec4 diffuseColor = vec4(1.0);
         {
-          vec2 at = vWorld.xz + ${half.toFixed(1)};
-          vec2 a = (at - ${nearRange[0].toFixed(1)}) / ${nearRange[1].toFixed(1)};
-          vec2 b = (at - ${origin.toFixed(1)}) / ${extent.toFixed(1)};
+          vec2 at = vWorld.xz + uMapSize / 2.0;
+          vec2 a = (at - uNearPart.x) / uNearPart.y;
+          vec2 b = (at - uFarPart.x) / uFarPart.y;
           // Pictures start at their top edge.
           vec3 far = texture2D(uFar, vec2(b.x, 1.0 - b.y)).rgb;
           vec3 near = texture2D(uNear, vec2(a.x, 1.0 - a.y)).rgb;
@@ -347,6 +355,24 @@ vec3 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
           c = mix(c, vec3(0.022, 0.02, 0.018), clamp(wear.b * (0.7 + 0.6 * s2.a), 0.0, 0.88));
           diffuseColor.rgb = c;
         }`)
+      .replace('#include <opaque_fragment>', `outgoingLight = veil(outgoingLight, vWorld.xz);
+        #include <opaque_fragment>`);
+  };
+  return material;
+}
+
+/** Canals. Still water that mirrors the sky, with the faintest trace of wind on it. */
+export function waterMaterial(shared: Shared, physical: boolean): THREE.Material {
+  const material = physical ? new THREE.MeshStandardMaterial({ color: 0x3c5254, roughness: 0.2, envMapIntensity: 0.55 }) : new THREE.MeshLambertMaterial({ color: 0x4d666b });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${COMMON}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = transformed;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${COMMON}`)
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `vec4 diffuseColor = vec4(diffuse, opacity);
+        diffuseColor.rgb *= 0.9 + 0.2 * texture2D(uNoise, vWorld.xz * 0.008).r;`)
       .replace('#include <opaque_fragment>', `outgoingLight = veil(outgoingLight, vWorld.xz);
         #include <opaque_fragment>`);
   };

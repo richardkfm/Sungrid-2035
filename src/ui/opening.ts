@@ -1,17 +1,22 @@
 // The print of the town at the start of a match. It lies exactly over the real town and fades, so that everybody sees where the menu picture comes from.
-import { townFrame } from '../render/camera.ts';
+import type { MapId } from '../data/index.ts';
+import { townFrame, TOWNS } from '../render/camera.ts';
 import { el } from './dom.ts';
-import town from './prints/town.webp';
+import { TOWN_PRINTS } from './towns.ts';
 
 export class Opening {
-  private readonly picture = el('img', { src: town, alt: '' });
+  private readonly picture = el('img', { alt: '' });
   /** Carries the print and the sun behind it. */
   private readonly sheet = el('div', {}, el('i'), this.picture);
   readonly root = el('div.print', { hidden: '', 'aria-hidden': 'true' }, this.sheet);
   private sized = '';
+  private map: MapId = 'italy';
 
-  constructor() {
-    // Ready before the first match, or the print would appear late.
+  /** Called before the match, or the print would appear late. */
+  useMap(map: MapId): void {
+    this.map = map;
+    this.sized = '';
+    this.picture.src = TOWN_PRINTS[map];
     void this.picture.decode().catch(() => undefined);
   }
 
@@ -23,7 +28,7 @@ export class Opening {
     const size = `${width},${height}`;
     if (size === this.sized) return;
     this.sized = size;
-    const frame = townFrame(width, height);
+    const frame = townFrame(TOWNS[this.map], width, height);
     for (const key of ['left', 'top', 'width', 'height'] as const) this.sheet.style[key] = `${frame[key]}px`;
   }
 }

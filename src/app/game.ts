@@ -1,12 +1,12 @@
 // One running match as the player sees it: the latest view, what is selected, and what the next click means.
-import { italy, rules } from '../data/index.ts';
+import { maps, rules } from '../data/index.ts';
 import { USUAL, type MatchOptions } from '../data/options.ts';
 import type { Packet } from '../net/wire.ts';
 import { cablesFor, cornerFor, placementProblem, usesGrid } from '../sim/construction.ts';
 import { worksAlone } from '../sim/grid.ts';
 import { hackable } from '../sim/programmes.ts';
 import { GameMap } from '../sim/map.ts';
-import { CELL_CM, type FactionId, type Order } from '../sim/types.ts';
+import { CELL_CM, type FactionId, type MapData, type Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { AlertKind } from '../sim/world.ts';
 import { TRAINERS } from '../ui/words.ts';
@@ -69,7 +69,9 @@ export class Game {
   onSelect: (() => void) | undefined;
   onOrder: ((order: Order) => void) | undefined;
   private readonly worker: Worker;
-  private map = new GameMap(italy);
+  /** The ground of this match, as it is before anybody builds. */
+  land: MapData = maps[USUAL.map];
+  private map = new GameMap(this.land);
   private matchNumber = 0;
   /** Place the player was warned about, so the second click counts. */
   private warnedAt = '';
@@ -104,6 +106,7 @@ export class Game {
   start(against: Opponent, seed: number, factions: [FactionId, FactionId], speed = 1, options: MatchOptions = USUAL): void {
     this.faction = factions[against.kind === 'online' ? against.start.player : 0];
     this.online = against.kind === 'online' ? against.start.match : undefined;
+    this.land = maps[options.map];
     this.clear();
     this.say({ kind: 'start', match: ++this.matchNumber, seed, speed, against, factions, options });
   }
@@ -117,7 +120,7 @@ export class Game {
     this.tab = 'build';
     this.lastAlert = undefined;
     this.lostHubs = [];
-    this.map = new GameMap(italy);
+    this.map = new GameMap(this.land);
     this.standing.clear();
   }
 
@@ -268,7 +271,8 @@ export class Game {
   private hack(id: number): boolean {
     const b = this.building(id);
     if (!b || b.owner === this.view!.player) return false;
-    const problem = this.hackProblem ?? (!b.done ? 'Still under construction' : !this.fitsTool(id) ? `A cyber attack cannot reach a ${rules.buildings[b.type]!.name}` : undefined);
+    const kind = rules.buildings[b.type]!;
+    const problem = this.hackProblem ?? (!b.done ? 'Still under construction' : !this.fitsTool(id) ? `A cyber attack cannot reach a ${((this.land.fuel === 'gas' && kind.onGas) || kind).name}` : undefined);
     if (problem) {
       this.onRefused?.(problem);
       return false;
@@ -330,11 +334,11 @@ export class Game {
       if (seep) [cx, cy] = [seep.x, seep.y];
     }
     if (rules.buildings[type]!.exportKw) {
-      const point = italy.connections.find((c) => Math.hypot(c.x - cx, c.y - cy) < 6);
+      const point = this.land.connections.find((c) => Math.hypot(c.x - cx, c.y - cy) < 6);
       if (point) [cx, cy] = [point.x, point.y];
     }
     const buildings = view.buildings.map((b) => ({ id: b.id, type: b.type, owner: b.owner, x: b.x, y: b.y, done: b.done }));
-    const plan = { rules, map: this.map, buildings, oil: view.oil, scrap: italy.scrap, connections: italy.connections, player: view.player, sees: (cell: number) => view.sight[cell] === 2, occupied: (cell: number) => this.map.buildingAt[cell] !== 0 };
+    const plan = { rules, map: this.map, buildings, oil: view.oil, scrap: this.land.scrap, connections: this.land.connections, player: view.player, sees: (cell: number) => view.sight[cell] === 2, occupied: (cell: number) => this.map.buildingAt[cell] !== 0 };
     const [left, top] = cornerFor(rules, type, cx, cy);
     return { cx, cy, problem: placementProblem(plan, type, cx, cy), cables: cablesFor(rules, buildings, view.player, type, left, top) };
   }
@@ -349,7 +353,7 @@ export class Game {
     const at = (x: number, y: number, far: boolean) => ({ x: (x + 0.5) * CELL_CM, y: (y + 0.5) * CELL_CM, far });
     const { offGrid, exportKw } = rules.buildings[type]!;
     if (offGrid === 'well' || exportKw) {
-      const seeps: { x: number; y: number }[] = [...(exportKw ? italy.connections : (this.view?.oil ?? []))].sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+      const seeps: { x: number; y: number }[] = [...(exportKw ? this.land.connections : (this.view?.oil ?? []))].sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
       const seep = seeps.find((o) => good(o.x, o.y));
       return seep && at(seep.x, seep.y, true);
     }

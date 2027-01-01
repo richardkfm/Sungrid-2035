@@ -121,7 +121,7 @@ test('both play with the factions they saw in the lobby', async () => {
 
 test('both play with the options the guest agreed to', async () => {
   const { anna, ben } = await met();
-  const fast = { speed: 'fast', credits: 6000, lockdown: false } as const;
+  const fast = { map: 'netherlands', speed: 'fast', credits: 6000, lockdown: false } as const;
   ben.room.setReady(true);
   await pass(100);
   anna.room.setOptions(fast);

@@ -1,6 +1,6 @@
 // The simulation thread: runs the match ten times a second and sends the player's view after every tick the page can keep up with.
 import { Computer } from '../ai/computer.ts';
-import { choices, italy, levels, rules } from '../data/index.ts';
+import { choices, levels, maps, rules } from '../data/index.ts';
 import { rulesFor } from '../data/options.ts';
 import { Lockstep } from '../net/lockstep.ts';
 import { Match } from '../sim/match.ts';
@@ -80,7 +80,7 @@ scope.onmessage = ({ data }) => {
 };
 
 function start({ match: number, seed, speed, against, factions, options }: Extract<ToSimulation, { kind: 'start' }>): void {
-  match = new Match(rulesFor(options), italy, seed, factions);
+  match = new Match(rulesFor(options), maps[options.map], seed, factions);
   matchNumber = number;
   tickMs = 100_000 / rules.match.ticksPerSecond / speed / choices.speeds[options.speed].percent;
   player = against.kind === 'online' ? against.start.player : 0;

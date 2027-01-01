@@ -410,6 +410,21 @@ button:disabled { opacity: 0.45; cursor: default }
 .start .sky { left: calc(560 * var(--u)) }
 .start .sky i { left: calc(176 * var(--s)); top: calc(96 * var(--s)); width: calc(600 * var(--s)); height: calc(600 * var(--s)) }
 .start .sky img { left: calc(-190 * var(--s)); top: calc(84 * var(--s)); width: calc(1130 * var(--s)) }
+/* The prints of the maps hang side by side and slide past the sun. */
+.sky.swipes { touch-action: pan-y; cursor: grab }
+.sky.swipes:active { cursor: grabbing }
+.towns { position: absolute; inset: 0; transform: translateX(calc(var(--at) * -100%)); transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) }
+.towns.held { transition: none }
+.town { position: absolute; inset: 0; overflow: hidden; transform: translateX(calc(var(--i) * 100%)); pointer-events: none }
+.start :is(h1, .mark, .lead) { pointer-events: none }
+.place { position: absolute; right: 0; bottom: 0; width: max(300px, 430 * var(--u)); height: max(56px, 76 * var(--u)); display: grid; grid-template-columns: auto 1fr auto; align-items: center; background: var(--paper) }
+.place p { display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.2 }
+.place strong { font-size: max(19px, 25 * var(--u)); font-weight: 700; letter-spacing: -0.02em; white-space: nowrap }
+.place button { width: max(56px, 76 * var(--u)); height: 100%; display: grid; place-content: center }
+.place button:hover:not(:disabled) { background: var(--ink); color: var(--paper) }
+.place button:disabled { opacity: 0.25 }
+.place .icon { width: max(24px, 28 * var(--u)); height: auto }
+.place .before .icon { transform: scaleX(-1) }
 .start h1 { position: absolute; left: calc(52 * var(--u)); top: calc(56 * var(--u)); font-size: calc(216 * var(--u)) }
 .start .mark { position: absolute; right: calc(48 * var(--u)); top: calc(52 * var(--u)); width: max(48px, 76 * var(--u)) }
 .start .lead { position: absolute; left: calc(60 * var(--u)); top: calc(470 * var(--u)) }
@@ -433,6 +448,8 @@ button:disabled { opacity: 0.45; cursor: default }
 .setup .posters [aria-checked='true'] { flex-grow: 2; font-size: calc(140 * var(--u)) }
 .setup .posters img { --from: calc(190 * var(--u)); position: absolute; z-index: -1; left: 0; top: var(--from); width: 100%; height: calc(100% - var(--from)); object-fit: cover; object-position: 38% 0 }
 .setup .posters button:last-of-type img { object-position: 55% 0 }
+/* Keeps the church in the picture where the poster is narrow. */
+.setup .posters[data-map='netherlands'] button:first-of-type img { object-position: 72% 0 }
 .setup .posters button:focus-visible { outline-offset: -8px; outline-color: currentColor }
 .setup .about { min-height: 2.5em; margin: calc(20 * var(--u)) 0 calc(12 * var(--u)); max-width: 62em; font-size: max(16px, 21 * var(--u)); line-height: 1.25; letter-spacing: -0.01em }
 .options { display: flex; justify-content: space-between; gap: calc(28 * var(--u)) }
@@ -541,6 +558,7 @@ button:disabled { opacity: 0.45; cursor: default }
   .start h1 { left: calc(20 * var(--u)); top: calc(44 * var(--u)); font-size: calc(104 * var(--u)) }
   .start .begin { left: calc(24 * var(--u)); right: calc(24 * var(--u)); width: auto; top: calc(528 * var(--u)); bottom: auto }
   .start .go { min-height: calc(88 * var(--u)); font-size: calc(28 * var(--u)) }
+  .place { left: calc(24 * var(--u)); right: calc(24 * var(--u)); width: auto; top: calc(528 * var(--u) - 60px); bottom: auto; height: 60px }
   .choice button { font-size: max(17px, 19 * var(--u)) }
   .setup .sheet { height: auto; min-height: 100%; padding: 0 calc(24 * var(--u)) calc(24 * var(--u)) }
   .setup .back { left: calc(24 * var(--u)); top: 8px }
@@ -613,6 +631,9 @@ button:disabled { opacity: 0.45; cursor: default }
   .start .mark { right: calc(20 * var(--u)); top: calc(20 * var(--u)); width: 40px }
   .start .begin { left: calc(24 * var(--u)); bottom: calc(12 * var(--u)); width: calc(270 * var(--u)) }
   .start .go { min-height: 52px; font-size: 21px }
+  .place { width: 280px; height: 52px }
+  .place strong { font-size: 19px }
+  .place button { width: 56px }
   .start .go small { display: none }
   .setup .sheet { height: auto; min-height: 100%; display: block; padding: 14px 20px 14px calc(330 * var(--u) + 20px) }
   .setup .back { position: fixed; left: 16px; top: 6px }

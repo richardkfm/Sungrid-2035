@@ -15,12 +15,12 @@ const MOST_TRIANGLES = 1_000_000;
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).dispatchEvent('click');
 
-async function open(page: Page, query: string, quality = 'low', shows = '.card', faction?: string): Promise<string[]> {
+async function open(page: Page, query: string, quality = 'low', shows = '.card', faction?: string, map = 'italy'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   // Machines without a graphics card draw the low picture several times faster. Only the drawing budget needs the medium one.
-  await page.addInitScript((q) => localStorage.setItem('sungrid.settings', JSON.stringify({ quality: q })), quality);
+  await page.addInitScript(([quality, map]) => localStorage.setItem('sungrid.settings', JSON.stringify({ quality, options: { map } })), [quality, map]);
   await page.goto(`/?${query}`);
   await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
   // dispatchEvent instead of click: a software-drawn page is too slow for Playwright's stability checks.
@@ -167,7 +167,7 @@ test('match options change the match and are remembered', async ({ page }) => {
   });
   expect(ticks).toBeGreaterThan(12.5);
   expect(ticks).toBeLessThan(17.5);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).options)).toEqual({ speed: 'faster', credits: 10_000, lockdown: false });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).options)).toEqual({ map: 'italy', speed: 'faster', credits: 10_000, lockdown: false });
 });
 
 test('keys as in C&C: groups, camera places, selecting alike, repair and sell', async ({ page }) => {
@@ -462,8 +462,66 @@ test.describe('on a phone', () => {
   });
 });
 
-test('a long match stays within what integrated graphics can draw', async ({ page }) => {
-  const errors = await open(page, 'seed=5&speed=20', 'medium');
+/** Swipes over the print on the start screen from right to left, or the other way. */
+async function swipe(page: Page, way: -1 | 1): Promise<void> {
+  const { x, y, width, height } = (await page.locator('.sky.swipes').boundingBox())!;
+  const at = (share: number) => [x + width * (0.5 + way * share), y + height * 0.55] as const;
+  await page.mouse.move(...at(-0.2));
+  await page.mouse.down();
+  for (const share of [-0.1, 0, 0.1, 0.2]) await page.mouse.move(...at(share));
+  await page.mouse.up();
+}
+
+test('a swipe over the town changes the map, and the match is played there', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // Settings from before there was a choice of maps.
+  await page.addInitScript(() => localStorage.getItem('sungrid.settings') ?? localStorage.setItem('sungrid.settings', JSON.stringify({ quality: 'low', options: { speed: 'fast', credits: 6000, lockdown: true } })));
+  await page.goto('/?seed=5');
+  await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
+  const place = page.locator('.place');
+  await expect(place).toContainText('Italy');
+  await swipe(page, 1);
+  await expect(place).toContainText('Italy');
+  await swipe(page, -1);
+  await expect(place).toContainText('The Netherlands');
+  // The arrows do the same, and the choice is remembered.
+  await page.getByRole('button', { name: 'Map before' }).dispatchEvent('click');
+  await expect(place).toContainText('Italy');
+  await page.keyboard.press('ArrowRight');
+  await expect(place).toContainText('The Netherlands');
+  await page.reload();
+  await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
+  await expect(place).toContainText('The Netherlands');
+  await press(page, 'New match');
+  await expect(page.getByRole('radio', { name: 'Netherlands' })).toBeChecked();
+  // The posters of both sides show the chosen map, also when it is changed here.
+  const posters = () => page.locator('.posters img').evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src));
+  const dutch = await posters();
+  for (const src of dutch) expect(src).toContain('netherlands');
+  await page.getByRole('radio', { name: 'Italy' }).dispatchEvent('click');
+  for (const src of await posters()) expect(src).not.toContain('netherlands');
+  await page.getByRole('radio', { name: 'Netherlands' }).dispatchEvent('click');
+  expect(await posters()).toEqual(dutch);
+  await press(page, 'Start match');
+  await page.waitForFunction(() => window.sungrid.game.view !== undefined);
+  expect(await page.evaluate(() => window.sungrid.game.land.country)).toBe('nl');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).options)).toEqual({ map: 'netherlands', speed: 'fast', credits: 6000, lockdown: true });
+  await expect(page.locator('.card[data-type=fuelOutpost]')).toContainText('Fracking Site');
+  // Back to Italy in the same page: its ground and its names return.
+  await page.keyboard.press('Escape');
+  await page.getByText('Leave to start screen').click();
+  await swipe(page, 1);
+  await press(page, 'New match');
+  await press(page, 'Start match');
+  await page.waitForFunction(() => window.sungrid.game.land.country === 'it' && window.sungrid.game.view !== undefined);
+  await expect(page.locator('.card[data-type=fuelOutpost]')).toContainText('Oil Outpost');
+  expect(errors).toEqual([]);
+});
+
+for (const map of ['italy', 'netherlands']) test(`a long match in ${map} stays within what integrated graphics can draw`, async ({ page }) => {
+  const errors = await open(page, 'seed=5&speed=20', 'medium', '.card', undefined, map);
   await page.evaluate(() => window.sungrid.scene.rig.zoom(9));
   let calls = 0;
   let triangles = 0;

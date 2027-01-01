@@ -29,12 +29,17 @@ export interface Ground {
   far: THREE.Texture;
   /** What covers the ground of the near picture: green grass, earth, rock. */
   cover: THREE.Texture;
+  /** Models standing on the map for the eye only: x, z and height, turn, size. */
   props: Record<string, [number, number, number, number, number][]>;
+  /** Canals and bridges: left, top, right, bottom and height, in map metres. Units on a bridge stand on its deck. */
+  water: [number, number, number, number, number][];
+  decks: [number, number, number, number, number][];
 }
 
 export interface Assets {
   models: Map<string, Model>;
-  ground: Ground;
+  /** Names of models that stand in for others on the map that is shown. */
+  looks: Map<string, string>;
   /** Close-up surfaces, in the order of `SURFACE` in materials.ts. */
   surfaces: THREE.Texture;
 }
@@ -45,32 +50,45 @@ const fetchOk = async (url: string): Promise<Response> => {
   return answer;
 };
 
-export async function loadAssets(base: string, map: string, progress: (share: number) => void): Promise<Assets> {
-  let finished = 0;
-  const count = <T>(work: Promise<T>): Promise<T> => work.then((result) => {
-    progress(++finished / 8);
-    return result;
-  });
-  const [index, bytes, place, heights, near, far, cover, surfaces] = await Promise.all([
-    count(fetchOk(`${base}models.json`).then((r) => r.json() as Promise<{ unit: number; stride: number; models: Record<string, ModelEntry> }>)),
-    count(fetchOk(`${base}models.bin`).then((r) => r.arrayBuffer())),
-    count(fetchOk(`${base}${map}.json`).then((r) => r.json() as Promise<{ extent: number; origin: number; samples: number; near: [number, number]; props: Ground['props'] }>)),
-    count(fetchOk(`${base}${map}-height.bin`).then((r) => r.arrayBuffer())),
-    count(loadPicture(`${base}${map}-near.jpg`)),
-    count(loadPicture(`${base}${map}-far.jpg`)),
-    count(loadPicture(`${base}${map}-cover.webp`, THREE.NoColorSpace)),
-    count(loadSurfaces(`${base}surfaces.webp`)),
+interface ModelIndex { unit: number; stride: number; models: Record<string, ModelEntry> }
+
+/** The models and surfaces every map needs. `each` is called for every finished file. */
+export async function loadAssets(base: string, each: () => void): Promise<Assets> {
+  const [models, surfaces] = await Promise.all([loadModels(`${base}models`, each), loadSurfaces(`${base}surfaces.webp`).then(told(each))]);
+  return { models, surfaces, looks: new Map() };
+}
+
+/** Files that come with a map, for the bar that shows how far the loading is. */
+export const FILES = 8;
+
+/** The ground of a map, and the models that only this map has. */
+export async function loadGround(base: string, map: string, assets: Promise<Assets>, each: () => void): Promise<Ground> {
+  const [place, heights, near, far, cover] = await Promise.all([
+    fetchOk(`${base}${map}.json`).then((r) => r.json() as Promise<{ extent: number; origin: number; samples: number; near: [number, number]; props: Ground['props']; models?: true; water?: Ground['water']; decks?: Ground['decks'] }>).then(told(each)),
+    fetchOk(`${base}${map}-height.bin`).then((r) => r.arrayBuffer()).then(told(each)),
+    loadPicture(`${base}${map}-near.jpg`).then(told(each)),
+    loadPicture(`${base}${map}-far.jpg`).then(told(each)),
+    loadPicture(`${base}${map}-cover.webp`, THREE.NoColorSpace).then(told(each)),
   ]);
-  const models = new Map<string, Model>();
-  for (const [name, entry] of Object.entries(index.models)) models.set(name, unpack(bytes, entry, index.unit, index.stride));
+  const [{ models }, own] = await Promise.all([assets, place.models ? loadModels(`${base}${map}-models`, () => undefined) : new Map<string, Model>()]);
+  for (const [name, model] of own) models.set(name, model);
   return {
-    models,
-    surfaces,
-    ground: {
-      extent: place.extent, origin: place.origin, samples: place.samples, nearRange: place.near, props: place.props, near, far, cover,
-      heights: Float32Array.from(new Int16Array(heights), (cm) => cm / 100),
-    },
+    extent: place.extent, origin: place.origin, samples: place.samples, nearRange: place.near, props: place.props, water: place.water ?? [], decks: place.decks ?? [], near, far, cover,
+    heights: Float32Array.from(new Int16Array(heights), (cm) => cm / 100),
   };
+}
+
+const told = <T>(each: () => void) => (result: T): T => {
+  each();
+  return result;
+};
+
+async function loadModels(path: string, each: () => void): Promise<Map<string, Model>> {
+  const [index, bytes] = await Promise.all([
+    fetchOk(`${path}.json`).then((r) => r.json() as Promise<ModelIndex>).then(told(each)),
+    fetchOk(`${path}.bin`).then((r) => r.arrayBuffer()).then(told(each)),
+  ]);
+  return new Map(Object.entries(index.models).map(([name, entry]) => [name, unpack(bytes, entry, index.unit, index.stride)]));
 }
 
 async function loadPicture(url: string, colours: string = THREE.SRGBColorSpace): Promise<THREE.Texture> {

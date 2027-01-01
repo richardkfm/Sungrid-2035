@@ -1,8 +1,6 @@
 // What a match does to the ground: bare earth and paths around buildings, the shade at their feet, and burnt spots.
 import * as THREE from 'three';
 
-/** One value per metre of the map. */
-const SIDE = 512;
 const EARTH = 0;
 const SHADE = 1;
 const BURNT = 2;
@@ -19,11 +17,15 @@ export interface Plot {
 
 export class Wear {
   readonly texture: THREE.DataTexture;
-  private readonly pixels = new Uint8Array(SIDE * SIDE * 4);
+  private readonly pixels: Uint8Array<ArrayBuffer>;
+  /** One value per metre of the map. */
+  private readonly side: number;
   private signature = '';
 
-  constructor() {
-    this.texture = new THREE.DataTexture(this.pixels, SIDE, SIDE);
+  constructor(metres: number) {
+    this.side = metres;
+    this.pixels = new Uint8Array(metres * metres * 4);
+    this.texture = new THREE.DataTexture(this.pixels, metres, metres);
     this.texture.magFilter = this.texture.minFilter = THREE.LinearFilter;
     this.texture.needsUpdate = true;
   }
@@ -69,9 +71,9 @@ export class Wear {
 
   /** Raises one channel to `value` (0..1) in a rectangle, and never lowers it. */
   private paint(x: number, z: number, halfWidth: number, halfDepth: number, channel: number, value: (x: number, z: number) => number): void {
-    for (let j = Math.max(0, Math.floor(z - halfDepth)); j < Math.min(SIDE, z + halfDepth); j++) {
-      for (let i = Math.max(0, Math.floor(x - halfWidth)); i < Math.min(SIDE, x + halfWidth); i++) {
-        const at = (j * SIDE + i) * 4 + channel;
+    for (let j = Math.max(0, Math.floor(z - halfDepth)); j < Math.min(this.side, z + halfDepth); j++) {
+      for (let i = Math.max(0, Math.floor(x - halfWidth)); i < Math.min(this.side, x + halfWidth); i++) {
+        const at = (j * this.side + i) * 4 + channel;
         this.pixels[at] = Math.max(this.pixels[at]!, Math.min(255, value(i + 0.5, j + 0.5) * 255));
       }
     }

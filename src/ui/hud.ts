@@ -1,7 +1,7 @@
 // The panels around the picture. Built once, then only the parts that changed are written.
 import type { Game, ScrapView } from '../app/game.ts';
 import type { NetState } from '../app/messages.ts';
-import { italy, rules } from '../data/index.ts';
+import { rules } from '../data/index.ts';
 import { worksAlone } from '../sim/grid.ts';
 import { CELL_CM, type BuildingType } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
@@ -11,7 +11,7 @@ import { Guide } from './guide.ts';
 import { icon } from './icons.ts';
 import { PowerBar, PowerPanel, darkBuildings, effectOf, saleText, soldBy } from './power.ts';
 import type { Sound } from './sound.ts';
-import { ALERT_TONE, BUILD_ORDER, PANEL_KEYS, TRAINERS, TRAIN_ORDER, alertText, clock, megawatts, nameOf, priceText } from './words.ts';
+import { ALERT_TONE, BUILD_ORDER, PANEL_KEYS, TRAINERS, TRAIN_ORDER, aboutOf, alertText, clock, megawatts, nameOf, priceText } from './words.ts';
 
 interface Card {
   button: HTMLButtonElement;
@@ -31,7 +31,7 @@ export const SHORT_WAIT_MS = 1200;
 
 export class Hud {
   readonly root = el('div.hud');
-  readonly mapSlot = el('div.map-slot', { title: 'Yellow: scrap. Small orange dots: wrecks. White rings: oil seeps. Yellow diamonds: connection points for a Grid Link. Blue: you. Red: enemy' });
+  readonly mapSlot = el('div.map-slot');
   readonly selectionBox = el('div.selection-box');
   private readonly game: Game;
   private readonly sound: Sound;
@@ -151,10 +151,14 @@ export class Hud {
   }
 
   reset(): void {
+    this.mapSlot.title = `Yellow: scrap. Small orange dots: wrecks. White rings: ${this.game.land.fuel === 'gas' ? 'gas sources' : 'oil seeps'}. Yellow diamonds: connection points for a Grid Link. Blue: you. Red: enemy`;
     // In the order of the keys on them. The other faction's cards wait outside of the page.
     for (const [tab, order] of [['build', BUILD_ORDER], ['train', TRAIN_ORDER]] as const) this.panels[tab].replaceChildren(...order[this.game.faction].map((type, i) => {
       const { button, key } = this.cards.get(type)!;
       setText(key, PANEL_KEYS[i]!.toUpperCase());
+      // The map decides what some of them are called and look like.
+      setText(button.querySelector<HTMLElement>('.name')!, nameOf(type));
+      button.querySelector('img')!.src = this.portraits.get(type) ?? '';
       return button;
     }));
     for (const row of Object.values(this.panels)) row.scrollLeft = 0;
@@ -285,7 +289,7 @@ export class Hud {
     const needs = el('span');
     const button = el('button.card', { type: 'button', 'data-type': type },
       bar, el('img', { src: this.portraits.get(type) ?? '', alt: '', draggable: 'false' }),
-      el('span.name', {}, kind.name), el('span.cost', {}, kind.credits.toLocaleString('en')), powerMark(type), el('span.needs', {}, icon('locked'), needs), key, badge);
+      el('span.name', {}, nameOf(type)), el('span.cost', {}, kind.credits.toLocaleString('en')), powerMark(type), el('span.needs', {}, icon('locked'), needs), key, badge);
     button.onclick = (e) => {
       this.sound.click();
       // A finger cannot hover, so the first tap shows what the card is.
@@ -339,7 +343,7 @@ export class Hud {
     if (u && !ask) facts.push('Shift orders five, right click cancels');
     facts.push(`Takes ${kind.buildTicks / rules.match.ticksPerSecond} s`);
     const effect = el('p.effect');
-    this.tip.replaceChildren(el('div', {}, el('h2', {}, kind.name, ...(ask ? [] : [el('span', {}, kind.credits.toLocaleString('en'))])), el('p', {}, kind.about), el('p.facts', {}, `${facts.join('. ')}.`), effect));
+    this.tip.replaceChildren(el('div', {}, el('h2', {}, nameOf(type), ...(ask ? [] : [el('span', {}, kind.credits.toLocaleString('en'))])), el('p', {}, aboutOf(type)), el('p.facts', {}, `${facts.join('. ')}.`), effect));
     let order: HTMLButtonElement | undefined;
     let undo: HTMLButtonElement | undefined;
     if (ask) {
@@ -519,7 +523,7 @@ export class Hud {
   }
 
   private showUnit(type: string, own: boolean): void {
-    this.chosen.replaceChildren(this.head(type, own), el('p', {}, rules.units[type]!.about), ...(own && type !== 'tanker' && !rules.units[type]!.oneWay ? [this.unitButtons()] : []));
+    this.chosen.replaceChildren(this.head(type, own), el('p', {}, aboutOf(type)), ...(own && type !== 'tanker' && !rules.units[type]!.oneWay ? [this.unitButtons()] : []));
   }
 
   private showBuilding(b: BuildingView, view: PlayerView): void {
@@ -566,7 +570,7 @@ export class Hud {
       undo.onclick = () => game.order({ kind: 'cancelTraining', building: b.id });
       queue.append(undo);
     }
-    this.chosen.replaceChildren(this.head(b.type, own), el('p', {}, kind.about), queue, actions);
+    this.chosen.replaceChildren(this.head(b.type, own), el('p', {}, aboutOf(b.type)), queue, actions);
     if (this.live) this.live.training = queue.querySelector<HTMLElement>('.bar') ?? undefined;
   }
 
@@ -580,7 +584,7 @@ export class Hud {
 
   /** Out of sight there is no news, because the amount would show what the enemy takes. */
   private scrapFacts(s: ScrapView, view: PlayerView): [string, number] {
-    if (view.sight[Math.floor(s.y / CELL_CM) * italy.size + Math.floor(s.x / CELL_CM)] !== 2) return ['Out of sight', 0];
+    if (view.sight[Math.floor(s.y / CELL_CM) * this.game.land.size + Math.floor(s.x / CELL_CM)] !== 2) return ['Out of sight', 0];
     return [`${s.amount.toLocaleString('en')} of ${s.full.toLocaleString('en')} Credits left`, s.amount / s.full];
   }
 
