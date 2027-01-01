@@ -90,6 +90,8 @@ test('a player can build, train, see the power view, pause and give up', async (
   await expect(page.locator('.grid-panel')).toContainText('One grid');
   await expect(page.locator('.labels')).toContainText('MW');
   await page.keyboard.press('g');
+  // The panels change with the next view, and none comes while the match is paused.
+  await expect(page.locator('.grid-panel')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(page.locator('.menu')).toContainText('Paused');
   const tick = await settledTick(page);
@@ -481,6 +483,22 @@ test.describe('on a phone', () => {
     await expect.poll(async () => (await goal()).x).toBeGreaterThan(before.x + 3);
     await Promise.all([touch('touchStart', [170, 400], [230, 400]), touch('touchMove', [140, 400], [260, 400]), touch('touchEnd')]);
     await expect.poll(async () => (await goal()).distance).toBeLessThan(before.distance - 20);
+
+    // Nothing but the picture takes much room. The power view shows all figures only when asked.
+    const heightOf = async (selector: string) => (await page.locator(selector).boundingBox())!.height;
+    expect(await heightOf('.topline')).toBeLessThanOrEqual(50);
+    await press('.pads button >> nth=2');
+    await expect(page.locator('.grid-panel')).toBeVisible();
+    expect(await heightOf('.grid-panel')).toBeLessThan(170);
+    await expect(page.locator('.grid-panel .needed li').first()).toBeHidden();
+    await press('.grid-panel .more');
+    await expect(page.locator('.grid-panel .needed li').first()).toBeVisible();
+    await press('.pads button >> nth=2');
+    await expect(page.locator('.grid-panel')).toBeHidden();
+    await page.evaluate(() => window.sungrid.game.select(window.sungrid.game.ownUnits.map((u) => u.id)));
+    await expect(page.locator('.chosen')).toBeVisible();
+    expect(await heightOf('.chosen')).toBeLessThan(135);
+    await page.evaluate(() => window.sungrid.game.select([]));
 
     const buggy = await page.evaluate(() => {
       const { game, scene } = window.sungrid;
