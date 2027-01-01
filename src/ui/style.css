@@ -26,6 +26,12 @@ button:disabled { opacity: 0.45; cursor: default }
 .icon { width: 24px; height: 24px; display: block; flex: none }
 
 .world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none }
+/* A match opens with the print of the menu, which fades into the real town. The sun stands where it does on the start screen. */
+.opening .hud { display: none }
+.print { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--red) }
+.print div { position: absolute }
+.print i { position: absolute; left: 32.4%; top: 1.4%; width: 53.1%; aspect-ratio: 1; border-radius: 50%; background: var(--paper) }
+.print img { position: absolute; inset: 0; width: 100% }
 .world[data-cursor='attack'] { cursor: crosshair }
 .world[data-cursor='own'] { cursor: pointer }
 .world[data-cursor='place'] { cursor: cell }
@@ -241,7 +247,7 @@ button:disabled { opacity: 0.45; cursor: default }
 /* Large screens. The classic layout has everything in one bar on the right. */
 @media (min-width: 900px) and (min-height: 500px) {
   .hud { --map: clamp(110px, 40.7vh - 134px, var(--side)); --card: min(94px, (100vh - 104px - var(--map)) / 6) }
-  .sidebar.playing .world { width: calc(100% - var(--side)) }
+  .sidebar.playing:not(.opening) .world { width: calc(100% - var(--side)) }
   .sidebar .labels { right: var(--side) }
   .sidebar .dock { top: var(--top); right: 0; bottom: 0; width: var(--side); padding-top: var(--map); display: flex; flex-direction: column }
   .sidebar .cards { grid-template-columns: repeat(3, 1fr); grid-auto-rows: var(--card) }

@@ -1,5 +1,6 @@
+import * as THREE from 'three';
 import { expect, test } from 'vitest';
-import { CameraRig, LENS, tiltAt } from '../../src/render/camera.ts';
+import { CameraRig, LENS, tiltAt, TOWN, townFrame } from '../../src/render/camera.ts';
 
 const flat = () => 0;
 /** How far the camera looks down, in degrees. */
@@ -27,41 +28,71 @@ test('the horizon stays out of the picture, also through the wide lens of an upr
   for (const lens of [LENS, LENS * 1.5]) for (let d = 48; d <= 250; d++) expect(tiltAt(d, lens) - lens / 2).toBeGreaterThanOrEqual(13.5);
 });
 
-test('a match opens wide and ends at the place and angle of play', () => {
-  const rig = ready();
-  rig.glide();
-  rig.step(1 / 30);
-  expect(down(rig)).toBeLessThan(20);
-  expect(rig.target.distance).toBeGreaterThan(240);
-  // Where the player goes from here is the base, all along.
-  expect(rig.goal).toEqual({ x: -100, z: 100, distance: 165, yaw: 0 });
-  run(rig, 3);
-  expect(rig.gliding).toBe(true);
-  run(rig, 2);
-  expect(rig.gliding).toBe(false);
-  expect(down(rig)).toBeCloseTo(58, 0);
-  expect(rig.target.distance).toBeCloseTo(165, 0);
-});
-
-test('the opening view turns towards the middle of the map', () => {
-  for (const x of [-100, 100]) {
+test('a match opens with the real town exactly behind its print, on every screen', () => {
+  const photo = new THREE.PerspectiveCamera(TOWN.angle, TOWN.width / TOWN.height, 1, 1400);
+  photo.position.set(...TOWN.from);
+  photo.lookAt(...TOWN.to);
+  photo.updateMatrixWorld();
+  const [left, top, right, bottom] = TOWN.part;
+  for (const [width, height] of [[1600, 900], [1920, 823], [1024, 768], [393, 760], [844, 390]] as const) {
     const rig = ready();
-    rig.lookAt(x, 0, true);
-    rig.glide();
+    rig.fit(width, height);
+    rig.glide(8, 312);
     rig.step(1 / 30);
-    // The camera stands further out than the base, so it looks inwards.
-    expect(Math.sign(rig.camera.position.x - x)).toBe(Math.sign(x));
+    const frame = townFrame(width, height);
+    for (const place of [[-60, 65, -396], [-140, 40, -350], [20, 20, -320], [-20, 5, -150]] as const) {
+      const inPhoto = new THREE.Vector3(...place).project(photo);
+      const inGame = new THREE.Vector3(...place).project(rig.camera);
+      const x = ((inPhoto.x + 1) / 2 - left) / (right - left);
+      const y = ((1 - inPhoto.y) / 2 - top) / (bottom - top);
+      expect(((inGame.x + 1) / 2) * width).toBeCloseTo(frame.left + x * frame.width, 3);
+      expect(((1 - inGame.y) / 2) * height).toBeCloseTo(frame.top + y * frame.height, 3);
+    }
+    // The print leaves no edge of the picture free but the sky.
+    expect(frame.left).toBeLessThanOrEqual(0);
+    expect(frame.left + frame.width).toBeGreaterThanOrEqual(width - 0.001);
+    expect(frame.top + frame.height).toBeGreaterThanOrEqual(height);
   }
 });
 
-test('the glide can be ended at any time', () => {
+test('the opening ends at the place and angle of play, beside the sidebar', () => {
+  for (const x of [-140, 160]) {
+    const rig = ready();
+    rig.fit(1600, 900);
+    rig.lookAt(x, -x, true);
+    rig.glide(8, 312);
+    expect(rig.print).toBe(1);
+    const middle = () => ((new THREE.Vector3(x, 0, -x).project(rig.camera).x + 1) / 2) * 1600;
+    run(rig, 2);
+    expect(rig.print).toBe(0);
+    // Where the player goes from here is the base, all along.
+    expect(rig.goal).toEqual({ x, z: -x, distance: 165, yaw: 0 });
+    for (let i = 0; i < 178; i++) {
+      rig.step(1 / 30);
+      expect(rig.camera.position.y).toBeGreaterThan(25);
+    }
+    expect(rig.gliding).toBe(true);
+    expect(down(rig)).toBeCloseTo(58, 0);
+    // The smoothing is a moment behind.
+    expect(Math.abs(rig.target.distance - 165)).toBeLessThan(1);
+    expect(middle()).toBeCloseTo((1600 - 312) / 2, 0);
+    run(rig, 0.5);
+    expect(rig.gliding).toBe(false);
+    expect(rig.clear).toBeLessThan(0.001);
+    expect(middle()).toBeCloseTo(800, 0);
+  }
+});
+
+test('the opening can be skipped at any time', () => {
   const rig = ready();
-  rig.glide();
+  rig.fit(1600, 900);
+  rig.glide(8);
   run(rig, 1);
   rig.arrive();
-  run(rig, 0.6);
+  expect(rig.print).toBe(0);
+  run(rig, 0.7);
   expect(down(rig)).toBeCloseTo(58, 0);
-  rig.glide();
+  rig.glide(8);
   rig.lookAt(0, 0);
   expect(rig.gliding).toBe(false);
 });

@@ -7,7 +7,7 @@ import { Match } from '../sim/match.ts';
 import type { PlayerId } from '../sim/types.ts';
 import type { GameEvent } from '../sim/world.ts';
 import { viewFor } from '../sim/view.ts';
-import { COUNTDOWN_MS, type FromSimulation, type ToSimulation } from './messages.ts';
+import { OPENING_MS, type FromSimulation, type ToSimulation } from './messages.ts';
 
 /** Real time between two ticks. Depends on the chosen speed, and on ?speed= in tests. */
 let tickMs = 1000 / rules.match.ticksPerSecond;
@@ -93,7 +93,7 @@ function start({ match: number, seed, speed, against, factions, options }: Extra
   const now = performance.now();
   next = now + tickMs;
   if (against.kind === 'online') {
-    next = now + COUNTDOWN_MS;
+    next = now + OPENING_MS;
     lockstep = new Lockstep(match, player, tickMs, against.start.roundTrip, next, (packet) => scope.postMessage({ kind: 'packet', match: number, packet }, []));
     lockstep.begin(now);
     netAt = 0;

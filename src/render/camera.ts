@@ -12,9 +12,48 @@ const STEEPEST = 58;
 const BELOW_HORIZON = 13.5;
 /** The camera never comes closer to the ground than this. */
 const CLEARANCE = 8;
-/** A match opens with this view over the valley, turned a little towards its middle, and glides down to the base. */
-const WIDE = { distance: 250, turn: 0.35, tilt: 17 };
-const GLIDE_SECONDS = 4;
+/** On its way from the town, the camera passes this view over the base, with the town behind it. */
+const WIDE = { distance: 250, tilt: 17 };
+/**
+ * The photo behind the picture of the town in the menus, taken by tools/prints/photos.ts. A match opens with the same view.
+ * `part` is what tools/prints/build.py cuts out of it: left, top, right, bottom.
+ */
+export const TOWN = { from: [60, 30, 120], to: [-14, 44, -200], angle: 24, width: 1920, height: 1200, part: [0.18, 0.2, 0.82, 1] } as const;
+/** The middle of the town, in metres from the middle of the map. */
+const SQUARE = { x: -60, z: -396 };
+/** How far down the tip of the tower is in the print, and how far down it should be on the screen. */
+const TIP = { print: 0.074, screen: 0.12 };
+/** When things happen in the opening, as shares of its length. */
+const PRINT_FADES = [0.08, 0.2] as const;
+const LEAVES_TOWN = [0.27, 0.78] as const;
+const COMES_DOWN = [0.6, 1] as const;
+
+/** 0 before the first moment, 1 after the second, and a soft start and end between them. */
+function between([from, to]: readonly [number, number], at: number): number {
+  const t = Math.max(0, Math.min(1, (at - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+const mix = (a: number, b: number, share: number) => a + (b - a) * share;
+
+/**
+ * Where the print of the town lies so that it fills a picture of this size, in pixels, and the lens (degrees from top to
+ * bottom) and the offset (pixels downwards) with which the camera sees the real town in exactly the same place.
+ */
+export function townFrame(width: number, height: number): { left: number; top: number; width: number; height: number; lens: number; offset: number } {
+  const [left, top, right, bottom] = TOWN.part;
+  const shape = ((right - left) * TOWN.width) / ((bottom - top) * TOWN.height);
+  const high = Math.max(height, width / shape);
+  const from = TIP.screen * height - TIP.print * high;
+  /** Height of the whole photo at this size. */
+  const photo = high / (bottom - top);
+  const half = THREE.MathUtils.degToRad(TOWN.angle / 2);
+  return {
+    left: (width - high * shape) / 2, top: from, width: high * shape, height: high,
+    lens: THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(half) * height) / photo)),
+    offset: height / 2 - (from + (0.5 - top) * photo),
+  };
+}
 
 /** The angle in play, in degrees. `lens` is the angle of view from top to bottom. */
 export function tiltAt(distance: number, lens: number): number {
@@ -26,9 +65,15 @@ export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(LENS, 1, 5, 1400);
   /** Where it wants to be. */
   readonly goal = { x: 0, z: 0, distance: 125, yaw: 0 };
-  private readonly now = { x: 0, z: 0, distance: 125, yaw: 0, tilt: STEEPEST, y: 0 };
-  /** What is left of the glide at the start of a match, from 1 to 0. */
+  private readonly now = { x: 0, z: 0, distance: 125, yaw: 0, tilt: STEEPEST, y: 0, town: 0, wide: 0 };
+  /** What is left of the opening of a match, from 1 to 0. */
   private glideLeft = 0;
+  private glideSeconds = 1;
+  /** Pixels on the right that the sidebar will cover after the opening. */
+  private covered = 0;
+  private size = { width: 1, height: 1 };
+  /** The lens in play, in degrees from top to bottom. */
+  private lens = LENS;
   private shakeLeft = 0;
   private readonly heightAt: (x: number, z: number) => number;
   private readonly limit: number;
@@ -54,10 +99,30 @@ export class CameraRig {
     if (atOnce) this.jump();
   }
 
-  /** Starts with a wide view over the valley and comes down to the goal from there. */
-  glide(): void {
+  /** The size of the picture, in pixels of the page. */
+  fit(width: number, height: number): void {
+    this.size = { width, height };
+    this.camera.aspect = width / height;
+    // An upright phone would only see a narrow strip, so it looks through a wider lens.
+    this.lens = LENS * Math.max(1, Math.min(1.5, 1 / this.camera.aspect ** 0.6));
+  }
+
+  /** Opens a match: starts at the town, as the menu shows it, and flies to the goal from there. */
+  glide(seconds: number, covered = 0): void {
     this.glideLeft = 1;
+    this.glideSeconds = seconds;
+    this.covered = covered;
     this.jump();
+  }
+
+  /** How much of the printed town still covers the real one, 1 to 0. */
+  get print(): number {
+    return this.gliding ? 1 - between(PRINT_FADES, 1 - this.glideLeft) : 0;
+  }
+
+  /** How clear the air is, 0 to 1. The town is too far away for the usual haze. */
+  get clear(): number {
+    return this.now.wide;
   }
 
   get gliding(): boolean {
@@ -93,16 +158,18 @@ export class CameraRig {
 
   step(seconds: number): void {
     const ease = 1 - Math.exp(-seconds * 11);
-    this.glideLeft = Math.max(0, this.glideLeft - seconds / GLIDE_SECONDS);
+    this.glideLeft = Math.max(0, this.glideLeft - seconds / this.glideSeconds);
     const wanted = this.wanted();
-    for (const key of ['x', 'z', 'distance', 'yaw', 'tilt'] as const) this.now[key] += (wanted[key] - this.now[key]) * ease;
-    const { x, z, distance, yaw } = this.now;
+    for (const key of ['x', 'z', 'distance', 'yaw', 'tilt', 'town', 'wide'] as const) this.now[key] += (wanted[key] - this.now[key]) * ease;
+    const { x, z, distance, yaw, town } = this.now;
     this.now.y += (this.heightAt(x, z) - this.now.y) * (1 - Math.exp(-seconds * 4));
     const pitch = THREE.MathUtils.degToRad(this.now.tilt);
     const flat = Math.cos(pitch) * distance;
     const [eyeX, eyeZ] = [x + Math.sin(yaw) * flat, z + Math.cos(yaw) * flat];
     this.camera.position.set(eyeX, Math.max(this.now.y + Math.sin(pitch) * distance, this.heightAt(eyeX, eyeZ) + CLEARANCE), eyeZ);
     this.camera.lookAt(x, this.now.y, z);
+    if (town > 0.0005) this.turnToTown(town, yaw);
+    this.zoomLens(town);
     if (this.shakeLeft > 0.01) {
       this.shakeLeft *= Math.exp(-seconds * 5);
       this.camera.position.x += (Math.random() - 0.5) * this.shakeLeft * 1.4;
@@ -111,12 +178,34 @@ export class CameraRig {
     this.camera.updateMatrixWorld();
   }
 
-  /** The goal, or a view on the way to it while the glide lasts. */
-  private wanted(): { x: number; z: number; distance: number; yaw: number; tilt: number } {
+  /** The goal, or a view on the way to it while the opening lasts. */
+  private wanted(): { x: number; z: number; distance: number; yaw: number; tilt: number; town: number; wide: number } {
     const { x, z, distance, yaw } = this.goal;
-    const wide = this.glideLeft * this.glideLeft * (3 - 2 * this.glideLeft);
-    const tilt = tiltAt(distance, this.camera.fov);
-    return { x, z, distance: distance + (WIDE.distance - distance) * wide, yaw: yaw + (x < 0 ? -WIDE.turn : WIDE.turn) * wide, tilt: tilt + (WIDE.tilt - tilt) * wide };
+    const passed = 1 - this.glideLeft;
+    const [town, wide] = [1 - between(LEAVES_TOWN, passed), 1 - between(COMES_DOWN, passed)];
+    const toTown = Math.atan2(x - SQUARE.x, z - SQUARE.z);
+    return { x, z, distance: mix(distance, WIDE.distance, wide), yaw: mix(yaw, toTown, wide), tilt: mix(tiltAt(distance, this.lens), WIDE.tilt, wide), town, wide };
+  }
+
+  /** Moves the camera back along the way to the place the picture of the town was taken from. `share`: 1 is there. */
+  private turnToTown(share: number, yaw: number): void {
+    const { position } = this.camera;
+    const { from, to } = TOWN;
+    const [x, y, z] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    const down = Math.atan2(position.y - this.now.y, Math.hypot(position.x - this.now.x, position.z - this.now.z));
+    const pitch = mix(down, -Math.atan2(y, Math.hypot(x, z)), share);
+    const turn = mix(yaw, Math.atan2(-x, -z), share);
+    position.lerp(new THREE.Vector3(...from), share);
+    this.camera.lookAt(position.x - Math.sin(turn) * Math.cos(pitch), position.y - Math.sin(pitch), position.z - Math.cos(turn) * Math.cos(pitch));
+  }
+
+  private zoomLens(town: number): void {
+    const { width, height } = this.size;
+    const there = townFrame(width, height);
+    this.camera.fov = mix(this.lens, there.lens, town);
+    // The base arrives in the middle of what the sidebar leaves free.
+    const right = this.gliding ? (this.covered / 2) * (1 - town) : 0;
+    this.camera.setViewOffset(width, height, right, there.offset * town, width, height);
   }
 
   private jump(): void {

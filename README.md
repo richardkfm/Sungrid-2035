@@ -53,6 +53,8 @@ You begin with a Headquarters, a hub for the cables, a Solar Field, a Salvage Ya
 7. **Sell surplus power.** Send a unit to a yellow diamond on the map and build a Grid Link there. Put spare Credits into more Gun Turrets.
 8. **Hold the charge** for 150 seconds, and you win.
 
+Every match opens on the town from the start screen, and the camera flies from there to your base. Nobody plays until it has arrived. Any click, key or touch skips the flight.
+
 Repair what is damaged and replace what you lose. The guide reminds you of both. In simulated matches against the Normal computer, a player who acted only every 15 seconds won 19 of 20 this way.
 
 "Turn off" on the guide hides it. "Guide" in the settings, on the start screen or in the pause menu, turns it on and off at any time.

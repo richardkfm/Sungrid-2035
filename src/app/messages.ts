@@ -8,8 +8,11 @@ import type { PlayerView } from '../sim/view.ts';
 
 export type Opponent = { kind: 'computer'; level: LevelId } | { kind: 'online'; start: OnlineStart };
 
-/** Both players see their base before an online match begins. */
-export const COUNTDOWN_MS = 3000;
+/**
+ * The opening of a match, from the town to the base. Nobody plays before it is over, also not the computer opponent.
+ * Who skips it can begin at once alone, but online both players wait until the end of it.
+ */
+export const OPENING_MS = 8000;
 
 export type ToSimulation =
   | { kind: 'start'; match: number; seed: number; speed: number; against: Opponent; factions: [FactionId, FactionId]; options: MatchOptions }

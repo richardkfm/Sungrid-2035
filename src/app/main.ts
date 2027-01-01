@@ -16,11 +16,12 @@ import { Hud, SHORT_WAIT_MS } from '../ui/hud.ts';
 import { Lobby } from '../ui/lobby.ts';
 import { Menu, loadSettings, otherFaction } from '../ui/menu.ts';
 import { Minimap } from '../ui/minimap.ts';
+import { Opening } from '../ui/opening.ts';
 import { Sound } from '../ui/sound.ts';
 import { BUILD_ORDER, TRAIN_ORDER } from '../ui/words.ts';
 import { BackGuard } from './back.ts';
 import { Game } from './game.ts';
-import { COUNTDOWN_MS, type Opponent } from './messages.ts';
+import { OPENING_MS, type Opponent } from './messages.ts';
 
 const query = new URLSearchParams(location.search);
 /** Port of an exchange on this computer, for tests. */
@@ -49,7 +50,8 @@ async function run(): Promise<void> {
   hud.mapSlot.append(minimap.canvas);
   controls.useMinimap(minimap);
   const stats = el('div.stats');
-  app.append(hud.root, menu.root, stats);
+  const opening = new Opening();
+  app.append(hud.root, opening.root, menu.root, stats);
   hud.root.hidden = true;
 
   let playing = false;
@@ -84,7 +86,7 @@ async function run(): Promise<void> {
     round++;
     hud.opponent = online && room?.them?.name;
     against = opponent.kind === 'computer' ? levels[opponent.level].name : `against ${hud.opponent}`;
-    startsAt = online ? performance.now() + COUNTDOWN_MS : 0;
+    startsAt = online ? performance.now() + OPENING_MS : 0;
     const factions: [FactionId, FactionId] = [settings.faction, otherFaction(settings.faction)];
     game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.factions ?? factions, online?.speed ?? speed, online?.options ?? settings.options);
     sound.begin(game.faction);
@@ -99,7 +101,12 @@ async function run(): Promise<void> {
     const [x, y] = italy.starts[0]!.map((v) => (side === 1 ? v : italy.size - v)) as [number, number];
     Object.assign(scene.rig.goal, { distance: 165, yaw: 0 });
     scene.rig.lookAt(toScene((x + 3 * side) * CELL_CM), toScene(y * CELL_CM), true);
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) scene.rig.glide();
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const usual = canvas.clientWidth;
+      document.body.classList.add('opening');
+      scene.rig.glide(OPENING_MS / 1000, canvas.clientWidth - usual);
+      game.pause(true);
+    }
     sound.calm(false);
     menu.hide();
     back.arm();
@@ -112,7 +119,8 @@ async function run(): Promise<void> {
     hud.opponent = undefined;
     hud.root.hidden = controls.blocked = true;
     controls.reset();
-    document.body.classList.remove('playing');
+    scene.rig.arrive();
+    document.body.classList.remove('playing', 'opening');
     game.stop();
     sound.begin(undefined);
   };
@@ -124,6 +132,8 @@ async function run(): Promise<void> {
   const pause = () => {
     if (menu.failed || !playing || !game.view || game.view.result) return;
     if (menu.open) return resume();
+    // Nothing runs during the opening. Going back skips it, and a hidden page shows the rest of it later.
+    if (scene.rig.gliding) return document.hidden ? undefined : scene.rig.arrive();
     game.pause(true);
     sound.calm(game.paused);
     controls.blocked = true;
@@ -350,7 +360,14 @@ async function run(): Promise<void> {
       // Behind a page of the menu nothing needs to be drawn.
       if (menu.covers) return;
       controls.step(seconds);
+      // On a slow device the camera may still be on its way when an online match begins.
+      if (startsAt && now > startsAt) scene.rig.arrive();
+      if (!scene.rig.gliding && document.body.classList.contains('opening')) {
+        document.body.classList.remove('opening');
+        if (!menu.open) game.pause(false);
+      }
       scene.frame(now, highlights());
+      opening.show(scene.rig.print, canvas.clientWidth, canvas.clientHeight);
       hud.showOnline(game.net, startsAt - now);
       menu.followConnection(unreachable());
       hud.drawLabels((b) => {

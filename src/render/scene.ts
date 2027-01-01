@@ -6,7 +6,7 @@ import { CELL_CM } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
 import type { Assets } from './assets.ts';
-import { CameraRig, LENS } from './camera.ts';
+import { CameraRig } from './camera.ts';
 import { Crowd, PLAIN, type Info } from './crowd.ts';
 import { Effects, spread } from './effects.ts';
 import { FLOCK, cellOf, driftOf, flockOf, type Spot } from './flock.ts';
@@ -130,6 +130,9 @@ const GLIDE = 12;
 const LOST = 14;
 
 const HAZE = 0xb9c6cc;
+/** Where the haze begins and where it hides everything, in metres: in play, and at the start of a match, which shows the town. */
+const USUAL_AIR = [380, 720] as const;
+const CLEAR_AIR = [460, 1150] as const;
 const SUNSHINE = 4.3;
 const SKYLIGHT = 0.85;
 /** The low picture has no reflections of the sky, so its plain light has to stand in for them. */
@@ -224,6 +227,8 @@ export class GameScene {
   /** What the sizes were last worked out for. */
   private sized = '';
   private shadowTurn = 0;
+  /** The air was clearer than usual in the last frame. */
+  private cleared = false;
   /** Where the picture is on the page. Read once per frame, because asking is slow. */
   private box = new DOMRect(0, 0, 1, 1);
   /** Called for sounds: what happened, and how close it is to the middle of the screen (0..1). */
@@ -260,7 +265,7 @@ export class GameScene {
     this.ghost.visible = false;
     this.scene.background = new THREE.Color(HAZE);
     // Only far away, where the ground ends. The usual camera never gets there.
-    this.scene.fog = new THREE.Fog(HAZE, 380, 720);
+    this.scene.fog = new THREE.Fog(HAZE, ...USUAL_AIR);
     if (this.quality.physical) this.scene.environment = this.skyLight();
     this.scene.add(this.groundMesh(), this.crowd.group, this.trails.mesh, this.effects.group, this.markers.group, this.cables.mesh, this.lines.mesh, this.pipes, this.ghost, this.sky, this.sun, this.sun.target);
     this.renderer.shadowMap.enabled = this.quality.shadows > 0;
@@ -506,6 +511,12 @@ export class GameScene {
     this.sky.intensity = (this.quality.physical ? SKYLIGHT : PLAIN_SKYLIGHT) + 0.35 * uCloud.value;
     this.sky.color.copy(BLUE_SKY).lerp(OVERCAST, uCloud.value);
     this.rig.step(seconds);
+    const { clear } = this.rig;
+    if (clear > 0 || this.cleared) {
+      const [near, far] = USUAL_AIR.map((usual, i) => usual + (CLEAR_AIR[i]! - usual) * clear);
+      Object.assign(this.scene.fog!, { near, far });
+      this.cleared = clear > 0;
+    }
     this.crowd.begin(this.rig.camera);
     this.markers.begin();
     this.drawProps();
@@ -1113,7 +1124,9 @@ export class GameScene {
         goal[y * size + x] = (sum / n) * 127.5;
       }
     }
-    for (let i = 0; i < pixels.length; i++) pixels[i]! += Math.max(-26, Math.min(26, goal[i]! - pixels[i]!));
+    // A match begins with what its player can see, not with what was seen in the one before.
+    const most = this.before ? 26 : 255;
+    for (let i = 0; i < pixels.length; i++) pixels[i]! += Math.max(-most, Math.min(most, goal[i]! - pixels[i]!));
     texture.needsUpdate = true;
   }
 
@@ -1224,11 +1237,7 @@ export class GameScene {
     this.renderer.setSize(shownWidth, shownHeight, false);
     // On a dense screen the steps of an edge are small already, and half the smoothing saves a lot of memory traffic.
     this.sharpener?.setSize(width, height, shownWidth, ratio >= 1.5 ? 2 : 4);
-    const { camera } = this.rig;
-    camera.aspect = clientWidth / clientHeight;
-    // An upright phone would only see a narrow strip, so it looks through a wider lens.
-    camera.fov = LENS * Math.max(1, Math.min(1.5, 1 / camera.aspect ** 0.6));
-    camera.updateProjectionMatrix();
+    this.rig.fit(clientWidth, clientHeight);
   }
 
   private ray(clientX: number, clientY: number): THREE.Ray {

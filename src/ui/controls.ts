@@ -60,7 +60,7 @@ export class Controls {
   /** The building a place was last looked for, so that a finger gets one offered once. */
   private offered: string | undefined;
   private lastDigit = { at: 0, key: '' };
-  /** The button or finger that is down ended the glide at the start of a match, and does nothing else on the map. */
+  /** The button or finger that is down ended the opening of a match, and does nothing else. */
   private skips = false;
   /** Camera places the player saved, by key. */
   private readonly places = new Map<string, { x: number; z: number; distance: number; yaw: number }>();
@@ -104,12 +104,13 @@ export class Controls {
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (this.blocked) return;
-      scene.rig.arrive();
+      if (scene.rig.gliding) return scene.rig.arrive();
       scene.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0024));
     }, { passive: false });
     window.addEventListener('keydown', (e) => {
+      if (!scene.rig.gliding) return this.key(e);
+      e.preventDefault();
       scene.rig.arrive();
-      this.key(e);
     });
     window.addEventListener('keyup', (e) => {
       this.held.delete(e.code);

@@ -7,13 +7,15 @@ import { preview } from 'vite';
 import { Computer } from '../../src/ai/computer.ts';
 import { italy, levels, rules } from '../../src/data/index.ts';
 import { Match } from '../../src/sim/match.ts';
+import { TOWN } from '../../src/render/camera.ts';
 import { viewFor } from '../../src/sim/view.ts';
 
-type Point = [x: number, y: number, z: number];
+type Point = readonly [x: number, y: number, z: number];
 
 /** Where the camera stands and looks, in metres from the middle of the map. */
 const PHOTOS: { name: string; seed: number; width: number; height: number; from: Point; to: Point; angle: number }[] = [
-  { name: 'town', seed: 7, width: 1920, height: 1200, from: [60, 30, 120], to: [-14, 44, -200], angle: 24 },
+  // A match opens with the same view, so its numbers stand with the camera.
+  { name: 'town', seed: 7, ...TOWN },
   { name: 'consortium', seed: 21, width: 1600, height: 1200, from: [-196, 40, 268], to: [-136, 20, 110], angle: 38 },
   { name: 'assembly', seed: 7, width: 1440, height: 1200, from: [246, 40, -70], to: [120, 14, -190], angle: 34 },
 ];
