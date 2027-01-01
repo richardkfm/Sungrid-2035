@@ -46,11 +46,11 @@ You begin with a Headquarters, a hub for the cables, a Solar Field, a Salvage Ya
 
 1. **Build a second Solar Field.** Click it in the build panel, then click a place near your base. A line shows the cable that will connect it.
 2. **Train two more Haulers,** so that you have four. They collect scrap by themselves, and scrap is your first income.
-3. **Protect your grid** with three Gun Turrets on the side towards the middle of the map, where attacks come from. They need a Barracks.
+3. **Protect your grid** with three Gun Turrets on the side towards the middle of the map, where attacks come from. They need a Barracks, and 6 MW each.
 4. **Add another hub:** a second Switchyard, or a third Grid Node. Then one lost building does not black out the base.
 5. **Grow to four Solar Fields and eight Gun Turrets.**
 6. **Build ten Battery Halls and six Solar Fields.** The charge of six full halls is enough for a Grid Lockdown, but more halls get there sooner. Speed is your best protection: later the enemy has weapons that reach further than your turrets.
-7. **Sell surplus power.** Send a unit to a yellow diamond on the map and build a Grid Link there. Put spare Credits into more Gun Turrets.
+7. **Sell surplus power.** Send a unit to a yellow diamond on the map and build a Grid Link there. Put spare Credits into more Gun Turrets, as long as there is power for them.
 8. **Hold the charge** for 150 seconds, and you win.
 
 Every match opens on the town from the start screen, and the camera flies from there to your base. Nobody plays until it has arrived. Any click, key or touch skips the flight.
@@ -109,7 +109,7 @@ Fighting leaves something behind for the side that holds the ground. A destroyed
 - When a hub is destroyed, the power view shows where it stood, what is dark and what still runs. "Rebuild the hub" puts a new one in the same place.
 - Build a second hub early, so that one lost building does not black out the whole base.
 - The game announces clouds 45 seconds ahead. Batteries, hydrogen or gas carry you through them.
-- Gun Turrets work without power. Lasers are stronger, but useless in a blackout.
+- Defences need power too. A Gun Turret takes 6 MW, so eight of them use a little more than one Solar Field gives in full sun. Without power, or where no cable reaches, it shoots at 40% speed. A Laser takes 12 MW, reaches further and is useless in a blackout.
 
 ### The two factions
 

@@ -1,6 +1,7 @@
 // The computer opponent. It sees what a player sees and answers with the same orders a player gives.
 import { ceilDiv, distance, floorDiv, mixHash, nextRandom, permille } from '../sim/int.ts';
 import { builds, usesGrid } from '../sim/construction.ts';
+import { worksAlone } from '../sim/grid.ts';
 import { hackable } from '../sim/programmes.ts';
 import { CELL_CM, type FactionId, type Order, type PlayerId, type UnitType } from '../sim/types.ts';
 import type { Unit, World } from '../sim/world.ts';
@@ -258,13 +259,16 @@ export class Computer {
     const home = eyes.home;
     const enemy = eyes.enemyStart;
     let from = home;
+    let outside = false;
     if (kind.sensorCm) from = towards(home, enemy, 4200);
     else if (kind.weapon) {
       // Guard what stands outside first, then the front of the base.
       const guards = eyes.buildings((t) => t.weapon !== undefined);
       const alone = eyes.buildings((t) => t.offGrid === 'well' || t.exportKw !== undefined).find((o) => !guards.some((g) => near(eyes.middle(g), eyes.middle(o), 5000)));
-      if (alone && !kind.load) from = eyes.middle(alone);
-      else from = towards(home, enemy, 4200 + nextRandom(this, 1200));
+      if (alone && worksAlone(kind)) {
+        from = eyes.middle(alone);
+        outside = true;
+      } else from = towards(home, enemy, 4200 + nextRandom(this, 1200));
     } else if (kind.dropOff && eyes.count(type) > 0) {
       // A second yard belongs beside the next scrap, as far out as the base reaches.
       from = eyes.scrapSites().sort((a, b) => gap(a, home) - gap(b, home))[1] ?? home;
@@ -276,7 +280,7 @@ export class Computer {
         const edge = y === cy - r || y === cy + r;
         for (let x = cx - r; x <= cx + r; x += edge || r === 0 ? 1 : 2 * r) {
           if (!eyes.fits(type, x, y)) continue;
-          if (!usesGrid(kind) || eyes.cables(type, x, y) > 0) return { x, y };
+          if (outside || !usesGrid(kind) || eyes.cables(type, x, y) > 0) return { x, y };
         }
       }
     }

@@ -2,6 +2,7 @@
 import type { Game, ScrapView } from '../app/game.ts';
 import type { NetState } from '../app/messages.ts';
 import { italy, rules } from '../data/index.ts';
+import { worksAlone } from '../sim/grid.ts';
 import { CELL_CM, type BuildingType } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
@@ -262,7 +263,7 @@ export class Hud {
         if (!b.done || (b.owner !== view.player && b.hackedTicks === 0)) continue;
         const kind = rules.buildings[b.type]!;
         // Without the power view only trouble is marked.
-        const text = b.hackedTicks > 0 ? ([`Hacked, ${secondsOf(b.hackedTicks)} s`, 'off'] as const) : dark ? powerText(b, kind, dark.has(b.id), view) : kind.load && !b.lit ? (['No power', 'off'] as const) : undefined;
+        const text = b.hackedTicks > 0 ? ([`Hacked, ${secondsOf(b.hackedTicks)} s`, 'off'] as const) : dark ? powerText(b, kind, dark.has(b.id), view) : kind.load && !b.lit ? ([worksAlone(kind) ? 'No power, slow' : 'No power', 'off'] as const) : undefined;
         if (text) write(text[0], text[1], place(b), kind.store ? b.chargeKwTicks / kind.store.capacityKwTicks : 0);
       }
       if (power) for (const { middle } of this.game.lostHubs) write('Hub lost', 'lost', ground(middle));
@@ -507,7 +508,7 @@ export class Hud {
     const facts = [`${Math.max(0, b.hp)} / ${kind.hp} health`];
     if (b.owner === view.player) {
       if (b.hackedTicks > 0) facts.push(`hacked, back in ${secondsOf(b.hackedTicks)} s`);
-      else if (!b.lit) facts.push('no power');
+      else if (!b.lit) facts.push(worksAlone(kind) ? 'no power, shoots slowly' : 'no power');
       if (kind.brain && b.lit) facts.push(programmeText(view));
       if (kind.store) facts.push(`${Math.round((b.chargeKwTicks / kind.store.capacityKwTicks) * 100)}% charged`);
       if (kind.fuelKw) facts.push(`${megawatts(b.outputKw)} MW`);
@@ -658,5 +659,5 @@ function powerText(b: BuildingView, kind: BuildingType, dark: boolean, view: Pla
   if (kind.hubReachCm) return ['Hub', 'hub'];
   if (kind.steadyKw) return [`Makes its own ${megawatts(kind.steadyKw)} MW`, 'takes'];
   if (!kind.load) return undefined;
-  return b.lit ? [`−${megawatts(kind.load.kw)} MW`, 'takes'] : ['Switched off', 'off'];
+  return b.lit ? [`−${megawatts(kind.load.kw)} MW`, 'takes'] : [worksAlone(kind) ? 'No power, slow' : 'Switched off', 'off'];
 }

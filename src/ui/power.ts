@@ -304,7 +304,7 @@ export class PowerPanel {
         return b;
       };
       this.choices.replaceChildren(
-        el('div', {}, el('p', {}, 'In a shortage, keep running'), el('div.pair', {}, choice('Lasers', defenceFirst, { kind: 'priority', defenceFirst: true }), choice('Factories', !defenceFirst, { kind: 'priority', defenceFirst: false }))),
+        el('div', {}, el('p', {}, 'In a shortage, keep running'), el('div.pair', {}, choice('Defences', defenceFirst, { kind: 'priority', defenceFirst: true }), choice('Factories', !defenceFirst, { kind: 'priority', defenceFirst: false }))),
         ...(linked ? [el('div', {}, el('p', {}, 'Surplus goes first to'), el('div.pair', {}, choice('Batteries', !sellFirst, { kind: 'market', sellFirst: false }), choice('Market', sellFirst, { kind: 'market', sellFirst: true })))] : []));
     }
     const trucks = new Set(this.game.ownUnits.filter((u) => u.plugged).map((u) => u.id));

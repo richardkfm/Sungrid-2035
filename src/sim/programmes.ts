@@ -3,7 +3,7 @@ import { usesGrid } from './construction.ts';
 import type { BuildingType, PlayerId } from './types.ts';
 import type { Player, Weather, World } from './world.ts';
 
-/** Hubs and the Headquarters are out of reach, or one attack would darken a whole base. Turrets have nothing to switch off. */
+/** Hubs and the Headquarters are out of reach, or one attack would darken a whole base. Wells and pumps have nothing to switch off. */
 export const hackable = (type: BuildingType): boolean => usesGrid(type) && type.hubReachCm === undefined && type.steadyKw === undefined;
 
 /** Another programme starts from nothing. Otherwise everybody would switch to and fro and have both. */

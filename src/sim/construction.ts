@@ -1,4 +1,5 @@
 // Placing buildings, joining them with cables, and what buildings do each tick.
+import { worksAlone } from './grid.ts';
 import { ceilDiv, distance, floorDiv, permille } from './int.ts';
 import { OPEN, cellMiddle, type GameMap } from './map.ts';
 import { fieldTo, formation } from './movement.ts';
@@ -93,25 +94,25 @@ const HUBS_PER_BUILDING = 2;
 
 /**
  * The cables a new building gets. A hub joins everything in its reach. Anything else joins the two nearest hubs
- * that reach it, or its nearest neighbour when there is no hub. A Grid Link gets its cables at any distance.
+ * that reach it, or its nearest neighbour when there is no hub. Turrets are no neighbours: they pass nothing on. A Grid Link gets its cables at any distance.
  */
 export function cablesFor(rules: Rules, buildings: Iterable<Site>, player: PlayerId, type: string, left: number, top: number): number[] {
   const kind = rules.buildings[type]!;
   if (!usesGrid(kind)) return [];
   const [x, y] = middle(rules, { type, x: left, y: top });
-  const near: { id: number; gap: number; reachCm: number }[] = [];
+  const near: { id: number; gap: number; reachCm: number; turret: boolean }[] = [];
   for (const b of buildings) {
     const other = rules.buildings[b.type]!;
     if (b.owner !== player || !b.done || !usesGrid(other)) continue;
     const [bx, by] = middle(rules, b);
-    near.push({ id: b.id, gap: distance(x, y, bx, by), reachCm: other.hubReachCm ?? 0 });
+    near.push({ id: b.id, gap: distance(x, y, bx, by), reachCm: other.hubReachCm ?? 0, turret: worksAlone(other) });
   }
   near.sort((a, b) => a.gap - b.gap || a.id - b.id);
   const { hubReachCm } = kind;
   if (hubReachCm) return near.filter((n) => n.gap <= hubReachCm).map((n) => n.id);
   const hubs = near.filter((n) => n.reachCm > 0 && (kind.exportKw || n.gap <= n.reachCm)).slice(0, HUBS_PER_BUILDING);
   if (hubs.length > 0) return hubs.map((n) => n.id);
-  return near.filter((n) => n.gap <= rules.grid.neighbourReachCm).slice(0, 1).map((n) => n.id);
+  return near.filter((n) => n.gap <= rules.grid.neighbourReachCm && !n.turret).slice(0, 1).map((n) => n.id);
 }
 
 export function planFor(world: World, player: PlayerId): Plan {
@@ -202,7 +203,7 @@ export const pipelineOf = (world: World, outpost: number): Building | undefined 
   return undefined;
 };
 
-/** Turrets, wells and pumps work without any connection. */
+/** Wells and pumps work without any connection. */
 export const usesGrid = (type: BuildingType): boolean =>
   [type.hubReachCm, type.load, type.store, type.steadyKw, type.solarKw, type.windKw, type.fuelKw, type.exportKw].some((x) => x !== undefined);
 

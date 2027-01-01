@@ -60,17 +60,65 @@ test('losing the only hub blacks out what it joined for a while, losing one of t
   expect(darkAfterLoss(2)).toBe(false);
 });
 
-test('a turret without a cable shoots and causes no blackout', () => {
+test('a turret without a cable shoots slowly and raises no alarm, until a hub takes it in', () => {
   const match = newMatch();
   const { world } = match;
+  const { grid } = world.players[0];
   const turret = world.addBuilding('gunTurret', 0, 64, 70);
   turret.hp = 1000;
   finish(world, turret);
+  const second = world.addBuilding('gunTurret', 0, 60, 70);
+  second.hp = 1000;
+  finish(world, second);
   const at = world.middle(turret);
   const enemy = world.addUnit('rifle', 1, at.x + 1500, at.y);
-  run(match, seconds(20));
+  const alerts = new Set<string>();
+  const watch = (ticks: number) => {
+    for (let i = 0; i < ticks; i++) {
+      match.step();
+      for (const e of world.events) if (e.kind === 'alert' && e.player === 0) alerts.add(e.alert);
+    }
+  };
+  watch(seconds(20));
   expect(world.units.has(enemy.id)).toBe(false);
-  expect(world.players[0].grid.islands.some((i) => i.dark)).toBe(false);
+  expect(grid.powered(turret.id)).toBe(false);
+  expect(grid.islands.some((i) => i.members.includes(turret.id) || i.members.includes(second.id))).toBe(false);
+
+  const hub = world.addBuilding('switchyard', 0, 70, 70);
+  hub.hp = 1000;
+  finish(world, hub);
+  const plant = world.addBuilding('solarField', 0, 70, 76);
+  plant.hp = 700;
+  finish(world, plant);
+  watch(seconds(20));
+  expect([turret, second].map((b) => grid.powered(b.id))).toEqual([true, true]);
+  expect(alerts).not.toContain('blackout');
+  expect(alerts).not.toContain('shortage');
+});
+
+test('a turret shoots at full speed with power, and at two fifths of it without', () => {
+  const shots = (powered: boolean): number => {
+    const match = newMatch();
+    const { world } = match;
+    const turret = put(match, 'gunTurret', 2, 8);
+    run(match, seconds(10));
+    expect(world.players[0].grid.powered(turret.id)).toBe(true);
+    if (!powered) world.players[0].grid.node(turret.id)!.hacked = 10_000;
+    const at = world.middle(turret);
+    const target = world.addUnit('tank', 1, at.x + 1500, at.y);
+    let fired = 0;
+    for (let i = 0; i < 400; i++) {
+      // It neither moves nor dies.
+      Object.assign(target, { hp: 1150, x: at.x + 1500, y: at.y, cooldown: 99 });
+      match.step();
+      fired += world.events.filter((e) => e.kind === 'shot' && e.by === turret.id).length;
+    }
+    return fired;
+  };
+  const [full, slow] = [shots(true), shots(false)];
+  expect(full).toBeGreaterThan(50);
+  expect(slow / full).toBeGreaterThan(0.35);
+  expect(slow / full).toBeLessThan(0.45);
 });
 
 test('an unseen enemy building in the way is reported, and costs nothing', () => {

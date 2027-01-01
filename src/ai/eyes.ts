@@ -2,6 +2,7 @@
 // It never touches the world directly, so it cannot cheat by accident.
 import { distance, floorDiv, permille } from '../sim/int.ts';
 import { cellMiddle } from '../sim/map.ts';
+import { worksAlone } from '../sim/grid.ts';
 import { windPermille } from '../sim/surroundings.ts';
 import { cablesFor, pipelineOf, placementProblem, planFor, unlocked, usesGrid } from '../sim/construction.ts';
 import type { BuildingType, PlayerId, Rules, UnitType } from '../sim/types.ts';
@@ -94,12 +95,12 @@ export class Eyes {
     }));
   }
 
-  /** The middle of the building that the fewest own hubs reach. Among equals, the oldest one. */
+  /** The middle of the building that the fewest own hubs reach. Among equals, the oldest one. Turrets manage without a hub. */
   leastJoined(): Point | undefined {
     const hubs = this.buildings((t) => t.hubReachCm !== undefined);
     let least: Point | undefined;
     let fewest = Infinity;
-    for (const b of this.buildings((t) => usesGrid(t) && !t.hubReachCm)) {
+    for (const b of this.buildings((t) => usesGrid(t) && !t.hubReachCm && !worksAlone(t))) {
       const at = this.middle(b);
       const near = hubs.filter((h) => distance(at.x, at.y, this.middle(h).x, this.middle(h).y) <= this.rules.buildings[h.type]!.hubReachCm!).length;
       if (near < fewest) [least, fewest] = [at, near];

@@ -129,8 +129,8 @@ test('a computer sends haulers to wrecks it sees, unless an enemy stands there',
 test('both factions build a Data Centre and send swarms and cyber attacks, but not on Easy', { timeout: 60_000 }, () => {
   const factions = ['consortium', 'assembly'] as const;
   const advanced = (level: keyof typeof levels, ticks: number) => {
-    const match = new Match(rules, italy, 8, [...factions]);
-    const computers = [new Computer(0, levels[level], 56, factions[0]), new Computer(1, levels[level], 104, factions[1])];
+    const match = new Match(rules, italy, 10, [...factions]);
+    const computers = [new Computer(0, levels[level], 70, factions[0]), new Computer(1, levels[level], 130, factions[1])];
     const wanted: Set<string>[] = [new Set(), new Set()];
     while (!match.result && match.world.tick < ticks) {
       for (const c of computers) {
@@ -145,6 +145,6 @@ test('both factions build a Data Centre and send swarms and cyber attacks, but n
     }
     return wanted.map((all) => ['dataCentre', 'swarmHangar', 'swarm', 'swarmTruck', 'batteryTruck', 'hack'].filter((type) => all.has(type)));
   };
-  expect(advanced('normal', 12_000)).toEqual([['dataCentre', 'swarmHangar', 'swarm'], ['dataCentre', 'swarmTruck', 'batteryTruck', 'hack']]);
+  expect(advanced('normal', 12_000)).toEqual([['dataCentre', 'swarmHangar', 'swarm', 'hack'], ['dataCentre', 'swarmTruck', 'batteryTruck', 'hack']]);
   expect(advanced('easy', 8000)).toEqual([[], []]);
 });

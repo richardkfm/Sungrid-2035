@@ -82,14 +82,15 @@
     "load": { "kw": 3000, "priority": 1 }
   },
   "gunTurret": {
-    "name": "Gun Turret", "about": "Solid defence that never needs power.",
+    "name": "Gun Turret", "about": "Solid defence. Keeps shooting without its 6 MW, but at less than half the speed.",
     "credits": 500, "buildTicks": 90, "hp": 1000, "size": [2, 2], "sightCm": 4000, "needs": "barracks",
+    "load": { "kw": 6000, "priority": 1 }, "unpoweredPermille": 400,
     "weapon": { "kind": "cannon", "damage": 34, "rangeCm": 3300, "cooldownTicks": 7, "vs": { "infantry": 1000, "light": 1000, "heavy": 650, "building": 500, "air": 700 } }
   },
   "laser": {
     "name": "Laser", "about": "The best defence against drones and vehicles. Useless without 12 MW.",
     "credits": 900, "buildTicks": 130, "hp": 850, "size": [2, 2], "sightCm": 4600, "needs": "vehicleWorks",
-    "load": { "kw": 12000, "priority": 1 },
+    "load": { "kw": 12000, "priority": 1 }, "unpoweredPermille": 0,
     "weapon": { "kind": "laser", "damage": 95, "rangeCm": 3900, "cooldownTicks": 13, "vs": { "infantry": 500, "light": 1100, "heavy": 1000, "building": 500, "air": 1500 } }
   }
 }
