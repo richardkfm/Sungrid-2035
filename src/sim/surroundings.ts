@@ -1,5 +1,5 @@
-// What nobody controls: sight, sun and clouds, burning wells, and the flow of power and fuel.
-import { ceilDiv, clamp, floorDiv, nextRandom } from './int.ts';
+// What nobody controls: sight, sun, clouds and night, burning wells, and the flow of power and fuel.
+import { ceilDiv, clamp, floorDiv, nextRandom, permille } from './int.ts';
 import { pipelineOf } from './construction.ts';
 import { CELL_CM, type MatchRules } from './types.ts';
 import type { Player, World } from './world.ts';
@@ -19,22 +19,33 @@ function circle(radius: number): [number, number][] {
 export function updateSight(world: World, player: Player): void {
   const { size } = world.map;
   player.visible.fill(0);
-  const look = (xCm: number, yCm: number, sightCm: number) => {
+  player.glimpsed.fill(0);
+  const mark = (cells: Uint8Array, xCm: number, yCm: number, sightCm: number) => {
     const cx = floorDiv(xCm, CELL_CM);
     const cy = floorDiv(yCm, CELL_CM);
     for (const [dx, dy] of circle(floorDiv(sightCm, CELL_CM))) {
       const x = cx + dx;
       const y = cy + dy;
-      if (x >= 0 && y >= 0 && x < size && y < size) player.visible[y * size + x] = 1;
+      if (x >= 0 && y >= 0 && x < size && y < size) cells[y * size + x] = 1;
     }
+  };
+  const dark = 1000 - daylightPermille(world.rules.match, world.tick);
+  const share = 1000 - permille(1000 - world.rules.match.night.sightPermille, dark);
+  /** Whoever looks with bare eyes sees less at night, and lights as far as ever. */
+  const look = (xCm: number, yCm: number, sightCm: number) => {
+    mark(player.visible, xCm, yCm, permille(sightCm, share));
+    if (dark > 0) mark(player.glimpsed, xCm, yCm, sightCm);
   };
   for (const u of world.units.values()) if (u.owner === player.id) look(u.x, u.y, world.unitType(u).sightCm);
   const enemy = world.players[player.id === 0 ? 1 : 0];
   for (const b of world.buildings.values()) {
     const at = world.middle(b);
     const type = world.buildingType(b);
-    if (b.owner === player.id) look(at.x, at.y, !b.done ? 1200 : type.sensorCm && player.grid.powered(b.id) ? type.sensorCm : type.sightCm);
-    else if (enemy.exposed && type.lockdown) look(at.x, at.y, 1200);
+    if (b.owner === player.id) {
+      if (!b.done) mark(player.visible, at.x, at.y, 1200);
+      else if (type.sensorCm && player.grid.powered(b.id)) mark(player.visible, at.x, at.y, type.sensorCm);
+      else look(at.x, at.y, type.sightCm);
+    } else if (enemy.exposed && type.lockdown) mark(player.visible, at.x, at.y, 1200);
   }
   for (let c = 0; c < player.visible.length; c++) if (player.visible[c]) player.explored[c] = 1;
   for (const b of world.buildings.values()) {
@@ -77,6 +88,34 @@ export function stepWeather(world: World): void {
   for (const seep of world.oil) if (seep.burning > 0) seep.burning--;
 }
 
+/** How light it is: 1000 by day, 0 at night, and in between at dusk and dawn. It follows from the clock alone, so both players have the same night. */
+export function daylightPermille({ night }: MatchRules, tick: number): number {
+  if (!night.falls) return 1000;
+  const { dayTicks, twilightTicks, nightTicks } = night;
+  const dusk = (tick % (dayTicks + 2 * twilightTicks + nightTicks)) - dayTicks;
+  if (dusk <= 0) return 1000;
+  if (dusk < twilightTicks) return 1000 - floorDiv(dusk * 1000, twilightTicks);
+  return Math.max(0, floorDiv((dusk - twilightTicks - nightTicks) * 1000, twilightTicks));
+}
+
+/** The next change that matters to the players: when it gets dark, or when the day is back. */
+export function nextTwilight({ night }: MatchRules, tick: number): { kind: 'dusk' | 'day'; ticksLeft: number } | undefined {
+  if (!night.falls) return undefined;
+  const whole = night.dayTicks + 2 * night.twilightTicks + night.nightTicks;
+  const now = tick % whole;
+  return now < night.dayTicks ? { kind: 'dusk', ticksLeft: night.dayTicks - now } : { kind: 'day', ticksLeft: whole - now };
+}
+
+export function stepNight(world: World): void {
+  const { night } = world.rules.match;
+  const next = nextTwilight(world.rules.match, world.tick);
+  const news = next?.kind === 'dusk' && next.ticksLeft === night.warningTicks ? 'nightComing' : next?.kind === 'day' && next.ticksLeft === night.twilightTicks ? 'dayComing' : undefined;
+  if (news) for (const p of world.players) world.alert(p.id, news, 0, 0);
+}
+
+/** What Solar Fields get: the sun behind the clouds, and nothing at night. */
+export const sunlightPermille = (world: World): number => permille(world.weather.sunPermille, daylightPermille(world.rules.match, world.tick));
+
 /** Wind follows the clouds: it picks up as the sun goes and drops when the sky clears. */
 export function windPermille({ weather: w }: MatchRules, sunPermille: number): number {
   return w.cloudWindPermille + floorDiv((w.clearWindPermille - w.cloudWindPermille) * (sunPermille - w.cloudSunPermille), w.clearSunPermille - w.cloudSunPermille);
@@ -116,7 +155,7 @@ export function stepPower(world: World, player: Player): void {
   const wasDark = player.grid.nodes.filter((n) => n.dark).length;
   const short = () => player.grid.nodes.find((n) => n.shed && !player.grid.standsAlone(n));
   const wasShed = short() !== undefined;
-  player.grid.step({ sunPermille: world.weather.sunPermille, windPermille: windPermille(rules, world.weather.sunPermille), fuelPermille });
+  player.grid.step({ sunPermille: sunlightPermille(world), windPermille: windPermille(rules, world.weather.sunPermille), fuelPermille });
   const dark = player.grid.nodes.filter((n) => n.dark);
   if (dark.length > wasDark) alertAt('blackout', dark[0]!.id);
   const shed = short();
@@ -133,9 +172,9 @@ export function stepPower(world: World, player: Player): void {
 /** Power all grids of a player sell right now. */
 export const soldKw = (player: Player): number => player.grid.islands.reduce((sum, i) => sum + i.soldKw, 0);
 
-/** What a MW brings in one minute, in thousandths of a Credit. Dear under clouds, and cheaper the more both players sell. */
+/** What a MW brings in one minute, in thousandths of a Credit. Dear under clouds and no dearer at night, and cheaper the more both players sell. */
 export function priceMilli({ market, weather: w }: MatchRules, sunPermille: number, offeredKw: number): number {
-  const scarce = floorDiv((market.cloudCredits - market.clearCredits) * 1000 * (w.clearSunPermille - sunPermille), w.clearSunPermille - w.cloudSunPermille);
+  const scarce = floorDiv((market.cloudCredits - market.clearCredits) * 1000 * (w.clearSunPermille - Math.max(w.cloudSunPermille, sunPermille)), w.clearSunPermille - w.cloudSunPermille);
   return floorDiv((market.clearCredits * 1000 + scarce) * Math.max(0, market.glutKw - offeredKw), market.glutKw);
 }
 
@@ -143,7 +182,7 @@ export function priceMilli({ market, weather: w }: MatchRules, sunPermille: numb
 export function stepMarket(world: World): void {
   const rules = world.rules.match;
   const offers = world.players.map(soldKw);
-  const price = priceMilli(rules, world.weather.sunPermille, offers[0]! + offers[1]!);
+  const price = priceMilli(rules, sunlightPermille(world), offers[0]! + offers[1]!);
   for (const p of world.players) {
     const milli = floorDiv(offers[p.id]! * price, 1000 * 60 * rules.ticksPerSecond);
     p.milliCredits += milli;

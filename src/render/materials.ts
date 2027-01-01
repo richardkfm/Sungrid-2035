@@ -1,9 +1,10 @@
 // One shader for every model and one for the ground, both built on three.js's own materials
 // so that lights, shadows and tone mapping keep working. Fog of war and the power view are added to both.
 import * as THREE from 'three';
+import { LAMPLIGHT, type LampUniforms } from './lamps.ts';
 import { RIG } from './rig.ts';
 
-export interface Shared {
+export interface Shared extends LampUniforms {
   uTime: { value: number };
   uNoise: { value: THREE.Texture };
   /** Red channel: 0 never seen, 0.5 seen before, 1 in sight. */
@@ -24,8 +25,9 @@ export interface Shared {
 const SURFACE = { dryGrass: 0, greenGrass: 1, earth: 2, rock: 3, concrete: 4, metal: 5, cladding: 6, asphalt: 7, cells: 8, paint: 9, scrub: 10, armour: 11, cloth: 12, meadow: 13, stony: 14 };
 
 /** Fog of war, wear and size come with the map. */
-export function sharedUniforms(surfaces: THREE.Texture): Shared {
+export function sharedUniforms(surfaces: THREE.Texture, lamps: LampUniforms): Shared {
   return {
+    ...lamps,
     uTime: { value: 0 },
     uNoise: { value: noiseTexture() },
     uFog: { value: new THREE.Texture() },
@@ -170,7 +172,8 @@ float lamp = 0.0, relief = 0.5; bool cut = false;
     float storey = fract(vPart.y / 2.8);
     c = mix(vec3(0.02, 0.045, 0.065), vec3(0.075, 0.125, 0.155), 0.5 + 0.5 * sin(vPart.y * 0.9 + own * 1.5));
     c = mix(vec3(0.16, 0.17, 0.18), c, smoothstep(0.012, 0.03, min(fract(along * 2.0), 1.0 - fract(along * 2.0))));
-    lamp = step(0.6, own) * inside * (0.35 + 0.65 * smoothstep(0.1, 0.9, storey)) * 0.5 * step(side.y, 0.75);
+    // After dark more people switch their light on.
+    lamp = (1.0 + uNight) * step(0.6 - 0.2 * uNight, own) * inside * (0.35 + 0.65 * smoothstep(0.1, 0.9, storey)) * 0.5 * step(side.y, 0.75);
   } else if (kind > 14.5) { // cladding: tall flat sheets on walls, long sheets on roofs
     // Walls have upright sheets. A roof has fewer, wider ones, and a tone of its own every few metres.
     layer = ${SURFACE.cladding}; much = 0.9; metres = side.y > max(side.x, side.z) ? 14.4 : 9.6;
@@ -238,7 +241,7 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
           vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}\n${LAMPLIGHT}
         uniform vec3 uTeams[3];
         varying vec4 vColour; varying vec3 vPart; varying vec3 vFacing; varying float vLink; flat varying vec4 vSurface; flat varying vec4 vInfo;`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', MODEL_COLOUR)
@@ -256,8 +259,10 @@ export function modelMaterial(shared: Shared, physical: boolean): THREE.Material
           #ifdef STANDARD
             reflectedLight.indirectSpecular *= shade;
           #endif
+          reflectedLight.directDiffuse = moonlit(reflectedLight.directDiffuse); reflectedLight.indirectDiffuse = moonlit(reflectedLight.indirectDiffuse);
         }`)
-      .replace('#include <opaque_fragment>', `${UNLIT}
+      .replace('#include <opaque_fragment>', `outgoingLight += diffuseColor.rgb * lampLight(vWorld, vPart.y);
+        ${UNLIT}
         outgoingLight = veil(outgoingLight, vWorld.xz);
         #include <opaque_fragment>`);
   };
@@ -295,7 +300,7 @@ export function groundMaterial(shared: Shared, detailed: boolean, near: THREE.Te
       .replace('#include <common>', `#include <common>\n${COMMON}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = transformed;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${SURFACES}\n${LAMPLIGHT}
 uniform sampler2D uNear, uFar, uCover, uWear;
 /** Where the two pictures start on the map, and how wide they are, in metres. */
 uniform vec2 uNearPart, uFarPart;
@@ -355,7 +360,8 @@ vec3 largeSurface(vec2 at, vec2 dx, vec2 dy, float metres, int layer) {
           c = mix(c, vec3(0.022, 0.02, 0.018), clamp(wear.b * (0.7 + 0.6 * s2.a), 0.0, 0.88));
           diffuseColor.rgb = c;
         }`)
-      .replace('#include <opaque_fragment>', `outgoingLight = veil(outgoingLight, vWorld.xz);
+      .replace('#include <opaque_fragment>', `outgoingLight = moonlit(outgoingLight) + diffuseColor.rgb * lampLight(vWorld, 0.0);
+        outgoingLight = veil(outgoingLight, vWorld.xz);
         #include <opaque_fragment>`);
   };
   return material;
@@ -370,10 +376,11 @@ export function waterMaterial(shared: Shared, physical: boolean): THREE.Material
       .replace('#include <common>', `#include <common>\n${COMMON}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld = transformed;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${LAMPLIGHT}`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', `vec4 diffuseColor = vec4(diffuse, opacity);
         diffuseColor.rgb *= 0.9 + 0.2 * texture2D(uNoise, vWorld.xz * 0.008).r;`)
-      .replace('#include <opaque_fragment>', `outgoingLight = veil(outgoingLight, vWorld.xz);
+      .replace('#include <opaque_fragment>', `outgoingLight = moonlit(outgoingLight) + diffuseColor.rgb * lampLight(vWorld, 0.0);
+        outgoingLight = veil(outgoingLight, vWorld.xz);
         #include <opaque_fragment>`);
   };
   return material;

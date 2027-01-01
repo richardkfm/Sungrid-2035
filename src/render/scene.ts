@@ -14,6 +14,7 @@ import { FLOCK, cellOf, driftOf, flockOf, type Spot } from './flock.ts';
 import { Markers, Ribbons, circle, type Ribbon } from './markers.ts';
 import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, sharedUniforms, waterMaterial, type Shared } from './materials.ts';
 import { CLOCK, ease, follow, followTurn, recoil, settle, tiltFor, type Follower, type Pose, type Springs } from './rig.ts';
+import { Lamps } from './lamps.ts';
 import { Life } from './life.ts';
 import { Pace } from './pace.ts';
 import { Sharpener, shownSize } from './sharpen.ts';
@@ -144,6 +145,27 @@ const DARKNESS = new THREE.Color(0x110d1d);
 const SUNNY = new THREE.Color(0xffe2b8);
 const BLUE_SKY = new THREE.Color(0xb4cdf0);
 const OVERCAST = new THREE.Color(0x93a7bb);
+/** At night: the far haze, the moon and the sky. Dusk and dawn turn the sun orange on the way. */
+const NIGHT_HAZE = new THREE.Color(0x0b121d);
+const MOON = new THREE.Color(0x9db9ee);
+const NIGHT_SKY = new THREE.Color(0x6685c0);
+const LOW_SUN = new THREE.Color(0xffae76);
+const MOONSHINE = 1.15;
+const NIGHT_SKYLIGHT = 0.55;
+const PLAIN_NIGHT_SKYLIGHT = 0.9;
+/** What is left of the reflections of the bright sky. */
+const NIGHT_MIRROR = 0.1;
+const HEADLIGHT = [1, 0.92, 0.78] as const;
+const LAMPLIGHT = [1, 0.7, 0.4] as const;
+const FIRELIGHT = [1, 0.5, 0.18] as const;
+const TORCHLIGHT = [0.8, 0.9, 1] as const;
+/** Where the headlights of a vehicle sit: metres ahead of its middle, to each side, and above the ground. */
+const HEADLIGHTS: Record<string, [ahead: number, aside: number, high: number]> = { tank: [3.45, 1.45, 1.25], railTank: [3.9, 1.45, 1.3], carrier: [3.95, 0.95, 1.42], jammer: [3.95, 0.95, 1.42], buggy: [2.3, 0.42, 0.95], raider: [3.1, 0.45, 0.92] };
+/** All the others drive on the same lorry. */
+const LORRY_HEADLIGHTS: [number, number, number] = [4.75, 0.72, 1.05];
+/** Metres that headlights and torches reach. */
+const BEAM = 34;
+const TORCH = 13;
 const METRE = 100;
 /** Half the side of the map that is shown, in metres. */
 let half = 0;
@@ -197,6 +219,7 @@ export class GameScene {
   private wear = new Wear(1);
   private readonly crowd: Crowd;
   private readonly effects: Effects;
+  private readonly lamps: Lamps;
   private readonly markers = new Markers();
   private readonly cables: Ribbons;
   private readonly lines: Ribbons;
@@ -257,9 +280,11 @@ export class GameScene {
     this.renderer.info.autoReset = false;
     this.pace = new Pace(mostPixels(quality, window.devicePixelRatio, window.screen.width, window.screen.height));
     if (!this.quality.physical) assets.surfaces.anisotropy = 1;
-    this.shared = sharedUniforms(assets.surfaces);
+    this.lamps = new Lamps(quality === 'low' ? 512 : 1024);
+    this.shared = sharedUniforms(assets.surfaces, this.lamps.uniforms);
     this.crowd = new Crowd(assets, modelMaterial(this.shared, this.quality.physical), modelDepthMaterial(this.shared));
-    this.effects = new Effects(this.shared.uNoise.value);
+    this.effects = new Effects(this.shared.uNoise.value, this.shared.uNight);
+    this.effects.onGlow = (x, z, size, strength) => this.lamps.pool(x, z, 4 + size * 3.5, FIRELIGHT, Math.min(0.5, strength * 0.35));
     this.effects.amount = this.quality.smoke;
     this.cables = new Ribbons(this.shared.uTime, 0.55, true);
     this.lines = new Ribbons(this.shared.uTime, 0.22, false);
@@ -334,6 +359,7 @@ export class GameScene {
     sun.position.set(-2, 3, 2.4);
     const sky = new THREE.HemisphereLight(0xc4d8f4, 0x8a7a60);
     stage.add(crowd.group, sun, sky);
+    this.lamps.begin(0);
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(wide, high, false);
     this.sharpener?.setSize(wide, high, wide, 4);
@@ -541,8 +567,11 @@ export class GameScene {
     const { uPower, uCloud } = this.shared;
     uPower.value += ((highlights.violet ? 1 : 0) - uPower.value) * Math.min(1, seconds * 9);
     showPower(this.renderer, uPower.value);
-    (this.scene.background as THREE.Color).copy(DAY).lerp(DARKNESS, uPower.value);
-    this.scene.fog!.color.copy(DAY).lerp(DARKNESS, uPower.value);
+    // The power view is a map, and stays as clear as by day.
+    const night = (1 - (this.view?.daylightPermille ?? 1000) / 1000) * (1 - uPower.value);
+    this.lamps.begin(night < 0.01 ? 0 : night);
+    (this.scene.background as THREE.Color).copy(DAY).lerp(NIGHT_HAZE, night).lerp(DARKNESS, uPower.value);
+    this.scene.fog!.color.copy(this.scene.background as THREE.Color);
     const { clearSunPermille, cloudSunPermille } = rules.match.weather;
     const sun = this.view?.weather.sunPermille ?? clearSunPermille;
     uCloud.value = (clearSunPermille - sun) / (clearSunPermille - cloudSunPermille);
@@ -550,6 +579,13 @@ export class GameScene {
     this.sun.color.copy(SUNNY).lerp(OVERCAST, uCloud.value);
     this.sky.intensity = (this.quality.physical ? SKYLIGHT : PLAIN_SKYLIGHT) + 0.35 * uCloud.value;
     this.sky.color.copy(BLUE_SKY).lerp(OVERCAST, uCloud.value);
+    if (night > 0) {
+      this.sun.intensity += (MOONSHINE * (1 - 0.5 * uCloud.value) - this.sun.intensity) * night;
+      this.sun.color.lerp(LOW_SUN, Math.min(1, night * 2.5)).lerp(MOON, Math.max(0, night * 2 - 1));
+      this.sky.intensity += ((this.quality.physical ? NIGHT_SKYLIGHT : PLAIN_NIGHT_SKYLIGHT) - this.sky.intensity) * night;
+      this.sky.color.lerp(NIGHT_SKY, night);
+    }
+    this.scene.environmentIntensity = 1 - (1 - NIGHT_MIRROR) * night;
     this.rig.step(seconds);
     const { clear } = this.rig;
     if (clear > 0 || this.cleared) {
@@ -567,6 +603,8 @@ export class GameScene {
     this.effects.step(seconds);
     this.aimShadows();
     this.renderer.info.reset();
+    const { target } = this.rig;
+    this.lamps.draw(this.renderer, target.x, target.z, Math.min(210, 45 + target.distance * 0.95));
     this.show(this.scene, this.rig.camera);
   }
 
@@ -646,6 +684,7 @@ export class GameScene {
     // A wind turbine has nobody to serve. It looks for the wind.
     const second = type.windKw ? 0.3 + 0.35 * Math.sin(this.shared.uTime.value * 0.05 + b.id) : a.busy;
     if (inside && b.hackedTicks > 0 && Math.random() < seconds * 7) this.effects.sparks(x + spread(type.size[0] * 1.6), y + Math.random() * Math.min(model.height, 8), z + spread(type.size[1] * 1.6), 3);
+    if (this.lamps.on && !b.remembered) this.lightUp(b, a, x, z);
     if (inside && !b.remembered) this.sparks(b, a, x, y, z, height, seconds);
     this.crowd.add(b.type, x, y, z, 0, info, 1, 0, 0, [a.left, second, this.storeOf(b), b.type === 'solarField' ? this.sunTilt(b) : this.doorOf(b, a, now, seconds)]);
     const turret = TURRETS[b.type];
@@ -675,6 +714,13 @@ export class GameScene {
     const top = y + Math.min(model.height, 12) + 1.5;
     if (!b.done && !b.remembered) this.markers.bar(x, top, z, w * 3, b.progress / 1000, [0.98, 0.68, 0.16]);
     else if (selected || highlights.hovered === b.id || (health < 1 && !b.remembered && b.owner !== view.player)) this.markers.bar(x, top, z, w * 3, health, healthColour(health));
+  }
+
+  /** The yard around a building with power is lit, and dark without. Solar Fields have nobody who works there at night. */
+  private lightUp(b: BuildingView, a: Actor, x: number, z: number): void {
+    const { size: [w, d], solarKw } = rules.buildings[b.type]!;
+    if (!b.done) this.lamps.pool(x, z, 6 + Math.max(w, d) * 2, LAMPLIGHT, 0.3);
+    else if (!solarKw && a.power > 0.02) this.lamps.pool(x, z, 8 + Math.max(w, d) * 2.6, LAMPLIGHT, 0.42 * a.power);
   }
 
   /** Whether cranes, robots and turbines have something to do. What the enemy trains is not known, so theirs rest. */
@@ -713,9 +759,9 @@ export class GameScene {
     return store ? b.chargeKwTicks / store.capacityKwTicks : 1;
   }
 
-  /** Solar rows face the sun, and lie flat under clouds, where light comes from everywhere. */
+  /** Solar rows face the sun, and lie flat at night and under clouds, where light comes from everywhere. */
   private sunTilt(b: BuildingView): number {
-    return b.done ? 0.5 - 0.42 * this.shared.uCloud.value : 0;
+    return b.done ? 0.5 - 0.42 * Math.max(this.shared.uCloud.value, this.shared.uNight.value) : 0;
   }
 
   /** The door opens for a vehicle that is nearly done, and stays open until it has left. */
@@ -743,11 +789,14 @@ export class GameScene {
     else a.y = ground;
     const { y } = a;
     const health = u.hp / type.hp;
-    const info: Info = [u.owner === view.player ? 1 : 2, 1, Math.max(0, 0.9 - health), 1000];
+    // A parked vehicle is dark at night, apart from a little light that shows whose it is.
+    const dim = type.move === 'wheels' && !u.lights ? 1 - 0.65 * this.shared.uNight.value : 1;
+    const info: Info = [u.owner === view.player ? 1 : 2, dim, Math.max(0, 0.9 - health), 1000];
     const squad = u.type in SQUAD;
     a.flinch *= Math.exp(-seconds * 2.2);
     if (squad) this.moveSquad(u, old, a, info[0], now, seconds);
     if (!this.crowd.inView(x, y, z, 8)) return;
+    if (this.lamps.on) this.headlights(u, a, flies, squad);
     if (squad) this.drawSquad(u, a, info, now, seconds);
     else if (u.type === 'swarm') this.drawFlock(u, view, a, info, seconds);
     else this.drawVehicle(u, old, a, health, info, now, seconds, flies);
@@ -760,6 +809,26 @@ export class GameScene {
     if (type.cargo && own && u.cargo > 0) this.markers.bar(x, y + 5.3, z, size * 1.7, Math.min(1, u.cargo / type.cargo), [0.95, 0.75, 0.25], 0.007);
     if (type.store && own && (selected || hovered)) this.markers.bar(x, y + 5.3, z, size * 1.7, u.chargeKwTicks / type.store.capacityKwTicks, [0.35, 0.9, 0.5], 0.007);
     if (type.ammo && own && (selected || hovered)) this.markers.bar(x, y + 5.3, z, size * 1.7, u.ammo / type.ammo, [0.5, 0.8, 1], 0.007);
+  }
+
+  /** What a unit carries through the dark: headlights while it drives, torches, and the position lights of drones. */
+  private headlights(u: UnitView, a: Actor, flies: boolean, squad: boolean): void {
+    const [x, z, turn] = [a.x.at, a.z.at, a.hull.at];
+    const [s, c] = [Math.sin(turn), Math.cos(turn)];
+    const night = this.shared.uNight.value;
+    if (flies) {
+      this.lamps.pool(x, z, 7, TORCHLIGHT, 0.22);
+      // A short white flash, each drone in its own time.
+      const beat = (this.shared.uTime.value * 0.8 + u.id * 0.37) % 1;
+      if (beat < 0.12 && a.parked < 0.5) this.effects.glare(x, a.y + 0.5, z, 1.1, 2.2 * night, 2.4 * night, 2.6 * night);
+    } else if (squad) {
+      this.lamps.pool(x, z, 5, TORCHLIGHT, 0.14);
+      this.lamps.beam(x + s, z + c, turn, TORCH, TORCHLIGHT, 0.8);
+    } else if (u.lights) {
+      const [ahead, aside, high] = HEADLIGHTS[u.type] ?? LORRY_HEADLIGHTS;
+      this.lamps.beam(x + s * ahead, z + c * ahead, turn, BEAM, HEADLIGHT, 1.7);
+      for (const side of [-aside, aside]) this.effects.glare(x + s * ahead + c * side, a.y + high, z + c * ahead - s * side, 0.9, 2 * night, 1.7 * night, 1.2 * night);
+    }
   }
 
   /** Follows the steps of the simulation with weight: gentle starts and stops, round bends, and a hull that rocks on its springs. */

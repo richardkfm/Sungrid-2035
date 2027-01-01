@@ -24,6 +24,7 @@ export function moveTowards(world: World, u: Unit, x: number, y: number, stopCm:
   const [aimX, aimY] = type.move === 'air' ? [x, y] : waypoint(world, u, x, y, left, type.move, building);
   const gap = distance(u.x, u.y, aimX, aimY);
   if (gap > 0) {
+    if (type.move === 'wheels') u.lights = world.rules.match.night.lightsTicks;
     const stride = Math.min(type.speedCm, gap);
     slide(world, u, truncDiv((aimX - u.x) * stride, gap), truncDiv((aimY - u.y) * stride, gap));
   }

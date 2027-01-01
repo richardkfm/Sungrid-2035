@@ -79,7 +79,7 @@ export class Replies {
 /** The higher, the sooner it is said. What is missing here is worth 1. */
 const WEIGHT: Partial<Record<News, number>> = {
   won: 5, lost: 5, enemyLockdown: 4, lockdownStart: 4, lockdownStop: 4, enemyLockdownStop: 4, enemyCharging: 3, hacked: 3, blackout: 3, shortage: 3, baseAttack: 3,
-  cloudsComing: 2, cloudsEarly: 2, buildingLost: 2, haulerAttack: 2, noFuel: 2, hackReady: 2, start: 2, credits: 2,
+  cloudsComing: 2, cloudsEarly: 2, nightComing: 2, buildingLost: 2, haulerAttack: 2, noFuel: 2, hackReady: 2, start: 2, credits: 2,
 };
 /** Seconds before the same news is said again. The list on the screen still shows it every time. */
 const AGAIN: Partial<Record<News, number>> = { buildingDone: 0, buildingLost: 8, credits: 12, unitAttack: 40, scrapLow: 60, shortage: 25, blackout: 25, enemyLockdown: 5, lockdownStart: 5, lockdownStop: 5, enemyLockdownStop: 5 };

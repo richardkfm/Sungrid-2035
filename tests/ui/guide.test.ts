@@ -4,7 +4,7 @@ import { Guide, type Situation } from '../../src/ui/guide.ts';
 
 const some = (type: string, count: number, hp = rules.buildings[type]!.hp) => Array.from({ length: count }, () => ({ type, hp, done: true, repairing: false, queue: [] as string[] }));
 const now = (buildings: Situation['buildings'], haulers = 4, more: Partial<Situation> = {}): Situation =>
-  ({ faction: 'consortium', buildings, units: Array.from({ length: haulers }, () => ({ type: 'hauler' })), lockdown: true, touch: false, ...more });
+  ({ faction: 'consortium', buildings, units: Array.from({ length: haulers }, () => ({ type: 'hauler' })), lockdown: true, nights: false, touch: false, ...more });
 const base = [...some('headquarters', 1), ...some('solarField', 6), ...some('barracks', 1), ...some('switchyard', 2)];
 
 describe('the guide', () => {
@@ -40,6 +40,12 @@ describe('the guide', () => {
     expect(new Guide().open(now([...base, ...hurt]))[0]).toContain('press K');
     expect(new Guide().open(now([...base, ...hurt], 4, { touch: true }))[0]).toContain('tap one');
     expect(new Guide().open(now([...base, { ...hurt[0]!, repairing: true }]))[0]).not.toContain('Repair');
+  });
+
+  it('asks for a battery before the first night, and only where nights fall', () => {
+    const early = now([...some('headquarters', 1), ...some('solarField', 2), ...some('barracks', 1), ...some('switchyard', 2), ...some('gunTurret', 3)]);
+    expect(new Guide().open({ ...early, nights: true })[0]).toContain('Battery Hall');
+    expect(new Guide().open(early)[0]).toBe('Build a third Solar Field');
   });
 
   it('asks for no Lockdown when it does not win', () => {

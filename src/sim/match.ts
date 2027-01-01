@@ -6,7 +6,7 @@ import { floorDiv, mixHash } from './int.ts';
 import { cellMiddle } from './map.ts';
 import { formation, keepApart, startMoving } from './movement.ts';
 import { choose, hack, stepProgrammes } from './programmes.ts';
-import { stepLockdown, stepMarket, stepRent, stepPower, rustWrecks, stepWeather, updateSight } from './surroundings.ts';
+import { stepLockdown, stepMarket, stepRent, stepPower, rustWrecks, stepNight, stepWeather, updateSight } from './surroundings.ts';
 import { CELL_CM, type FactionId, type MapData, type Order, type PlayerId, type Rules } from './types.ts';
 import { World, type Building, type Unit } from './world.ts';
 
@@ -48,7 +48,7 @@ export class Match {
         // Only what this player knows about. Everything else would give away what the fog hides.
         const unit = world.units.get(order.target);
         const enemy = world.buildings.get(order.target);
-        const known = unit ? unit.owner !== player && world.sees(player, unit.x, unit.y) : enemy !== undefined && enemy.owner !== player && world.players[player].known.has(enemy.id);
+        const known = unit ? unit.owner !== player && world.seesUnit(player, unit) : enemy !== undefined && enemy.owner !== player && world.players[player].known.has(enemy.id);
         if (!known) break;
         for (const u of this.ownUnits(player, order.units)) {
           if (!world.unitType(u).weapon) continue;
@@ -146,6 +146,7 @@ export class Match {
     const income = floorDiv(world.rules.match.incomePerMinute * 1000, 60 * world.rules.match.ticksPerSecond);
     for (const p of world.players) p.milliCredits += income;
     stepWeather(world);
+    stepNight(world);
     rustWrecks(world);
     stepBuildings(world);
     for (const p of world.players) {
@@ -225,6 +226,7 @@ export class Match {
   private stepUnit(u: Unit): void {
     const { world } = this;
     const type = world.unitType(u);
+    if (u.lights > 0) u.lights--;
     if (u.task === 'fuel') stepTanker(world, u);
     else if (u.task === 'rearm') stepRearming(world, u);
     else if (type.cargo) stepHauler(world, u);

@@ -55,6 +55,7 @@ export function loadSettings(): Settings {
     return {
       level: saved.level in levels ? saved.level : DEFAULTS.level,
       faction: Object.hasOwn(rules.factions, saved.faction) ? saved.faction : DEFAULTS.faction,
+      // What was saved before an option existed keeps the rest.
       options: readOptions({ ...USUAL, ...saved.options }) ?? DEFAULTS.options,
       quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
       volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
@@ -273,17 +274,20 @@ export class Menu {
       ['Arrows, screen edge', 'Move the camera. Mouse wheel zooms, comma, full stop or the middle button turn it'],
       ['Esc', 'Cancel, or pause'],
     ];
-    const { hack, weather } = rules.match;
+    const { hack, weather, night } = rules.match;
     const seconds = (ticks: number) => ticks / rules.match.ticksPerSecond;
+    const minutes = (ticks: number) => seconds(ticks) / 60;
     this.spread('help', 'How to play', this.back(back),
       line('Winning',
         el('p', {}, `Win with a Grid Lockdown: charge as much as six full Battery Halls hold, and keep it for ${LOCKDOWN_SECONDS} seconds. With more halls you get there sooner. The enemy sees it coming from half charge on, so protect them with Gun Turrets and the power for them. You can turn it off when you set up a match. A side also loses when all its buildings that make units are gone: Headquarters, Barracks, Vehicle Works, Drone Pads and Swarm Hangars.`)),
       line('The grid',
         el('p', {}, `Every building joins the grid through underground cables, best through a hub: the large Switchyard of the Consortium, or the small Grid Nodes of the Assembly. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only hub and everything it joined goes dark, then falls apart into islands. Factories and Lasers stand still without power, and Gun Turrets shoot at ${rules.buildings.gunTurret!.unpoweredPermille! / 10}% speed.`)),
       line('Sources',
-        el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. The Assembly's Wind Turbines give less, but most of it under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base, in the Netherlands a Fracking Site on a gas source, and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`)),
+        el('p', {}, `Solar Fields cost nothing to run, need a lot of ground, fade under clouds and give nothing at night. The Assembly's Wind Turbines give less, but most of it under clouds, and they turn at night, too. Gas gives 40 MW at any time, but needs an outpost on an oil seep outside the base, in the Netherlands a Fracking Site on a gas source, and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`)),
+      line('Night',
+        el('p', {}, `The first night comes after ${minutes(night.dayTicks)} minutes and lasts ${seconds(night.nightTicks + 2 * night.twilightTicks)} seconds with dusk and dawn. You are warned ${seconds(night.warningTicks)} seconds before. Solar Fields stop, so charge a Battery Hall by day. Units and buildings see only ${night.sightPermille / 10}% as far, except a Sensor Mast with power. Vehicles drive with their lights on, and those are seen as far as by day. Parked vehicles, infantry and drones stay in the dark. You can turn nights off when you set up a match.`)),
       line('Bank or sell',
-        el('p', {}, `Surplus power charges your batteries, for the clouds or for a Grid Lockdown. With a Grid Link you can sell it instead, up to ${rules.buildings.gridLink!.exportKw! / 1000} MW. A MW brings ${rules.match.market.clearCredits} Credits a minute in the sun and ${rules.match.market.cloudCredits} under clouds, and less when you and the enemy sell a lot. The Grid Link goes on a connection point outside the base. What is already stored cannot be sold.`)),
+        el('p', {}, `Surplus power charges your batteries, for the clouds, for the night or for a Grid Lockdown. With a Grid Link you can sell it instead, up to ${rules.buildings.gridLink!.exportKw! / 1000} MW. A MW brings ${rules.match.market.clearCredits} Credits a minute in the sun and ${rules.match.market.cloudCredits} under clouds and at night, and less when you and the enemy sell a lot. The Grid Link goes on a connection point outside the base. What is already stored cannot be sold.`)),
       line('Data Centre',
         el('p', {}, `It comes after the Vehicle Works, earns ${rules.buildings.dataCentre!.earnsPerMinute} Credits a minute and steers the advanced units: the Rail Tank and the Swarm of the Consortium, which needs a Swarm Hangar, and the Swarm Truck of the Assembly. Without its power none can be built, and those you have shoot half as often. Swarms are stopped by Lasers, turrets and Jammers. Infantry beats a Rail Tank up close.`),
         el('p', {}, `It runs one of two programmes, chosen in its panel. Command allows a cyber attack for ${hack.credits} Credits after ${seconds(hack.chargeTicks)} seconds: pick an enemy building you have seen, and it is off for ${seconds(hack.ticks)} seconds, or ${seconds(hack.guardedTicks)} when the enemy has a running Data Centre. Forecast shows clouds ${seconds(weather.earlyWarningTicks)} seconds ahead instead of ${seconds(weather.warningTicks)}.`)),
@@ -339,7 +343,7 @@ export class Menu {
     return choice('factions', 'You lead', Object.keys(rules.factions) as FactionId[], (id) => rules.factions[id].name, chosen, pick);
   }
 
-  /** Map, speed, Credits and Grid Lockdown, side by side. */
+  /** Map, speed, nights, Credits and Grid Lockdown, side by side. */
   optionChoice(chosen: MatchOptions, pick: (options: MatchOptions) => void): HTMLElement {
     let now = chosen;
     const change = (part: Partial<MatchOptions>) => pick((now = { ...now, ...part }));
@@ -349,6 +353,7 @@ export class Menu {
         this.onMap?.(map).catch(() => undefined);
       }),
       choice('speed', 'Speed', Object.keys(choices.speeds) as SpeedId[], (id) => choices.speeds[id].name, chosen.speed, (speed) => change({ speed })),
+      choice('nights', 'Nights', ['on', 'off'], (id) => (id === 'on' ? 'On' : 'Off'), chosen.nights ? 'on' : 'off', (id) => change({ nights: id === 'on' })),
       choice('credits', 'Starting Credits', choices.credits.map(String), (c) => Number(c).toLocaleString('en'), String(chosen.credits), (c) => change({ credits: Number(c) })),
       choice('lockdown', 'Grid Lockdown', ['on', 'off'], (id) => (id === 'on' ? 'Wins' : 'Off'), chosen.lockdown ? 'on' : 'off', (id) => change({ lockdown: id === 'on' })));
   }

@@ -17,7 +17,7 @@ function find(world: World, id: number): Target | undefined {
 }
 
 const armourOf = (world: World, t: Target): Armour => (t.unit ? world.unitType(t.unit).armour : 'building');
-const canSee = (world: World, by: PlayerId, t: Target) => (t.unit ? world.sees(by, t.unit.x, t.unit.y) : world.seesBuilding(by, t.building));
+const canSee = (world: World, by: PlayerId, t: Target) => (t.unit ? world.seesUnit(by, t.unit) : world.seesBuilding(by, t.building));
 const placeOf = (world: World, t: Target) => t.unit ?? world.middle(t.building);
 const gapTo = (world: World, x: number, y: number, t: Target) =>
   t.unit ? distance(x, y, t.unit.x, t.unit.y) - world.unitType(t.unit).radiusCm : world.distanceToBuilding(x, y, t.building);
@@ -41,7 +41,7 @@ function acquire(world: World, x: number, y: number, owner: PlayerId, weapon: We
     const share = weapon.vs[type.armour];
     if (share === 0) continue;
     const gap = distance(x, y, unit.x, unit.y);
-    if (gap > withinCm || !world.sees(owner, unit.x, unit.y)) continue;
+    if (gap > withinCm || !world.seesUnit(owner, unit)) continue;
     const score = gap + (type.weapon ? 0 : 1200) + (share < 400 ? 900 : 0);
     if (score < bestScore) {
       best = unit.id;

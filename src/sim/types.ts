@@ -174,6 +174,19 @@ export interface MatchRules {
     cloudTicks: [number, number];
     fadeTicks: number;
   };
+  /** Every match begins with a full day. Dusk and dawn take `twilightTicks` each. `falls`: false when the players agreed on eternal daylight. */
+  night: {
+    falls: boolean;
+    dayTicks: number;
+    twilightTicks: number;
+    nightTicks: number;
+    /** How long before dusk the players are warned. */
+    warningTicks: number;
+    /** How far units and buildings see in the middle of the night. A powered Sensor Mast is not affected. */
+    sightPermille: number;
+    /** How long a vehicle leaves its headlights on after it has stopped. */
+    lightsTicks: number;
+  };
   startUnits: string[];
 }
 

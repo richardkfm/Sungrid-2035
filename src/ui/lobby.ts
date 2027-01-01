@@ -105,8 +105,8 @@ export class Lobby {
   }
 }
 
-const describe = ({ map, speed, credits, lockdown }: MatchOptions): string =>
-  `${PLACES[map].name}, game speed ${choices.speeds[speed].name.toLowerCase()}, ${credits.toLocaleString('en')} starting Credits, Grid Lockdown ${lockdown ? 'wins' : 'off'}`;
+const describe = ({ map, speed, credits, lockdown, nights }: MatchOptions): string =>
+  `${PLACES[map].name}, game speed ${choices.speeds[speed].name.toLowerCase()}, ${credits.toLocaleString('en')} starting Credits, nights ${nights ? 'on' : 'off'}, Grid Lockdown ${lockdown ? 'wins' : 'off'}`;
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
   input.onkeydown = (e) => {
