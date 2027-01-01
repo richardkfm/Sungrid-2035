@@ -248,9 +248,11 @@ test('a match opens with the printed town, and nobody plays until the camera has
   await page.waitForFunction(() => window.sungrid.scene.rig.print === 0);
   await expect(page.locator('.print')).toBeHidden();
   expect(await look()).toEqual({ gliding: true, tick: 0, selected: 0 });
+  await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
   await page.mouse.click(box.width / 2, box.height / 2);
   expect(await look()).toMatchObject({ gliding: false, selected: 0 });
   await expect(page.locator('.hud')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Skip' })).toBeHidden();
   await page.waitForFunction(() => window.sungrid.game.view!.tick > 3);
   // From here on the match is like any other.
   await page.keyboard.press('Escape');
@@ -393,6 +395,25 @@ test('a click on a scrap pile shows what is left in it', async ({ page }) => {
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 393, height: 760 }, hasTouch: true });
+
+  test('the Skip button ends the opening, and lifting the finger presses nothing under it', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const errors = await open(page, 'seed=5', 'low', '.print');
+    const { x, y, width, height } = (await page.getByRole('button', { name: 'Skip' }).boundingBox())!;
+    const at = { x: x + width / 2, y: y + height / 2 };
+    const fingers = await page.context().newCDPSession(page);
+    await fingers.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    // The button for the army comes up in the same place.
+    await expect(page.locator('.hud')).toBeVisible();
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.pads button')?.textContent, at)).toBe('Army');
+    await fingers.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForFunction(() => window.sungrid.game.view!.tick > 3);
+    expect(await page.evaluate(() => window.sungrid.game.selected.size)).toBe(0);
+    // The next touch counts.
+    await page.touchscreen.tap(at.x, at.y);
+    await expect.poll(() => page.evaluate(() => window.sungrid.game.selected.size)).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
 
   test('fingers build, move the map and send a unit', async ({ page }) => {
     const errors = await open(page, 'seed=5&speed=3', 'low', '.pads');

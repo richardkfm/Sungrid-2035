@@ -515,6 +515,8 @@ export class GameScene {
     if (clear > 0 || this.cleared) {
       const [near, far] = USUAL_AIR.map((usual, i) => usual + (CLEAR_AIR[i]! - usual) * clear);
       Object.assign(this.scene.fog!, { near, far });
+      // The valley is bright until the camera comes down to the base. Then the dark closes in around what is in sight.
+      this.shared.uUnveiled.value = Math.min(1, clear * 2.5);
       this.cleared = clear > 0;
     }
     this.crowd.begin(this.rig.camera);

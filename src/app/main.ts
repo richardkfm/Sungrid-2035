@@ -51,7 +51,8 @@ async function run(): Promise<void> {
   controls.useMinimap(minimap);
   const stats = el('div.stats');
   const opening = new Opening();
-  app.append(hud.root, opening.root, menu.root, stats);
+  app.append(hud.root, opening.root, opening.skip, menu.root, stats);
+  opening.skip.onclick = () => scene.rig.arrive();
   hud.root.hidden = true;
 
   let playing = false;

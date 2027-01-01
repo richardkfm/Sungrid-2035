@@ -8,6 +8,8 @@ export class Opening {
   /** Carries the print and the sun behind it. */
   private readonly sheet = el('div', {}, el('i'), this.picture);
   readonly root = el('div.print', { hidden: '', 'aria-hidden': 'true' }, this.sheet);
+  /** Any click, key or touch skips the flight, but nobody would know without a button. */
+  readonly skip = el('button.skip', { type: 'button' }, 'Skip');
   private sized = '';
 
   constructor() {

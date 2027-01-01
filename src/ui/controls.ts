@@ -81,6 +81,13 @@ export class Controls {
       this.skips = scene.rig.gliding;
       scene.rig.arrive();
     }, { capture: true });
+    // The panels appear while the finger is still down. Lifting it must not press what has come up under it.
+    window.addEventListener('click', (e) => {
+      if (!this.skips || e.detail === 0) return;
+      this.skips = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }, { capture: true });
     new Touch(canvas, {
       ready: () => !this.blocked && !this.skips,
       hold: (x, y) => this.onGhost(x, y),

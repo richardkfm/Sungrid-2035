@@ -8,6 +8,8 @@ export interface Shared {
   uNoise: { value: THREE.Texture };
   /** Red channel: 0 never seen, 0.5 seen before, 1 in sight. */
   uFog: { value: THREE.Texture };
+  /** 1 shows unseen ground as bright as ground in sight, for the opening of a match. */
+  uUnveiled: { value: number };
   uMapSize: { value: number };
   /** 0 clear sky, 1 overcast. */
   uCloud: { value: number };
@@ -28,6 +30,7 @@ export function sharedUniforms(mapMetres: number, fog: THREE.Texture, surfaces: 
     uTime: { value: 0 },
     uNoise: { value: noiseTexture() },
     uFog: { value: fog },
+    uUnveiled: { value: 0 },
     uMapSize: { value: mapMetres },
     uCloud: { value: 0 },
     uPower: { value: 0 },
@@ -79,7 +82,7 @@ function noiseTexture(): THREE.Texture {
 }
 
 const COMMON = /* glsl */ `
-uniform float uTime, uMapSize, uPower;
+uniform float uTime, uMapSize, uPower, uUnveiled;
 uniform sampler2D uNoise, uFog;
 varying vec3 vWorld;
 
@@ -89,6 +92,7 @@ vec3 veil(vec3 colour, vec2 at) {
   float seen = texture2D(uFog, clamp(uv, 0.0, 1.0)).r;
   // The country around the map is never fogged as heavily as unseen ground inside it.
   seen = mix(seen, 0.55, clamp(max(outside.x, outside.y) / 24.0, 0.0, 1.0));
+  seen = mix(seen, 1.0, uUnveiled);
   float grey = dot(colour, vec3(0.3, 0.6, 0.1));
   colour = mix(mix(vec3(grey), colour, 0.75) * vec3(0.88, 0.95, 1.0), colour, smoothstep(0.55, 1.0, seen));
   colour *= mix(0.5, 1.0, smoothstep(0.0, 1.0, seen));
