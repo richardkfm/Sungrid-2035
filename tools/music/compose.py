@@ -3,15 +3,20 @@
 Everything is worked out from the score below and from waves and noise. Pace, form, density and sound follow measurements of his track:
 a loop of four breathing chords, a quiet interlude, the loop with a voice, a long wall of sound, and almost nothing at the end.
 The notes are our own: chords, voices and murmur were written for this piece and checked to differ from his. No recording is used.
+The start screen plays it. In a match, src/ui/music.ts plays the same score live: after changing notes here, change src/ui/night.ts too.
 
-    python compose.py out.wav        needs numpy. Takes about a minute
+    python compose.py                writes public/game/music/signal-from-the-ground.mp3. Needs numpy and ffmpeg, takes about a minute
+    python compose.py out.wav        writes the piece uncompressed
 """
+import subprocess
 import sys
 import wave
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import numpy as np
 
+OUT = Path(__file__).resolve().parents[2] / 'public/game/music/signal-from-the-ground.mp3'
 RATE = 44100
 BEAT = 60 / 72
 BREATH = 8 * BEAT  # two bars: one chord swells and fades
@@ -392,11 +397,18 @@ def master(x):
 
 
 def save(path, x):
-    with wave.open(path, 'wb') as w:
+    sound = (np.clip(x.T, -1, 1) * 32767).astype('<i2').tobytes()
+    if Path(path).suffix == '.mp3':
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        # A little quieter, because packing it moves the peaks.
+        command = ['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(RATE), '-ac', '2', '-i', '-', '-map_metadata', '-1', '-af', 'volume=-1.5dB', '-b:a', '128k', str(path)]
+        subprocess.run(command, input=sound, check=True)
+        return
+    with wave.open(str(path), 'wb') as w:
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(RATE)
-        w.writeframes((np.clip(x.T, -1, 1) * 32767).astype('<i2').tobytes())
+        w.writeframes(sound)
 
 
 if __name__ == '__main__':
@@ -406,4 +418,4 @@ if __name__ == '__main__':
         for name, dry, _ in parts:
             rms = [20 * np.log10(np.sqrt((dry[:, int(a * BREATH * RATE) : int(b * BREATH * RATE)] ** 2).mean()) + 1e-9) for a, b in [(0, 2), (2, 10), (10, 15), (15, 23), (23, 34), (34, 38), (38, 42)]]
             print(f'{name:8}', ' '.join(f'{v:6.1f}' for v in rms))
-    save(sys.argv[1], master(sum(dry for _, dry, _ in parts) + hall(sum(wet for *_, wet in parts))))
+    save(sys.argv[1] if len(sys.argv) > 1 else OUT, master(sum(dry for _, dry, _ in parts) + hall(sum(wet for *_, wet in parts))))

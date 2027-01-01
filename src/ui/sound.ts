@@ -1,10 +1,12 @@
-// Everything the player hears. Effects, buildings and music are made on the spot from noise and tones, only voices are recordings.
+// Everything the player hears. Effects, buildings and the music of a match are made on the spot from noise and tones.
+// Only the voices and the piece on the start screen are recordings.
 import { rules } from '../data/index.ts';
 import type { FactionId, MapData, Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { AlertKind, GameEvent } from '../sim/world.ts';
 import { Pulse } from './mood.ts';
 import { Music } from './music.ts';
+import { Piece } from './piece.ts';
 import { BUILDING_SITE, NO_POWER, PLACED, playLayers, SIGNATURES } from './signatures.ts';
 import { Announcer, Picker, Recordings, Replies, type Line, type News, type Reply } from './voices.ts';
 import { ALERT_TONE } from './words.ts';
@@ -19,8 +21,10 @@ export interface Volumes {
 /** The music is planned this far ahead, so that a slow picture never makes it stumble. */
 const AHEAD_SECONDS = 0.45;
 const PLAN_EVERY_MS = 100;
+/** If the recording of the start screen has not come by then, the live music plays there too. */
+const PATIENCE_SECONDS = 4;
 /** Evens out the recordings and the music, so that with the usual settings a voice stands just above the music. */
-const LOUD = { units: 0.65, news: 0.8, music: 1.5 };
+const LOUD = { units: 0.7, news: 0.82, music: 1.4 };
 /** What is left of the music while somebody speaks. */
 const BEHIND_VOICES = 0.6;
 
@@ -40,6 +44,11 @@ export class Sound {
   private buses: Buses | undefined;
   private noise: AudioBuffer | undefined;
   private music: Music | undefined;
+  /** The live music gives way to the recording through this. */
+  private live: GainNode | undefined;
+  private piece: Piece | undefined;
+  /** No match is running, so the recording plays. */
+  private atStart = true;
   private readonly last: Record<string, number> = {};
   private volumes: Volumes;
   private readonly recordings = new Recordings('./game/voices/');
@@ -64,6 +73,7 @@ export class Sound {
   wake(): void {
     if (this.context) {
       if (this.context.state !== 'running') void this.context.resume();
+      this.playPiece();
       return;
     }
     const context = new AudioContext();
@@ -83,6 +93,9 @@ export class Sound {
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
     this.context = context;
     this.setVolumes(this.volumes);
+    this.live = bus(this.buses.music);
+    this.piece = new Piece(context, this.buses.music, './game/music/signal-from-the-ground.mp3');
+    this.playPiece();
     setInterval(() => this.plan(), PLAN_EVERY_MS);
   }
 
@@ -96,6 +109,7 @@ export class Sound {
     set(buses.news, voices * LOUD.news);
     // Squared, because the lower half of the slider would otherwise hardly differ. Nobody wants to hear it from another tab.
     set(buses.music, this.hidden ? 0 : music ** 2 * LOUD.music);
+    this.playPiece();
   }
 
   /** The page went into the background or came back. */
@@ -111,13 +125,28 @@ export class Sound {
     this.announcer.reset();
     this.pulse.reset();
     this.calm(true);
+    this.atStart = !faction;
+    this.playPiece();
     if (!faction) return;
+    this.music?.restart();
     this.faction = faction;
     void this.recordings.load(faction);
     this.tell('start');
   }
 
-  /** Takes the drums out of the music, as on the start screen. */
+  /** The recording plays on the start screen and nowhere else. Nobody has to load it who has turned the music off. */
+  private playPiece(): void {
+    if (this.atStart && this.volumes.music > 0 && !this.hidden) this.piece?.play();
+    else this.piece?.stop(!this.atStart);
+  }
+
+  /** What plays right now. For the browser tests. */
+  get playing(): 'recording' | 'live' | undefined {
+    if (this.atStart && this.piece?.running) return 'recording';
+    return this.music ? 'live' : undefined;
+  }
+
+  /** Takes the drums out of the music, as in the pause menu. */
   calm(calm: boolean): void {
     this.pulse.mood.calm = calm;
   }
@@ -215,8 +244,10 @@ export class Sound {
   private plan(): void {
     const { context, buses, volumes } = this;
     if (!context || !buses || context.state !== 'running') return;
-    if (volumes.music > 0 && !this.hidden) {
-      this.music ??= new Music(context, buses.music);
+    const live = !this.atStart || this.piece!.missing > PATIENCE_SECONDS;
+    this.live!.gain.setTargetAtTime(live ? 1 : 0, context.currentTime, live ? 0.3 : 0.8);
+    if (live && volumes.music > 0 && !this.hidden) {
+      this.music ??= new Music(context, this.live!);
       Object.assign(this.music.mood, this.pulse.mood);
       this.music.fill(context.currentTime + AHEAD_SECONDS);
     }

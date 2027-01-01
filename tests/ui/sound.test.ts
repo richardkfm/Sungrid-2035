@@ -4,7 +4,7 @@ import { rules } from '../../src/data/index.ts';
 import type { PlayerView } from '../../src/sim/view.ts';
 import { Pulse } from '../../src/ui/mood.ts';
 import { ENTERS, levelOf, sag } from '../../src/ui/music.ts';
-import { ANSWER_STEPS, CHORD_BARS, NIGHTS, PHRASE_BARS, phrase, PIECE_BARS, reachOf } from '../../src/ui/night.ts';
+import { BEATS, CHORD_BARS, middle, MURMUR, PHRASE_BARS, phrase, PIECE, PIECE_BARS, semitones } from '../../src/ui/night.ts';
 import { SIGNATURES } from '../../src/ui/signatures.ts';
 import { Announcer, Picker, Replies, type VoiceIndex } from '../../src/ui/voices.ts';
 import { ALERT_TONE, BUILD_ORDER, TRAIN_ORDER } from '../../src/ui/words.ts';
@@ -96,7 +96,7 @@ describe('the music', () => {
   const view = (more: object): PlayerView => ({ tick: 0, player: 0, units: [{ id: 7, owner: 0 }], buildings: [], events: [], lockdown: { ownTicks: 0, enemyTicks: 0 }, grid: { islands: [] }, ...more }) as unknown as PlayerView;
   const base = (count: number) => Array.from({ length: count }, (_, i) => ({ id: 100 + i, owner: 0, done: true }));
 
-  it('grows with the base, and plays no drums on the start screen', () => {
+  it('grows with the base, and plays no drums while the match is paused', () => {
     const pulse = new Pulse();
     pulse.mood.calm = false;
     const levels = [4, 7, 20].map((n) => (pulse.follow(view({ buildings: base(n) })), levelOf(pulse.mood)));
@@ -132,7 +132,7 @@ describe('the music', () => {
     expect(PHRASE_BARS % CHORD_BARS).toBe(0);
   });
 
-  it('leaves the waves alone in the menus and at the start of a match', () => {
+  it('leaves the chords alone in the pause menu and at the start of a match', () => {
     const pulse = new Pulse();
     expect(levelOf(pulse.mood)).toBeLessThan(ENTERS.heart);
     pulse.mood.calm = false;
@@ -140,32 +140,55 @@ describe('the music', () => {
     expect(levelOf(pulse.mood)).toBeLessThan(ENTERS.heart);
   });
 
-  it('has a chord for every part of the slow piece, with enough notes for the piano', () => {
-    for (const night of NIGHTS) {
-      expect(PIECE_BARS % (night.length * CHORD_BARS)).toBe(0);
-      for (const { notes, high } of night) {
-        expect(notes).toHaveLength(4);
-        expect(high).toHaveLength(5);
-        expect(high).toEqual([...high!].sort((a, b) => a - b));
+  it('has notes for every part of the piece, and voices that stay within their breath', () => {
+    for (const chord of PIECE) {
+      expect(chord.notes.length).toBeGreaterThanOrEqual(3);
+      expect(chord.notes).toEqual([...chord.notes].sort((a, b) => a - b));
+      expect(chord.root).toBeLessThan(chord.notes[0]!);
+      expect(chord.full).toBeGreaterThanOrEqual(0);
+      expect(chord.full).toBeLessThanOrEqual(1);
+      expect(middle(chord).length).toBeGreaterThanOrEqual(2);
+      for (const line of [chord.voice, chord.under]) {
+        let free = 0;
+        for (const [beat, beats, note] of line ?? []) {
+          expect(beat).toBeGreaterThanOrEqual(free);
+          expect(Number.isInteger(note)).toBe(true);
+          free = beat + beats;
+        }
+        expect(free).toBeLessThanOrEqual(BEATS);
       }
-    }
-    for (let bar = 0; bar < PIECE_BARS; bar++) {
-      expect(reachOf(bar)).toBeGreaterThanOrEqual(0);
-      expect(reachOf(bar)).toBeLessThanOrEqual(1);
     }
   });
 
-  it('answers the last note of the piano before the next phrase', () => {
+  it('plays the same score as the recording on the start screen', () => {
+    const score = readFileSync(new URL('../../tools/music/compose.py', import.meta.url), 'utf8');
+    const part = (name: string) => new RegExp(`^${name} = \\[.*?(?:\\]$|^\\])`, 'ms').exec(score)![0];
+    const chords = (name: string) => [...part(name).matchAll(/\('(\w+\d)', '([^']+)'\)/g)].map(([, root, notes]) => ({ root: semitones(root!), notes: notes!.split(' ').map(semitones) }));
+    const voices = (name: string) => part(name).split('\n').slice(1).join('').split('],').map((l) => [...l.matchAll(/\((\d), (\d), '(\w+\d)'\)/g)].map(([, a, b, n]) => [Number(a), Number(b), semitones(n!)])).filter((l) => l.length > 0);
+    const plain = (from: number, to: number) => PIECE.slice(from, to).map(({ root, notes }) => ({ root, notes }));
+    const loop = chords('LOOP');
+    expect(loop).toHaveLength(4);
+    expect(plain(0, 8)).toEqual([...loop, ...loop]);
+    expect(plain(8, 13)).toEqual(chords('INTERLUDE'));
+    expect(plain(13, 21)).toEqual([...loop, ...loop]);
+    expect(plain(21, 32)).toEqual([...loop.slice(0, 3), ...chords('WALL'), ...loop.slice(0, 3)]);
+    expect(PIECE.slice(13, 21).map((c) => c.voice)).toEqual(voices('VOICE'));
+    expect(PIECE.slice(21).map((c) => c.voice)).toEqual(voices('OVER'));
+    expect(PIECE.slice(21).map((c) => c.under)).toEqual(voices('UNDER'));
+    const murmur = [...part('MURMUR').matchAll(/'([^']+)'\.split/g)].map(([, line]) => line!.split(' ').map((n) => (n === '.' ? undefined : semitones(n))));
+    expect(MURMUR.map((m) => m.notes)).toEqual(murmur);
+  });
+
+  it('lets piano and guitar speak one after the other', () => {
     let seed = 1;
     const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 300; i++) {
       const played = phrase(chance);
-      const piano = played.filter((n) => n.on === 'piano');
-      const last = piano.filter((n) => n.last);
-      expect(last).toEqual(piano.slice(-1));
-      for (const n of last) expect(n.step + ANSWER_STEPS).toBeLessThan(PHRASE_BARS * 16);
-      // One after the other, never at once.
-      for (const n of played) if (n.on === 'guitar') expect(n.step).toBeGreaterThan(piano.at(-1)?.step ?? 0);
+      const last = played.filter((n) => n.on === 'piano').at(-1)?.step ?? 0;
+      for (const n of played) {
+        expect(n.step).toBeLessThan(PHRASE_BARS * 16);
+        if (n.on === 'guitar') expect(n.step).toBeGreaterThan(last);
+      }
     }
   });
 });
