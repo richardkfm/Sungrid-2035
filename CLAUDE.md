@@ -49,6 +49,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 - A new or changed `Order` also needs its fields in `ORDERS` in `src/net/wire.ts`. Never use anything from the other player before `readMessage` has checked it.
 - Besides its large attacks, the computer opponent sends small parties against a Grid Link (`raid` in `src/ai/computer.ts`, `raidCredits` in `data/computer.json`). Its scout is what finds the link, so do not park it for long.
 - The computer opponent builds stores and turbines until most of its base runs at night (`fearsNight` in `src/ai/computer.ts`). Without that it never reaches a Grid Lockdown in a match with nights. It pays for it with a later Data Centre.
+- Hard gathers about 6,000 Credits of army before it attacks, so its first large attack comes later than that of Normal. With small early attacks it lost its army against the defence and hardly beat Normal. Check Hard against Normal, with both factions, after changing `data/` or `src/ai/`.
 - The computer opponent reads the map through `src/ai/eyes.ts`, which knows only what its player has seen. A test checks this.
 
 ## Tests
