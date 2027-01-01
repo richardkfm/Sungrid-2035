@@ -90,6 +90,8 @@ test('a player can build, train, see the power view, pause and give up', async (
   await expect(page.locator('.grid-panel')).toContainText('One grid');
   await expect(page.locator('.labels')).toContainText('MW');
   await page.keyboard.press('g');
+  // The panels change with the next view, and none comes while the match is paused.
+  await expect(page.locator('.grid-panel')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(page.locator('.menu')).toContainText('Paused');
   const tick = await settledTick(page);
