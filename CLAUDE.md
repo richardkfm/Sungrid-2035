@@ -61,6 +61,7 @@ Sungrid 2035 (working title) is a 3D browser RTS for desktop, playable by touch 
 ## Values
 
 - All unit and building values live in `data/`, never in code. They are first guesses to be tested.
+- Richard wants training to feel slow: every unit takes three times as long as at first, except the Hauler, whose 11 seconds carry the start of the economy.
 - Unknown fields, fractions and missing values are refused on load. Extend `src/data/validate.ts` with every new field.
 
 ## Design limits

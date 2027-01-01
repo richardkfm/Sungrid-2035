@@ -1,51 +1,51 @@
 {
   "rifle": {
     "name": "Rifle Squad", "about": "Cheap line infantry. Good against infantry, weak against armour. Can enter groves.",
-    "credits": 120, "buildTicks": 60, "hp": 260, "armour": "infantry", "speedCm": 42, "radiusCm": 170, "sightCm": 3400, "move": "foot",
+    "credits": 120, "buildTicks": 180, "hp": 260, "armour": "infantry", "speedCm": 42, "radiusCm": 170, "sightCm": 3400, "move": "foot",
     "weapon": { "kind": "rifle", "damage": 13, "rangeCm": 2300, "cooldownTicks": 6, "vs": { "infantry": 1000, "light": 550, "heavy": 200, "building": 250, "air": 600 } }
   },
   "missile": {
     "name": "Missile Team", "about": "Stops tanks and drones. Helpless against infantry. Can enter groves.",
-    "credits": 300, "buildTicks": 90, "hp": 210, "armour": "infantry", "speedCm": 38, "radiusCm": 170, "sightCm": 3600, "move": "foot",
+    "credits": 300, "buildTicks": 270, "hp": 210, "armour": "infantry", "speedCm": 38, "radiusCm": 170, "sightCm": 3600, "move": "foot",
     "weapon": { "kind": "missile", "damage": 78, "rangeCm": 3200, "cooldownTicks": 28, "vs": { "infantry": 250, "light": 1000, "heavy": 1000, "building": 800, "air": 1300 } }
   },
   "engineer": {
     "name": "Engineer", "about": "Repairs buildings and vehicles nearby for free and puts out burning wells.",
-    "credits": 250, "buildTicks": 80, "hp": 120, "armour": "infantry", "speedCm": 46, "radiusCm": 130, "sightCm": 2800, "move": "foot", "repairPerTick": 4
+    "credits": 250, "buildTicks": 240, "hp": 120, "armour": "infantry", "speedCm": 46, "radiusCm": 130, "sightCm": 2800, "move": "foot", "repairPerTick": 4
   },
   "buggy": {
     "name": "Scout Buggy", "about": "Fast eyes. Hunts haulers and infantry.",
-    "credits": 280, "buildTicks": 60, "hp": 260, "armour": "light", "speedCm": 165, "radiusCm": 250, "sightCm": 5600, "move": "wheels",
+    "credits": 280, "buildTicks": 180, "hp": 260, "armour": "light", "speedCm": 165, "radiusCm": 250, "sightCm": 5600, "move": "wheels",
     "weapon": { "kind": "rifle", "damage": 11, "rangeCm": 2400, "cooldownTicks": 4, "vs": { "infantry": 1000, "light": 700, "heavy": 200, "building": 200, "air": 700 } }
   },
   "carrier": {
     "name": "Wheeled Carrier", "about": "Fast autocannon. Strong against infantry and light vehicles, and can hit drones.",
-    "credits": 450, "buildTicks": 100, "hp": 520, "armour": "light", "speedCm": 115, "radiusCm": 320, "sightCm": 3800, "move": "wheels",
+    "credits": 450, "buildTicks": 300, "hp": 520, "armour": "light", "speedCm": 115, "radiusCm": 320, "sightCm": 3800, "move": "wheels",
     "weapon": { "kind": "cannon", "damage": 30, "rangeCm": 2800, "cooldownTicks": 6, "vs": { "infantry": 1000, "light": 1000, "heavy": 450, "building": 650, "air": 900 } }
   },
   "tank": {
     "name": "Hybrid Tank", "about": "The main battle unit. Breaks armour and buildings.",
-    "credits": 800, "buildTicks": 130, "hp": 1150, "armour": "heavy", "speedCm": 80, "radiusCm": 360, "sightCm": 3600, "move": "wheels",
+    "credits": 800, "buildTicks": 390, "hp": 1150, "armour": "heavy", "speedCm": 80, "radiusCm": 360, "sightCm": 3600, "move": "wheels",
     "weapon": { "kind": "shell", "damage": 105, "rangeCm": 3000, "cooldownTicks": 24, "vs": { "infantry": 550, "light": 1100, "heavy": 1000, "building": 1400, "air": 0 } }
   },
   "raider": {
     "name": "Raider", "about": "Fast missile car. Hits armour and buildings from afar. Thin skin, and helpless against infantry.",
-    "credits": 550, "buildTicks": 100, "hp": 480, "armour": "light", "speedCm": 140, "radiusCm": 290, "sightCm": 4000, "move": "wheels",
+    "credits": 550, "buildTicks": 300, "hp": 480, "armour": "light", "speedCm": 140, "radiusCm": 290, "sightCm": 4000, "move": "wheels",
     "weapon": { "kind": "missile", "damage": 130, "rangeCm": 3400, "cooldownTicks": 26, "vs": { "infantry": 250, "light": 900, "heavy": 1000, "building": 1000, "air": 0 } }
   },
   "jammer": {
     "name": "Jammer", "about": "Hits all enemy drones around it at once. Has nothing against anyone on the ground.",
-    "credits": 500, "buildTicks": 100, "hp": 520, "armour": "light", "speedCm": 100, "radiusCm": 310, "sightCm": 3600, "move": "wheels",
+    "credits": 500, "buildTicks": 300, "hp": 520, "armour": "light", "speedCm": 100, "radiusCm": 310, "sightCm": 3600, "move": "wheels",
     "weapon": { "kind": "pulse", "damage": 16, "rangeCm": 3200, "cooldownTicks": 5, "vs": { "infantry": 0, "light": 0, "heavy": 0, "building": 0, "air": 1000 } }
   },
   "railTank": {
     "name": "Rail Tank", "about": "Robot with the longest gun. Outranges every turret once somebody shows it the target. Infantry beats it.",
-    "credits": 1200, "buildTicks": 200, "hp": 1800, "armour": "heavy", "speedCm": 65, "radiusCm": 400, "sightCm": 3600, "move": "wheels", "offlinePermille": 2000,
+    "credits": 1200, "buildTicks": 600, "hp": 1800, "armour": "heavy", "speedCm": 65, "radiusCm": 400, "sightCm": 3600, "move": "wheels", "offlinePermille": 2000,
     "weapon": { "kind": "rail", "damage": 300, "rangeCm": 4200, "cooldownTicks": 40, "vs": { "infantry": 300, "light": 900, "heavy": 1000, "building": 1100, "air": 0 } }
   },
   "swarmTruck": {
     "name": "Swarm Truck", "about": "Launches six drones that fly once. Its drones reach farther than any gun, but it is lost when somebody gets close.",
-    "credits": 600, "buildTicks": 160, "hp": 500, "armour": "light", "speedCm": 90, "radiusCm": 330, "sightCm": 3600, "move": "wheels", "offlinePermille": 2000,
+    "credits": 600, "buildTicks": 480, "hp": 500, "armour": "light", "speedCm": 90, "radiusCm": 330, "sightCm": 3600, "move": "wheels", "offlinePermille": 2000,
     "ammo": 6, "salvo": { "unit": "swarmDrone", "everyTicks": 80 },
     "weapon": { "kind": "missile", "damage": 70, "rangeCm": 5500, "cooldownTicks": 4, "vs": { "infantry": 700, "light": 1000, "heavy": 900, "building": 1000, "air": 0 } }
   },
@@ -56,7 +56,7 @@
   },
   "batteryTruck": {
     "name": "Battery Truck", "about": "A battery on wheels. Parked beside your buildings it joins their grid, gives up to 12 MW when power is short and recharges from surplus.",
-    "credits": 500, "buildTicks": 120, "hp": 450, "armour": "light", "speedCm": 100, "radiusCm": 320, "sightCm": 2600, "move": "wheels",
+    "credits": 500, "buildTicks": 360, "hp": 450, "armour": "light", "speedCm": 100, "radiusCm": 320, "sightCm": 2600, "move": "wheels",
     "store": { "dischargeKw": 12000, "chargeKw": 12000, "capacityKwTicks": 9000000, "startKwTicks": 9000000, "keptPermille": 900 }, "plugCm": 1500
   },
   "hauler": {
@@ -66,12 +66,12 @@
   },
   "swarm": {
     "name": "Swarm", "about": "Twelve small drones that fight as one, against anything on the ground. They fly home to reload. Lasers and Jammers tear them apart.",
-    "credits": 500, "buildTicks": 160, "hp": 560, "armour": "air", "speedCm": 190, "radiusCm": 320, "sightCm": 3600, "move": "air", "ammo": 12, "offlinePermille": 2000,
+    "credits": 500, "buildTicks": 480, "hp": 560, "armour": "air", "speedCm": 190, "radiusCm": 320, "sightCm": 3600, "move": "air", "ammo": 12, "offlinePermille": 2000,
     "weapon": { "kind": "missile", "damage": 42, "rangeCm": 1800, "cooldownTicks": 5, "vs": { "infantry": 900, "light": 1100, "heavy": 700, "building": 700, "air": 0 } }
   },
   "drone": {
     "name": "Strike Drone", "about": "Flies over walls and hits one building hard, then returns to its pad to reload.",
-    "credits": 450, "buildTicks": 120, "hp": 260, "armour": "air", "speedCm": 230, "radiusCm": 260, "sightCm": 3600, "move": "air", "ammo": 3,
+    "credits": 450, "buildTicks": 360, "hp": 260, "armour": "air", "speedCm": 230, "radiusCm": 260, "sightCm": 3600, "move": "air", "ammo": 3,
     "weapon": { "kind": "missile", "damage": 110, "rangeCm": 1900, "cooldownTicks": 8, "vs": { "infantry": 300, "light": 900, "heavy": 700, "building": 1300, "air": 0 } }
   },
   "tanker": {
