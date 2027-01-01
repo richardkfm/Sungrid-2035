@@ -5,6 +5,7 @@ import { windPermille } from '../sim/surroundings.ts';
 import type { Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView } from '../sim/view.ts';
 import { el, setText } from './dom.ts';
+import { icon } from './icons.ts';
 import { megawatts, nameOf, priceText, saleRate, several } from './words.ts';
 
 type Island = PlayerView['grid']['islands'][number];
@@ -164,6 +165,8 @@ export class PowerPanel {
   private readonly trouble = el('section.trouble', { role: 'status' }, this.title, this.reason, this.rebuild);
   private readonly choices = el('section.choices');
   private readonly note = el('p.price');
+  /** Only on a small screen: the lists and the frequency are hidden until somebody asks for them. */
+  private readonly more = el('button.more', { type: 'button', title: 'Show or hide all figures', 'aria-label': 'All figures', 'aria-expanded': 'false' }, icon('up'));
   private choiceKey = '';
   /** Ticks and mHz of the last minute. */
   private past: [number, number][] = [];
@@ -177,11 +180,18 @@ export class PowerPanel {
     svg.append(this.trace);
     this.frequency = section('frequency', 'Frequency, last minute', svg);
     this.rebuild.onclick = () => game.rebuildHub();
-    this.root = el('section.grid-panel', { 'aria-label': 'Power view' }, this.trouble, this.made.root, this.needed.root, this.running.root, this.dark.root, this.stored.root, this.frequency.root, this.choices, this.note);
+    this.more.onclick = () => this.expand(this.root.classList.contains('brief'));
+    this.root = el('section.grid-panel.brief', { 'aria-label': 'Power view' }, this.more, this.trouble, this.made.root, this.needed.root, this.running.root, this.dark.root, this.stored.root, this.frequency.root, this.choices, this.note);
     this.root.hidden = true;
   }
 
+  private expand(all: boolean): void {
+    this.root.classList.toggle('brief', !all);
+    this.more.setAttribute('aria-expanded', String(all));
+  }
+
   reset(): void {
+    this.expand(false);
     this.past = [];
     this.choiceKey = '';
   }

@@ -19,7 +19,7 @@ import { Menu, loadSettings, otherFaction } from '../ui/menu.ts';
 import { Minimap } from '../ui/minimap.ts';
 import { Opening } from '../ui/opening.ts';
 import { Sound } from '../ui/sound.ts';
-import { BUILD_ORDER, speakOf, TRAIN_ORDER } from '../ui/words.ts';
+import { BUILD_ORDER, clock, speakOf, TRAIN_ORDER } from '../ui/words.ts';
 import { BackGuard } from './back.ts';
 import { Game } from './game.ts';
 import { OPENING_MS, type Opponent } from './messages.ts';
@@ -174,7 +174,7 @@ async function run(): Promise<void> {
     game.pause(true);
     sound.calm(game.paused);
     controls.blocked = true;
-    menu.showPause(room !== undefined, unreachable());
+    menu.showPause(room !== undefined, unreachable(), `${clock(game.view.tick)} minutes, ${game.view.unitCount} of ${rules.match.unitLimit} units`);
   };
   const unreachable = () => room !== undefined && (game.net?.waiting ?? 0) > SHORT_WAIT_MS;
   const resume = () => {
