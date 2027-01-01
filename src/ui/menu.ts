@@ -1,6 +1,7 @@
 // Start screen, pause menu, help and the end of a match.
 import { choices, levels, rules, type MapId } from '../data/index.ts';
 import { readOptions, USUAL, type MatchOptions } from '../data/options.ts';
+import type { SaveInfo } from '../app/saves.ts';
 import type { LevelId, SpeedId } from '../data/validate.ts';
 import { NAME_LENGTH } from '../net/wire.ts';
 import type { Quality } from '../render/scene.ts';
@@ -76,6 +77,7 @@ export class Menu {
   readonly root = el('div.menu');
   readonly settings: Settings;
   onStart: ((level: LevelId) => void) | undefined;
+  onContinue: ((save: SaveInfo) => void) | undefined;
   /** A map was chosen and has to be loaded. Resolves when it can be played. */
   onMap: ((map: MapId) => Promise<void>) | undefined;
   onOnline: (() => void) | undefined;
@@ -97,6 +99,16 @@ export class Menu {
   /** What the open menu of an online match says about the connection. */
   private saysWaiting: boolean | undefined;
 
+  /** The match that can go on. */
+  private saved: SaveInfo | undefined;
+  /** Draws the buttons of the start screen again. */
+  private offer: (() => void) | undefined;
+
+  useSave(save: SaveInfo | undefined): void {
+    this.saved = save;
+    this.offer?.();
+  }
+
   get open(): boolean {
     return !this.root.hidden;
   }
@@ -108,6 +120,7 @@ export class Menu {
 
   hide(): void {
     if (this.failed) return;
+    this.offer = undefined;
     this.root.hidden = true;
   }
 
@@ -117,7 +130,7 @@ export class Menu {
   }
 
   showStart(): void {
-    const { faction, level, options } = this.settings;
+    const { options } = this.settings;
     const lead = el('p.lead');
     const tell = (map: MapId) => lead.replaceChildren(`Two companies, one ${PLACES[map].land}. `, el('br'), 'Build the grid that powers it.');
     tell(options.map);
@@ -128,17 +141,34 @@ export class Menu {
       // Already on its way while the player looks around. Trouble shows when the match starts.
       this.onMap?.(map).catch(() => undefined);
     });
+    const begin = el('div.begin');
     this.show('start',
       towns.sky,
       el('h1', {}, 'Sungrid ', el('br'), '2035'),
       el('img.mark', { src: mark, alt: '' }),
       lead, towns.bar,
-      el('div.begin', {},
-        this.go('New match', () => this.showNewMatch(), `${rules.factions[faction].name} against ${levels[level].name}`),
-        el('nav.list', { 'aria-label': 'Start' },
-          this.item('Play online', () => this.onOnline?.(), 'Invite somebody with a link'),
-          this.item('How to play', () => this.showHelp(() => this.showStart()), 'Win by holding the whole grid'),
-          this.item('Settings', () => this.showSettings(() => this.showStart()), 'Picture, sound, controls'))));
+      begin);
+    this.offer = () => {
+      begin.replaceChildren(...this.offers());
+      // One line more needs the room of something else.
+      this.root.classList.toggle('saved', this.saved !== undefined);
+    };
+    this.offer();
+  }
+
+  /** What the start screen leads to. With a saved match that comes first. */
+  private offers(): HTMLElement[] {
+    const { saved } = this;
+    const { faction, level } = this.settings;
+    const fresh = [() => this.showNewMatch(), `${rules.factions[faction].name} against ${levels[level].name}`] as const;
+    return [
+      saved ? this.goLoading('Continue', () => saved.options.map, () => this.onContinue?.(saved), `${PLACES[saved.options.map].name}, ${clock(saved.tick)} minutes, against ${levels[saved.level].name}`) : this.go('New match', ...fresh),
+      el('nav.list', { 'aria-label': 'Start' },
+        ...(saved ? [this.item('New match', ...fresh)] : []),
+        this.item('Play online', () => this.onOnline?.(), 'Invite somebody with a link'),
+        this.item('How to play', () => this.showHelp(() => this.showStart()), 'Win by holding the whole grid'),
+        this.item('Settings', () => this.showSettings(() => this.showStart()), 'Picture, sound, controls')),
+    ];
   }
 
   private showNewMatch(): void {
@@ -171,19 +201,25 @@ export class Menu {
       keep({ options: chosen });
     });
     options.prepend(choice('level', 'Opponent', Object.keys(levels) as LevelId[], (id) => levels[id].name, this.settings.level, (level) => keep({ level })));
-    const start = this.go('Start match', async () => {
-      start.disabled = true;
-      setText(start.querySelector('span')!, 'Loading the map');
+    const start = this.goLoading('Start match', () => this.settings.options.map, () => this.onStart?.(this.settings.level));
+    this.show('setup', this.back(() => this.showStart()), posters, about, options,
+      el('div.foot', {}, el('div', {}, against, ...(this.saved ? [el('p.replaces', {}, 'This replaces your saved match.')] : [])), start));
+  }
+
+  /** Leads into a match, once its map has been loaded. */
+  private goLoading(text: string, map: () => MapId, run: () => void, more = ''): HTMLButtonElement {
+    const b = this.go(text, async () => {
+      b.disabled = true;
+      setText(b.querySelector('span')!, 'Loading the map');
       try {
-        await this.onMap?.(this.settings.options.map);
+        await this.onMap?.(map());
       } catch (error) {
         return this.showFailure(error instanceof Error ? error.message : String(error));
       }
       // The player may have gone back meanwhile.
-      if (start.isConnected) this.onStart?.(this.settings.level);
-    });
-    this.show('setup', this.back(() => this.showStart()), posters, about, options,
-      el('div.foot', {}, against, start));
+      if (b.isConnected) run();
+    }, more);
+    return b;
   }
 
   /** `waiting`: the other player cannot be reached right now, so nobody can give up. */
@@ -198,7 +234,7 @@ export class Menu {
           this.item('How to play', () => this.showHelp(again)),
           this.item('Settings', () => this.showSettings(again, true)),
           waiting ? this.item('End the match without a result', () => this.onAbandon?.()) : this.item('Give up', () => this.onGiveUp?.()),
-          this.item(online ? 'Give up and leave' : 'Leave to start screen', () => this.onQuit?.()))));
+          this.item(online ? 'Give up and leave' : 'Save and leave', () => this.onQuit?.()))));
     if (online) this.saysWaiting = waiting;
   }
 
@@ -399,6 +435,7 @@ export class Menu {
   }
 
   show(look: string, ...children: Node[]): void {
+    this.offer = undefined;
     this.saysWaiting = undefined;
     this.root.hidden = false;
     this.root.className = `menu ${look}`;

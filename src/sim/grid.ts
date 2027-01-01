@@ -61,7 +61,8 @@ export class Grid {
   /** The player's choice for surplus power: stores first, or the market first. */
   sellFirst = false;
   islands: IslandReport[] = [];
-  private last: GridInput = { sunPermille: 0, windPermille: 0, fuelPermille: new Map() };
+  /** What the last tick had to work with. */
+  last: GridInput = { sunPermille: 0, windPermille: 0, fuelPermille: new Map() };
   private readonly rules: GridRules;
   private readonly types: Record<string, GridPart>;
 

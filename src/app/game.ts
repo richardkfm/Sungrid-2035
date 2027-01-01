@@ -11,6 +11,7 @@ import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { AlertKind } from '../sim/world.ts';
 import { TRAINERS } from '../ui/words.ts';
 import type { FromSimulation, NetState, Opponent, ToSimulation } from './messages.ts';
+import type { SaveInfo } from './saves.ts';
 
 export type Tab = 'build' | 'train';
 /** What clicks on buildings do until the player puts it away: on own ones, or on an enemy one for a cyber attack. */
@@ -57,6 +58,8 @@ export class Game {
   lostHubs: LostHub[] = [];
   onView: ((view: PlayerView) => void) | undefined;
   onFailure: ((message: string) => void) | undefined;
+  /** There is a newer saved match, or none any more. */
+  onSaved: ((save: SaveInfo | undefined) => void) | undefined;
   /** Orders for the other player's computer. */
   onPacket: ((match: number, packet: Packet) => void) | undefined;
   /** The match has a result. Comes before the view that shows it. */
@@ -81,6 +84,7 @@ export class Game {
     this.worker = new Worker(new URL('./simulation.worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = ({ data }: MessageEvent<FromSimulation>) => {
       if (data.kind === 'failed') this.onFailure?.(data.message);
+      else if (data.kind === 'saved') this.onSaved?.(data.save);
       else if (data.match !== this.matchNumber) return;
       else if (data.kind === 'packet') this.onPacket?.(this.online!, data.packet);
       else if (data.kind === 'over') this.onOver?.();
@@ -108,6 +112,7 @@ export class Game {
     this.online = against.kind === 'online' ? against.start.match : undefined;
     this.land = maps[options.map];
     this.clear();
+    if (against.kind === 'saved') for (const [key, units] of against.save.groups) this.groups.set(key, units);
     this.say({ kind: 'start', match: ++this.matchNumber, seed, speed, against, factions, options });
   }
 
@@ -122,6 +127,12 @@ export class Game {
     this.lostHubs = [];
     this.map = new GameMap(this.land);
     this.standing.clear();
+  }
+
+  /** Saves the selected units as a group. */
+  group(key: string): void {
+    this.groups.set(key, this.squad.map((u) => u.id));
+    this.say({ kind: 'groups', groups: [...this.groups] });
   }
 
   order(order: Order): void {

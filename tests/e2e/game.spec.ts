@@ -108,6 +108,49 @@ test('a player can build, train, see the power view, pause and give up', async (
   expect(errors).toEqual([]);
 });
 
+test('a match goes on after leaving it, and after closing the page without warning', async ({ page }) => {
+  const errors = await open(page, 'seed=5&speed=3');
+  expect(await build(page, 'barracks')).toBe(true);
+  await page.waitForFunction(() => window.sungrid.game.ownBuildings.some((b) => b.type === 'barracks' && b.done));
+  const squad = await page.evaluate(() => {
+    const { game } = window.sungrid;
+    game.select(game.ownUnits.slice(0, 2).map((u) => u.id));
+    game.group('1');
+    return [...game.selected];
+  });
+  await page.keyboard.press('Escape');
+  const tick = await settledTick(page);
+  await page.getByText('Save and leave').dispatchEvent('click');
+  const onward = page.getByRole('button', { name: 'Continue', exact: true });
+  await expect(onward).toContainText('Italy');
+
+  const goOn = async () => {
+    await page.reload();
+    await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
+    await onward.dispatchEvent('click');
+    await page.waitForFunction(() => window.sungrid.game.view !== undefined);
+    return page.evaluate(() => {
+      const { game } = window.sungrid;
+      return { tick: game.view!.tick, barracks: game.ownBuildings.some((b) => b.type === 'barracks' && b.done), group: game.groups.get('1') };
+    });
+  };
+  const first = await goOn();
+  expect(first).toMatchObject({ barracks: true, group: squad });
+  expect(first.tick).toBeGreaterThanOrEqual(tick);
+  // Nobody pauses or leaves this time.
+  await page.waitForFunction((t) => window.sungrid.game.view!.tick > t + 250, first.tick);
+  expect((await goOn()).tick).toBeGreaterThan(first.tick + 50);
+
+  // A match that is over is not offered again.
+  await page.keyboard.press('Escape');
+  await page.getByText('Give up').dispatchEvent('click');
+  await expect(page.locator('.menu')).toContainText('Defeat', { timeout: 15_000 });
+  await press(page, 'Start screen');
+  await expect(page.locator('.start')).toBeVisible();
+  await expect(onward).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('the Assembly has its own cards, and its turbine joins a Grid Node', async ({ page }) => {
   const errors = await open(page, 'seed=5&speed=3', 'low', '.card', 'Assembly');
   await expect(page.locator('.card[data-type=gridNode]')).toBeVisible();
@@ -146,7 +189,7 @@ test('the guide leads to a Grid Lockdown and can be turned off and on', async ({
 test('match options change the match and are remembered', async ({ page }) => {
   await open(page, 'seed=5');
   await page.keyboard.press('Escape');
-  await page.getByText('Leave to start screen').click();
+  await page.getByText('Save and leave').click();
   const option = (group: string, name: string) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true });
   const chosen = [['Speed', 'Very fast'], ['Starting Credits', '10,000'], ['Nights', 'Off'], ['Grid Lockdown', 'Off']] as const;
   await press(page, 'New match');
@@ -357,7 +400,7 @@ test('going back opens the menu instead of leaving the match', async ({ page }) 
   await back();
   await expect(menu).toContainText('Paused');
   // From the start screen the browser goes back to where the player came from.
-  await page.getByText('Leave to start screen').click();
+  await page.getByText('Save and leave').click();
   await expect(menu).toContainText('New match');
   expect(errors).toEqual([]);
   await back();
@@ -511,7 +554,7 @@ test('a swipe over the town changes the map, and the match is played there', asy
   await expect(page.locator('.card[data-type=fuelOutpost]')).toContainText('Fracking Site');
   // Back to Italy in the same page: its ground and its names return.
   await page.keyboard.press('Escape');
-  await page.getByText('Leave to start screen').click();
+  await page.getByText('Save and leave').click();
   await swipe(page, 1);
   await press(page, 'New match');
   await press(page, 'Start match');
