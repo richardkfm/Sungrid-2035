@@ -526,7 +526,7 @@ export class Controls {
   private group(digit: string, assign: boolean): void {
     const { game } = this;
     if (assign) {
-      game.groups.set(digit, game.squad.map((u) => u.id));
+      game.group(digit);
       return;
     }
     const alive = this.groupOf(digit);

@@ -113,7 +113,13 @@ async function run(): Promise<void> {
     ended = left = asking = false;
     round++;
     hud.opponent = online && room?.them?.name;
-    against = opponent.kind === 'computer' ? levels[opponent.level].name : `against ${hud.opponent}`;
+    const saved = opponent.kind === 'saved' ? opponent.save : undefined;
+    // From now on these are also the settings for the next match, as if the player had just chosen them.
+    if (saved) {
+      Object.assign(settings, { level: saved.level, faction: saved.factions[0], options: saved.options });
+      menu.save();
+    }
+    against = online ? `against ${hud.opponent}` : levels[settings.level].name;
     startsAt = online ? performance.now() + OPENING_MS : 0;
     const factions: [FactionId, FactionId] = [settings.faction, otherFaction(settings.faction)];
     const options = online?.options ?? settings.options;
@@ -311,6 +317,7 @@ async function run(): Promise<void> {
 
   menu.onMap = prepare;
   menu.onStart = (level) => start({ kind: 'computer', level });
+  menu.onContinue = (save) => start({ kind: 'saved', save });
   menu.onOnline = () => lobby.showEntrance();
   menu.onResume = resume;
   menu.onGiveUp = () => {
@@ -350,6 +357,7 @@ async function run(): Promise<void> {
     leaveRoom();
     menu.showFailure(message);
   };
+  game.onSaved = (save) => menu.useSave(save);
   game.onView = (view) => {
     scene.update(view);
     // The match goes on, so the question has answered itself.

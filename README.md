@@ -217,6 +217,7 @@ The game is an early version, and its name is a working title. Values and balanc
 - A Data Centre with advanced units for each faction, among them drone swarms, and a Jammer against them. It also prepares cyber attacks or forecasts clouds
 - An energy market: sell surplus power or bank it for a Grid Lockdown
 - Three computer opponents
+- A match against the computer is saved in your browser, so you can leave and continue it later
 - Units that answer, an announcer, and techno that follows the match: it grows with your base, gets harder in a fight and sinks with the grid frequency
 - Online matches, one against one
 
@@ -238,7 +239,6 @@ The game is an early version, and its name is a working title. Values and balanc
 
 - Carriers that transport infantry
 - Shadows that move with the time of day
-- Saved games
 
 Found a bug or have an idea? [Open an issue](https://github.com/richardkfm/Sungrid-2035/issues).
 

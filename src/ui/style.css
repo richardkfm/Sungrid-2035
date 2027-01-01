@@ -430,6 +430,7 @@ button:disabled { opacity: 0.45; cursor: default }
 .start .lead { position: absolute; left: calc(60 * var(--u)); top: calc(470 * var(--u)) }
 .start .begin { position: absolute; left: calc(60 * var(--u)); bottom: calc(52 * var(--u)); width: calc(440 * var(--u)) }
 .start .go { min-height: calc(92 * var(--u)); font-size: max(22px, 32 * var(--u)) }
+.start.saved .lead { display: none }
 
 /* Options: ink stands for what is chosen. */
 .choice { display: flex; flex-wrap: wrap }
@@ -558,6 +559,7 @@ button:disabled { opacity: 0.45; cursor: default }
   .start h1 { left: calc(20 * var(--u)); top: calc(44 * var(--u)); font-size: calc(104 * var(--u)) }
   .start .begin { left: calc(24 * var(--u)); right: calc(24 * var(--u)); width: auto; top: calc(528 * var(--u)); bottom: auto }
   .start .go { min-height: calc(88 * var(--u)); font-size: calc(28 * var(--u)) }
+  .start.saved .go { min-height: calc(74 * var(--u)) }
   .place { left: calc(24 * var(--u)); right: calc(24 * var(--u)); width: auto; top: calc(528 * var(--u) - 60px); bottom: auto; height: 60px }
   .choice button { font-size: max(17px, 19 * var(--u)) }
   .setup .sheet { height: auto; min-height: 100%; padding: 0 calc(24 * var(--u)) calc(24 * var(--u)) }
@@ -572,6 +574,7 @@ button:disabled { opacity: 0.45; cursor: default }
   .options .choice, .options .choice:last-child { display: flex; flex: none; flex-wrap: nowrap; align-items: center; justify-content: flex-start; padding: 4px 0 }
   .options .choice > span { flex: 0 0 82px; margin: 0; font-size: 15px; line-height: 1.15 }
   .options .choice button { padding: 0 8px; font-size: 16.5px }
+  .setup .replaces { margin-top: 6px }
   .setup .foot { flex-direction: column; align-items: stretch; gap: 12px; margin-top: 12px }
   .foot .go { width: 100% }
   .spread .sheet { height: auto; display: block }
@@ -631,6 +634,7 @@ button:disabled { opacity: 0.45; cursor: default }
   .start .mark { right: calc(20 * var(--u)); top: calc(20 * var(--u)); width: 40px }
   .start .begin { left: calc(24 * var(--u)); bottom: calc(12 * var(--u)); width: calc(270 * var(--u)) }
   .start .go { min-height: 52px; font-size: 21px }
+  .start.saved h1 { top: calc(8 * var(--u)); font-size: calc(70 * var(--u)) }
   .place { width: 280px; height: 52px }
   .place strong { font-size: 19px }
   .place button { width: 56px }

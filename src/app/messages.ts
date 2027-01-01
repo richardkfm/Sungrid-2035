@@ -5,8 +5,11 @@ import type { OnlineStart } from '../net/room.ts';
 import type { Packet } from '../net/wire.ts';
 import type { FactionId, Order } from '../sim/types.ts';
 import type { PlayerView } from '../sim/view.ts';
+import type { Groups, SaveInfo } from './saves.ts';
 
-export type Opponent = { kind: 'computer'; level: LevelId } | { kind: 'online'; start: OnlineStart };
+export type Opponent = { kind: 'computer'; level: LevelId } | { kind: 'online'; start: OnlineStart }
+  /** The computer of the saved match, which goes on where it was. */
+  | { kind: 'saved'; save: SaveInfo };
 
 /**
  * The opening of a match, from the town to the base. Nobody plays before it is over, also not the computer opponent.
@@ -20,6 +23,8 @@ export type ToSimulation =
   | { kind: 'stop' }
   | { kind: 'order'; order: Order }
   | { kind: 'pause'; paused: boolean }
+  /** The player's control groups have changed. They are saved with the match. */
+  | { kind: 'groups'; groups: Groups }
   /** The page has shown the last view and is ready for the next. */
   | { kind: 'shown'; match: number }
   /** From the other player's computer. */
@@ -44,4 +49,6 @@ export type FromSimulation =
   | { kind: 'net'; match: number; state: NetState }
   /** There is a result. Comes even when a hidden page takes no views. */
   | { kind: 'over'; match: number }
+  /** The saved match is now this one, or there is none. Comes once at the beginning, too. */
+  | { kind: 'saved'; save: SaveInfo | undefined }
   | { kind: 'failed'; message: string };

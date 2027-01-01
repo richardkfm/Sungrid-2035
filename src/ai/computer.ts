@@ -5,6 +5,7 @@ import { worksAlone } from '../sim/grid.ts';
 import { hackable } from '../sim/programmes.ts';
 import { CELL_CM, type FactionId, type Order, type PlayerId, type UnitType } from '../sim/types.ts';
 import type { Unit, World } from '../sim/world.ts';
+import { fill } from '../sim/save.ts';
 import { Eyes, type KnownBuilding, type Point } from './eyes.ts';
 
 export interface ComputerLevel {
@@ -131,7 +132,7 @@ export class Computer {
   private readonly level: ComputerLevel;
   private readonly faction: FactionId;
   private readonly way: (typeof WAYS)[FactionId];
-  private readonly plan: Plan;
+  private plan: Plan;
   /** Wants to win by energy: it defends itself and leaves the enemy alone. */
   readonly peaceful: boolean;
   private readonly wave = new Set<number>();
@@ -175,6 +176,19 @@ export class Computer {
   /** Fingerprint of everything it remembers, for replays and later for network play. */
   hash(): number {
     return mixHash(this.rng, [[...this.wave], [...this.party], this.partyGoal, this.nextRaid, this.waveGoal ?? 0, this.waveStrength, this.waves, this.beaten, this.nextAttack, this.scoutStep, this.nextScout, this.flight, this.nextFlight, this.metArmour, this.metFoot, this.metDrones]);
+  }
+
+  /** What it has to know to go on in a saved match. Its level and faction are not in it. Copy it before the next thought. */
+  get memory() {
+    const { rng, peaceful, usesFossil, wave, party, partyGoal, nextRaid, waveGoal, waveStrength, waves, beaten, nextAttack, metArmour, metFoot, metDrones, scoutStep, nextScout, flight, nextFlight } = this;
+    return { rng, peaceful, usesFossil, wave, party, partyGoal, nextRaid, waveGoal, waveStrength, waves, beaten, nextAttack, metArmour, metFoot, metDrones, scoutStep, nextScout, flight, nextFlight };
+  }
+
+  /** The same computer again. Takes over the parts of `memory`. */
+  static from(memory: Computer['memory'], player: PlayerId, level: ComputerLevel, faction: FactionId): Computer {
+    const computer = fill(new Computer(player, level, 0, faction), memory);
+    computer.plan = [...OPENING, ...(memory.usesFossil ? computer.way.fossil : computer.way.clean)];
+    return computer;
   }
 
   think(world: World): Order[] {
