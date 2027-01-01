@@ -69,7 +69,8 @@ test('training costs Credits, the last order can be taken back in full, and unit
   match.order(0, { kind: 'cancelTraining', building: barracks.id });
   expect(before - world.credits(0)).toBe(rules.units.rifle!.credits);
   const units = world.units.size;
-  run(match, seconds(15));
+  // Without power the Barracks works at half speed.
+  run(match, rules.units.rifle!.buildTicks * 3);
   expect(world.units.size).toBe(units + 1);
   match.order(0, { kind: 'train', building: barracks.id, unit: 'tank' });
   expect(barracks.queue).toEqual([]);
