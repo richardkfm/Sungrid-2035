@@ -20,7 +20,7 @@ export interface Volumes {
 const AHEAD_SECONDS = 0.45;
 const PLAN_EVERY_MS = 100;
 /** Evens out the recordings and the music, so that with the usual settings a voice stands just above the music. */
-const LOUD = { units: 0.65, news: 0.8, music: 1.4 };
+const LOUD = { units: 0.65, news: 0.8, music: 1.5 };
 /** What is left of the music while somebody speaks. */
 const BEHIND_VOICES = 0.6;
 

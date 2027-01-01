@@ -1,9 +1,15 @@
-// The slow piece that runs through menus and matches: deep synth waves, a few notes of piano and guitar, and a lot of space.
+// The slow piece that runs through menus and matches: a murmur, breathing chords, a few notes of piano and guitar, and a lot of space.
 // It starts low on the ground and reaches further up the longer it lasts. Inspired by the music of Jameson Nathan Jones,
 // but written for this game: no melody, chord sequence or sample is taken from his or anybody's work.
-import type { Chord } from './music.ts';
 
-/** Bars one chord lasts, and with it one phrase of piano and guitar. */
+/** Semitones above the root note. `root` is for the bass, `notes` for the chord, `high` for the piano and the long lines. */
+export interface Chord { root: number; notes: number[]; high: number[] }
+
+/** Bars one piece lasts before the next one begins, about three and a half minutes. It goes through eight chords four times. */
+export const PIECE_BARS = 128;
+/** One chord is one breath, about seven seconds. */
+export const CHORD_BARS = 4;
+/** One phrase of piano and guitar goes over two chords. */
 export const PHRASE_BARS = 8;
 /** Steps until the last note of the piano is answered from far away. */
 export const ANSWER_STEPS = 28;
@@ -32,6 +38,15 @@ export const NIGHTS: Chord[][] = [
   ],
 ];
 
+/**
+ * The murmur, one line for each ear. Their lengths do not fit each other, so that together they hardly ever repeat.
+ * Only notes that go with every chord. `turns` is how many of them it takes to open and close.
+ */
+export const MURMUR: { notes: (number | null)[]; turns: number }[] = [
+  { notes: [36, 43, 41, 48, 36, 46, 43], turns: 54 },
+  { notes: [48, 41, 53, null, 46, 43, 41, 55, 43], turns: 83 },
+];
+
 /** `pick` counts through the notes of the chord. `last` marks the note that is answered. */
 export interface Note { on: 'piano' | 'guitar'; step: number; pick: number; loud: number; last?: boolean }
 
@@ -52,7 +67,7 @@ const GUITAR: Shape[] = [
   [],
 ];
 
-/** What piano and guitar play over one chord. First one, then the other, and never everything that is written down. */
+/** What piano and guitar play over two chords. First one, then the other, and never everything that is written down. */
 export function phrase(chance: () => number): Note[] {
   const one = (shapes: Shape[]) => shapes[Math.floor(chance() * shapes.length)]!;
   const play = (on: Note['on'], shape: Shape, skip: number): Note[] => shape.filter(() => chance() >= skip).map(([step, pick, loud]) => ({ on, step, pick, loud: loud * (0.8 + chance() * 0.3) }));
@@ -61,12 +76,7 @@ export function phrase(chance: () => number): Note[] {
   return [...piano, ...play('guitar', one(GUITAR), 0.1)];
 }
 
-/** How far up the piece has come, 0 to 1. Falls back to the ground with the last chord. */
+/** How far up the piece has come, 0 to 1. Slowly up to a wall of sound, then back down to the ground. */
 export function reachOf(bar: number): number {
-  return bar < 48 ? bar / 48 : 1 - (bar - 48) / 20;
-}
-
-/** The low pulse fades in after a while and is gone before the piece ends. */
-export function pulseLevel(bar: number): number {
-  return Math.max(0, Math.min(1, (bar - 12) / 12, (60 - bar) / 8));
+  return Math.max(0, bar < 76 ? bar / 76 : 1 - (bar - 76) / 44);
 }

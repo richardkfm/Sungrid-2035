@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { rules } from '../../src/data/index.ts';
 import type { PlayerView } from '../../src/sim/view.ts';
 import { Pulse } from '../../src/ui/mood.ts';
-import { ENTERS, levelOf, PIECE_BARS, sag } from '../../src/ui/music.ts';
-import { ANSWER_STEPS, NIGHTS, PHRASE_BARS, phrase, pulseLevel, reachOf } from '../../src/ui/night.ts';
+import { ENTERS, levelOf, sag } from '../../src/ui/music.ts';
+import { ANSWER_STEPS, CHORD_BARS, NIGHTS, PHRASE_BARS, phrase, PIECE_BARS, reachOf } from '../../src/ui/night.ts';
 import { SIGNATURES } from '../../src/ui/signatures.ts';
 import { Announcer, Picker, Replies, type VoiceIndex } from '../../src/ui/voices.ts';
 import { ALERT_TONE, BUILD_ORDER, TRAIN_ORDER } from '../../src/ui/words.ts';
@@ -128,7 +128,8 @@ describe('the music', () => {
   });
 
   it('changes pieces between chords, not in the middle of one', () => {
-    expect(PIECE_BARS % 16).toBe(0);
+    expect(PIECE_BARS % PHRASE_BARS).toBe(0);
+    expect(PHRASE_BARS % CHORD_BARS).toBe(0);
   });
 
   it('leaves the waves alone in the menus and at the start of a match', () => {
@@ -141,20 +142,20 @@ describe('the music', () => {
 
   it('has a chord for every part of the slow piece, with enough notes for the piano', () => {
     for (const night of NIGHTS) {
-      expect(night.length * PHRASE_BARS).toBe(PIECE_BARS);
+      expect(PIECE_BARS % (night.length * CHORD_BARS)).toBe(0);
       for (const { notes, high } of night) {
         expect(notes).toHaveLength(4);
         expect(high).toHaveLength(5);
         expect(high).toEqual([...high!].sort((a, b) => a - b));
       }
     }
-    for (let bar = 0; bar < PIECE_BARS; bar++) for (const level of [reachOf(bar), pulseLevel(bar)]) {
-      expect(level).toBeGreaterThanOrEqual(0);
-      expect(level).toBeLessThanOrEqual(1);
+    for (let bar = 0; bar < PIECE_BARS; bar++) {
+      expect(reachOf(bar)).toBeGreaterThanOrEqual(0);
+      expect(reachOf(bar)).toBeLessThanOrEqual(1);
     }
   });
 
-  it('answers the last note of the piano before the chord changes', () => {
+  it('answers the last note of the piano before the next phrase', () => {
     let seed = 1;
     const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 300; i++) {
