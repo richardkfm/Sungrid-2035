@@ -476,7 +476,7 @@ test('a swipe over the town changes the map, and the match is played there', asy
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  // Settings from before there was a choice of maps.
+  // Settings from before there was a choice of maps and nights.
   await page.addInitScript(() => localStorage.getItem('sungrid.settings') ?? localStorage.setItem('sungrid.settings', JSON.stringify({ quality: 'low', options: { speed: 'fast', credits: 6000, lockdown: true } })));
   await page.goto('/?seed=5');
   await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
@@ -507,7 +507,7 @@ test('a swipe over the town changes the map, and the match is played there', asy
   await press(page, 'Start match');
   await page.waitForFunction(() => window.sungrid.game.view !== undefined);
   expect(await page.evaluate(() => window.sungrid.game.land.country)).toBe('nl');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).options)).toEqual({ map: 'netherlands', speed: 'fast', credits: 6000, lockdown: true });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).options)).toEqual({ map: 'netherlands', speed: 'fast', credits: 6000, lockdown: true, nights: true });
   await expect(page.locator('.card[data-type=fuelOutpost]')).toContainText('Fracking Site');
   // Back to Italy in the same page: its ground and its names return.
   await page.keyboard.press('Escape');
