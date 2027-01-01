@@ -114,11 +114,12 @@ export function stepPower(world: World, player: Player): void {
     player.milliCredits = Math.max(0, player.milliCredits - milliPerTick * plants.length);
   }
   const wasDark = player.grid.nodes.filter((n) => n.dark).length;
-  const wasShed = player.grid.nodes.some((n) => n.shed);
+  const short = () => player.grid.nodes.find((n) => n.shed && !player.grid.standsAlone(n));
+  const wasShed = short() !== undefined;
   player.grid.step({ sunPermille: world.weather.sunPermille, windPermille: windPermille(rules, world.weather.sunPermille), fuelPermille });
   const dark = player.grid.nodes.filter((n) => n.dark);
   if (dark.length > wasDark) alertAt('blackout', dark[0]!.id);
-  const shed = player.grid.nodes.find((n) => n.shed);
+  const shed = short();
   if (shed && !wasShed) alertAt('shortage', shed.id);
 
   function alertAt(kind: 'blackout' | 'shortage', id: number): void {

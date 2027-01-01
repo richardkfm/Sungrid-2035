@@ -3,6 +3,7 @@ import { italy, rules } from '../data/index.ts';
 import { USUAL, type MatchOptions } from '../data/options.ts';
 import type { Packet } from '../net/wire.ts';
 import { cablesFor, cornerFor, placementProblem, usesGrid } from '../sim/construction.ts';
+import { worksAlone } from '../sim/grid.ts';
 import { hackable } from '../sim/programmes.ts';
 import { GameMap } from '../sim/map.ts';
 import { CELL_CM, type FactionId, type Order } from '../sim/types.ts';
@@ -378,7 +379,7 @@ export class Game {
     }
     if (!this.joins(type, cables) && this.warnedAt !== `${type} ${cx} ${cy}`) {
       this.warnedAt = `${type} ${cx} ${cy}`;
-      this.onRefused?.('No cable reaches this place. Click again to build it anyway');
+      this.onRefused?.(`No cable reaches this place${worksAlone(rules.buildings[type]!) ? ', so it will shoot slowly' : ''}. Click again to build it anyway`);
       return false;
     }
     this.order({ kind: 'build', type, x: cx, y: cy });

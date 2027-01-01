@@ -1,6 +1,7 @@
 // The 3D picture of a match. It gets the player's view ten times a second and draws smooth movement in between.
 import * as THREE from 'three';
 import { italy, rules } from '../data/index.ts';
+import { worksAlone } from '../sim/grid.ts';
 import { windPermille } from '../sim/surroundings.ts';
 import { CELL_CM } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
@@ -400,9 +401,10 @@ export class GameScene {
     }
     for (const b of view.buildings) {
       const a = this.actors.get(b.id);
-      const range = rules.buildings[b.type]!.weapon?.rangeCm;
+      const type = rules.buildings[b.type]!;
+      const range = type.weapon?.rangeCm;
       if (!a || !range || (b.id + view.tick) % 3 !== 0) continue;
-      a.watch = b.done && b.lit ? this.closest(view, b.owner, toMap(a.x.at), toMap(a.z.at), range * 1.3) : undefined;
+      a.watch = b.done && (b.lit || worksAlone(type)) ? this.closest(view, b.owner, toMap(a.x.at), toMap(a.z.at), range * 1.3) : undefined;
     }
   }
 
@@ -608,7 +610,7 @@ export class GameScene {
     this.crowd.add(b.type, x, y, z, 0, info, 1, 0, 0, [a.left, second, this.storeOf(b), b.type === 'solarField' ? this.sunTilt(b) : this.doorOf(b, a, now, seconds)]);
     const turret = TURRETS[b.type];
     if (turret && b.done) {
-      const awake = b.lit || !type.load;
+      const awake = b.lit || worksAlone(type);
       const aiming = now < a.aimUntil;
       // On watch it sweeps from side to side, and stops for a moment at each end.
       if (aiming) followTurn(a.turret, a.aim, 16, seconds);

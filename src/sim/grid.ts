@@ -17,10 +17,15 @@ export interface GridNode {
   storeEmpty: boolean;
   /** Ticks it stays off after a cyber attack. It still passes power on. */
   hacked: number;
+  /** A defence that was built where no cable reaches, and works on its own there. */
+  outside: boolean;
 }
 
 /** What the grid has to know about a building, or about a Battery Truck that is plugged in. */
-export type GridPart = Pick<BuildingType, 'hubReachCm' | 'steadyKw' | 'solarKw' | 'windKw' | 'fuelKw' | 'exportKw' | 'load' | 'store'>;
+export type GridPart = Pick<BuildingType, 'hubReachCm' | 'steadyKw' | 'solarKw' | 'windKw' | 'fuelKw' | 'exportKw' | 'load' | 'store' | 'weapon' | 'unpoweredPermille'>;
+
+/** A defence that still shoots without power, so it can also stand far from the grid. */
+export const worksAlone = (type: GridPart): boolean => type.weapon !== undefined && (type.unpoweredPermille ?? 0) > 0;
 
 /** What one island did in the last tick, for the interface and for tests. */
 export interface IslandReport {
@@ -76,6 +81,7 @@ export class Grid {
       chargeKwTicks: this.types[type]!.store?.startKwTicks ?? 0,
       storeEmpty: false,
       hacked: 0,
+      outside: joinedTo.length === 0 && worksAlone(this.types[type]!),
     });
     for (const other of joinedTo) this.cables.push([other, id]);
   }
@@ -123,12 +129,25 @@ export class Grid {
     return n !== undefined && !n.dark && !n.shed && n.hacked === 0;
   }
 
+  /** Whether a building has never been part of the grid, or is no longer. It is neither a blackout nor a shortage. */
+  standsAlone(n: GridNode): boolean {
+    return n.outside && !this.cables.some((c) => c.includes(n.id));
+  }
+
   step(input: GridInput): void {
     this.last = input;
     for (const n of this.nodes) if (n.hacked > 0) n.hacked--;
     const reports: IslandReport[] = [];
     const timers: Record<string, number> = {};
     for (const island of this.connected()) {
+      const first = island[0]!;
+      if (this.standsAlone(first)) {
+        // Switched off rather than dark, so a hub that reaches it later takes it in like any other load.
+        first.dark = false;
+        first.shed = true;
+        first.milliHz = this.rules.restartMilliHz;
+        continue;
+      }
       const able = this.restart(island, input);
       const dark = island.filter((n) => n.dark);
       const live = island.filter((n) => !n.dark);

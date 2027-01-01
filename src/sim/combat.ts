@@ -1,5 +1,6 @@
 // Who shoots at whom, and what units do while they fight.
-import { distance, permille } from './int.ts';
+import { workingSpeed } from './construction.ts';
+import { distance, floorDiv, permille } from './int.ts';
 import { moveTowards, startMoving } from './movement.ts';
 import type { Armour, PlayerId, Weapon } from './types.ts';
 import type { Building, Unit, World } from './world.ts';
@@ -84,7 +85,8 @@ export function stepDefences(world: World): void {
     const { weapon } = type;
     if (!weapon || !b.done) continue;
     if (b.cooldown > 0) b.cooldown--;
-    if (type.load && !world.players[b.owner].grid.powered(b.id)) continue;
+    const speed = workingSpeed(world, b);
+    if (speed === 0) continue;
     const at = world.middle(b);
     let target = find(world, b.focus);
     if (!target || !canSee(world, b.owner, target) || gapTo(world, at.x, at.y, target) > reachOf(world, at.x, at.y, target, weapon)) {
@@ -97,7 +99,7 @@ export function stepDefences(world: World): void {
       }
     }
     if (!target || b.cooldown > 0) continue;
-    b.cooldown = weapon.cooldownTicks;
+    b.cooldown = floorDiv(weapon.cooldownTicks * 1000, speed);
     shoot(world, { id: b.id, ...at }, b.owner, weapon, target, false);
   }
 }
