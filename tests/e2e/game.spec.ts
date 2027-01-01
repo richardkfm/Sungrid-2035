@@ -225,30 +225,26 @@ test('keys as in C&C: groups, camera places, selecting alike, repair and sell', 
   expect(errors).toEqual([]);
 });
 
-test('a match opens with a glide over the valley, and the first click only ends it', async ({ page }) => {
+test('a match opens with the printed town, and nobody plays until the camera has arrived or a click skips it', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  const errors = await open(page, 'seed=5');
-  const rig = () => page.evaluate(() => {
-    const { gliding, target, goal } = window.sungrid.scene.rig;
-    return { gliding, distance: target.distance, goal: { ...goal } };
-  });
-  const first = await rig();
-  expect(first.gliding).toBe(true);
-  expect(first.distance).toBeGreaterThan(first.goal.distance + 5);
-  const box = (await page.locator('canvas.world').boundingBox())!;
-  const click = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await page.evaluate(() => {
+  const errors = await open(page, 'seed=5', 'low', '.print');
+  const look = () => page.evaluate(() => {
     const { game, scene } = window.sungrid;
-    const { x, z } = scene.placeOf(game.ownBuildings.find((b) => b.type === 'headquarters')!);
-    scene.rig.lookAt(x, z, true);
-    scene.rig.glide();
+    return { gliding: scene.rig.gliding, tick: game.view!.tick, selected: game.selected.size };
   });
-  await click();
-  expect((await rig()).gliding).toBe(false);
-  expect(await page.evaluate(() => window.sungrid.game.selected.size)).toBe(0);
-  await page.waitForFunction(() => Math.abs(window.sungrid.scene.rig.target.distance - window.sungrid.scene.rig.goal.distance) < 1);
-  await click();
-  await expect(page.locator('.chosen')).toContainText('Headquarters');
+  await expect(page.locator('.hud')).toBeHidden();
+  const box = (await page.locator('canvas.world').boundingBox())!;
+  expect(box.width).toBe(1000);
+  await page.waitForFunction(() => window.sungrid.scene.rig.print === 0);
+  await expect(page.locator('.print')).toBeHidden();
+  expect(await look()).toEqual({ gliding: true, tick: 0, selected: 0 });
+  await page.mouse.click(box.width / 2, box.height / 2);
+  expect(await look()).toMatchObject({ gliding: false, selected: 0 });
+  await expect(page.locator('.hud')).toBeVisible();
+  await page.waitForFunction(() => window.sungrid.game.view!.tick > 3);
+  // From here on the match is like any other.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.menu')).toContainText('Paused');
   expect(errors).toEqual([]);
 });
 

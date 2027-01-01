@@ -14,6 +14,7 @@ OUT = HERE.parents[1] / 'src/ui/prints'
 INK, PAPER = (24, 26, 32), (233, 230, 223)
 # name: ink, part of the photo (left, top, right, bottom), width, distance of two lines
 PRINTS = {
+    # The same part stands in TOWN in src/render/camera.ts, so that the print lies exactly over the real town.
     'town': (INK, (0.18, 0.2, 0.82, 1), 1840, 9),
     'consortium': (INK, (0, 0.12, 1, 0.95), 1600, 8),
     'assembly': (PAPER, (0, 0, 1, 1), 1440, 8),
