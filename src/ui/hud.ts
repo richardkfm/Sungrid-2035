@@ -73,7 +73,8 @@ export class Hud {
   private chosenKey = '';
   /** Parts of the selection panel that change all the time. They are written in place, so no click gets lost. */
   private live: { facts: HTMLElement; health: HTMLElement; training: HTMLElement | undefined } | undefined;
-  private refusal = { text: '', until: 0 };
+  /** Why something did not work. The time it stays begins when it is shown, or a page that hangs for a moment would swallow it. */
+  private refusal: { text: string; until: number | undefined } = { text: '', until: 0 };
   private shownCredits = 0;
   /** Why the building in hand cannot stand under the pointer. */
   placeProblem: string | undefined;
@@ -158,6 +159,7 @@ export class Hud {
     for (const row of Object.values(this.panels)) row.scrollLeft = 0;
     this.feed.replaceChildren();
     this.shownCredits = 0;
+    this.refusal = { text: '', until: 0 };
     this.earnings = [];
     this.dockOpen = false;
     this.look(undefined);
@@ -179,7 +181,7 @@ export class Hud {
   }
 
   refuse(why: string): void {
-    this.refusal = { text: why, until: performance.now() + 1800 };
+    this.refusal = { text: why, until: undefined };
     this.sound.refuse(why);
   }
 
@@ -229,6 +231,7 @@ export class Hud {
     this.placeButton.hidden = !placing;
     this.placeButton.disabled = this.placeProblem !== undefined;
     this.mode.hidden = false;
+    this.refusal.until ??= performance.now() + 1800;
     if (performance.now() < this.refusal.until) this.showMode(this.refusal.text, true);
     else if (placing && this.placeProblem) this.showMode(`${nameOf(placing)}: ${this.placeProblem}`, true);
     else if (placing && !this.placeJoins) this.showMode(`${nameOf(placing)}: no cable reaches this place, it will not join your grid`, true);

@@ -213,6 +213,16 @@ test('keys as in C&C: groups, camera places, selecting alike, repair and sell', 
   await click('headquarters');
   await expect(page.locator('.mode')).toContainText('Nothing to repair');
   await page.keyboard.press('l');
+  // The page hangs for longer than a message stays. It has to be seen all the same.
+  await page.evaluate(() => {
+    const { game } = window.sungrid;
+    const tell = game.onRefused!;
+    game.onRefused = (why) => {
+      game.onRefused = tell;
+      tell(why);
+      for (const since = performance.now(); performance.now() - since < 2200;);
+    };
+  });
   await click('headquarters');
   await expect(page.locator('.mode')).toContainText('cannot be sold');
   await click('solarField');
