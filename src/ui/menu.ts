@@ -9,7 +9,9 @@ import type { PlayerView } from '../sim/view.ts';
 import mark from './brand/mark.svg';
 import { el, setText, storage } from './dom.ts';
 import { icon } from './icons.ts';
+import assemblyNetherlands from './prints/assembly-netherlands.webp';
 import assembly from './prints/assembly.webp';
+import consortiumNetherlands from './prints/consortium-netherlands.webp';
 import consortium from './prints/consortium.webp';
 import { MAP_IDS, PLACES, TOWN_PRINTS, TownPicker } from './towns.ts';
 import { clock } from './words.ts';
@@ -34,8 +36,11 @@ export interface Settings {
   name: string;
 }
 
-/** Line prints of the two sides, made by tools/prints. */
-const POSTERS: Record<FactionId, string> = { consortium, assembly };
+/** Line prints of a base of each side on each map, made by tools/prints. */
+const POSTERS: Record<MapId, Record<FactionId, string>> = {
+  italy: { consortium, assembly },
+  netherlands: { consortium: consortiumNetherlands, assembly: assemblyNetherlands },
+};
 const LOCKDOWN_SECONDS = rules.match.lockdown.ticks / rules.match.ticksPerSecond;
 const KEY = 'sungrid.settings';
 // The guide was once turned off under a key of its own. Whoever did that keeps it off.
@@ -150,8 +155,20 @@ export class Menu {
       tell();
     };
     const posters = choice('posters', 'You lead', Object.keys(rules.factions) as FactionId[], (id) => rules.factions[id].name, this.settings.faction, (faction) => keep({ faction }));
-    [...posters.querySelectorAll('button')].forEach((b, i) => b.prepend(el('img', { src: Object.values(POSTERS)[i]!, alt: '' })));
-    const options = this.optionChoice(this.settings.options, (chosen) => keep({ options: chosen }));
+    const prints = (Object.keys(rules.factions) as FactionId[]).map((id, i) => {
+      const print = el('img', { alt: '' });
+      posters.querySelectorAll('button')[i]!.prepend(print);
+      return { id, print };
+    });
+    const hang = (map: MapId) => {
+      posters.dataset.map = map;
+      for (const { id, print } of prints) print.src = POSTERS[map][id];
+    };
+    hang(this.settings.options.map);
+    const options = this.optionChoice(this.settings.options, (chosen) => {
+      if (chosen.map !== this.settings.options.map) hang(chosen.map);
+      keep({ options: chosen });
+    });
     options.prepend(choice('level', 'Opponent', Object.keys(levels) as LevelId[], (id) => levels[id].name, this.settings.level, (level) => keep({ level })));
     const start = this.go('Start match', async () => {
       start.disabled = true;

@@ -496,6 +496,14 @@ test('a swipe over the town changes the map, and the match is played there', asy
   await expect(place).toContainText('The Netherlands');
   await press(page, 'New match');
   await expect(page.getByRole('radio', { name: 'Netherlands' })).toBeChecked();
+  // The posters of both sides show the chosen map, also when it is changed here.
+  const posters = () => page.locator('.posters img').evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src));
+  const dutch = await posters();
+  for (const src of dutch) expect(src).toContain('netherlands');
+  await page.getByRole('radio', { name: 'Italy' }).dispatchEvent('click');
+  for (const src of await posters()) expect(src).not.toContain('netherlands');
+  await page.getByRole('radio', { name: 'Netherlands' }).dispatchEvent('click');
+  expect(await posters()).toEqual(dutch);
   await press(page, 'Start match');
   await page.waitForFunction(() => window.sungrid.game.view !== undefined);
   expect(await page.evaluate(() => window.sungrid.game.land.country)).toBe('nl');

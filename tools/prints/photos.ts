@@ -19,6 +19,8 @@ const PHOTOS: { name: string; map?: MapId; seed: number; width: number; height: 
   { name: 'netherlands', map: 'netherlands', seed: 7, ...TOWNS.netherlands },
   { name: 'consortium', seed: 21, width: 1600, height: 1200, from: [-196, 40, 268], to: [-136, 20, 110], angle: 38 },
   { name: 'assembly', seed: 7, width: 1440, height: 1200, from: [246, 40, -70], to: [120, 14, -190], angle: 34 },
+  { name: 'consortium-netherlands', map: 'netherlands', seed: 21, width: 1600, height: 1200, from: [-176, 27, 330], to: [-217, 17, 110], angle: 24 },
+  { name: 'assembly-netherlands', map: 'netherlands', seed: 7, width: 1440, height: 1200, from: [262, 32, -66], to: [150, 15, -230], angle: 28 },
 ];
 /** Eleven minutes, when both bases have grown. */
 const TICKS = 6500;

@@ -448,6 +448,8 @@ button:disabled { opacity: 0.45; cursor: default }
 .setup .posters [aria-checked='true'] { flex-grow: 2; font-size: calc(140 * var(--u)) }
 .setup .posters img { --from: calc(190 * var(--u)); position: absolute; z-index: -1; left: 0; top: var(--from); width: 100%; height: calc(100% - var(--from)); object-fit: cover; object-position: 38% 0 }
 .setup .posters button:last-of-type img { object-position: 55% 0 }
+/* Keeps the church in the picture where the poster is narrow. */
+.setup .posters[data-map='netherlands'] button:first-of-type img { object-position: 72% 0 }
 .setup .posters button:focus-visible { outline-offset: -8px; outline-color: currentColor }
 .setup .about { min-height: 2.5em; margin: calc(20 * var(--u)) 0 calc(12 * var(--u)); max-width: 62em; font-size: max(16px, 21 * var(--u)); line-height: 1.25; letter-spacing: -0.01em }
 .options { display: flex; justify-content: space-between; gap: calc(28 * var(--u)) }

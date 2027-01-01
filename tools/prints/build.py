@@ -7,7 +7,7 @@ as thick as the picture is dark there, and the sky stays empty, so a sun can sta
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / 'src/ui/prints'
@@ -19,14 +19,19 @@ PRINTS = {
     'netherlands': (INK, (0.18, 0.2, 0.82, 1), 1840, 9),
     'consortium': (INK, (0, 0.12, 1, 0.95), 1600, 8),
     'assembly': (PAPER, (0, 0, 1, 1), 1440, 8),
+    'consortium-netherlands': (INK, (0, 0.27, 1, 1), 1600, 8),
+    'assembly-netherlands': (PAPER, (0, 0.17, 1, 1), 1440, 8),
 }
 THINNEST, THICKEST = 0.04, 0.93
 
 
 def sky(photo):
-    """1 where the colour of the top left corner reaches down without a break."""
+    """1 where the colour of the top left corner reaches without a break, also around a blade or a sail."""
     away = np.abs(photo - photo[5, 5]).max(2)
-    return np.clip(1 - (away - 3) / 14, 0, 1) * np.minimum.accumulate((away < 26).astype(float), axis=0)
+    # Filling needs a copy: a picture made from an array cannot be written to.
+    reached = Image.fromarray((away < 26).astype('uint8')).copy()
+    ImageDraw.floodfill(reached, (5, 5), 2)
+    return np.clip(1 - (away - 3) / 14, 0, 1) * (np.asarray(reached) == 2)
 
 
 def lines(photo, part, width, pitch):
