@@ -99,6 +99,7 @@ async function run(): Promise<void> {
     const [x, y] = italy.starts[0]!.map((v) => (side === 1 ? v : italy.size - v)) as [number, number];
     Object.assign(scene.rig.goal, { distance: 165, yaw: 0 });
     scene.rig.lookAt(toScene((x + 3 * side) * CELL_CM), toScene(y * CELL_CM), true);
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) scene.rig.glide();
     sound.calm(false);
     menu.hide();
     back.arm();

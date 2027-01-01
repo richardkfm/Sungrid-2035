@@ -60,6 +60,8 @@ export class Controls {
   /** The building a place was last looked for, so that a finger gets one offered once. */
   private offered: string | undefined;
   private lastDigit = { at: 0, key: '' };
+  /** The button or finger that is down ended the glide at the start of a match, and does nothing else on the map. */
+  private skips = false;
   /** Camera places the player saved, by key. */
   private readonly places = new Map<string, { x: number; z: number; distance: number; yaw: number }>();
 
@@ -76,9 +78,11 @@ export class Controls {
       this.touch = e.pointerType !== 'mouse';
       if (this.touch) this.mouse.inside = false;
       document.body.classList.toggle('touch', this.touch);
+      this.skips = scene.rig.gliding;
+      scene.rig.arrive();
     }, { capture: true });
     new Touch(canvas, {
-      ready: () => !this.blocked,
+      ready: () => !this.blocked && !this.skips,
       hold: (x, y) => this.onGhost(x, y),
       tap: (x, y) => this.tap(x, y),
       drag: (ax, ay, bx, by, held) => {
@@ -99,9 +103,14 @@ export class Controls {
     document.addEventListener('pointerleave', () => (this.mouse.inside = false));
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      if (!this.blocked) scene.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0024));
+      if (this.blocked) return;
+      scene.rig.arrive();
+      scene.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0024));
     }, { passive: false });
-    window.addEventListener('keydown', (e) => this.key(e));
+    window.addEventListener('keydown', (e) => {
+      scene.rig.arrive();
+      this.key(e);
+    });
     window.addEventListener('keyup', (e) => {
       this.held.delete(e.code);
       if (e.code === 'Space') this.endSpace();
@@ -145,7 +154,7 @@ export class Controls {
     const { rig } = this.scene;
     const speed = rig.goal.distance * 0.85 * seconds;
     const at = this.mouse;
-    const edge = this.edgeScroll && at.inside && !this.drag && !this.space?.used;
+    const edge = this.edgeScroll && !rig.gliding && at.inside && !this.drag && !this.space?.used;
     const go = (key: string, close: boolean) => (this.held.has(key) || (edge && close) ? speed : 0);
     rig.pan(
       go('ArrowRight', at.x >= window.innerWidth - EDGE_PIXELS) - go('ArrowLeft', at.x <= EDGE_PIXELS - 1),
@@ -271,7 +280,7 @@ export class Controls {
   }
 
   private down(e: PointerEvent): void {
-    if (this.blocked || e.pointerType !== 'mouse') return;
+    if (this.blocked || this.skips || e.pointerType !== 'mouse') return;
     this.canvas.setPointerCapture(e.pointerId);
     this.drag = { x: e.clientX, y: e.clientY, button: e.button, at: performance.now(), moved: false, scrolls: false, grabs: this.space !== undefined };
     if (this.space) this.space.used = true;

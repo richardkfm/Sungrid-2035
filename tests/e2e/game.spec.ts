@@ -225,6 +225,33 @@ test('keys as in C&C: groups, camera places, selecting alike, repair and sell', 
   expect(errors).toEqual([]);
 });
 
+test('a match opens with a glide over the valley, and the first click only ends it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const errors = await open(page, 'seed=5');
+  const rig = () => page.evaluate(() => {
+    const { gliding, target, goal } = window.sungrid.scene.rig;
+    return { gliding, distance: target.distance, goal: { ...goal } };
+  });
+  const first = await rig();
+  expect(first.gliding).toBe(true);
+  expect(first.distance).toBeGreaterThan(first.goal.distance + 5);
+  const box = (await page.locator('canvas.world').boundingBox())!;
+  const click = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => {
+    const { game, scene } = window.sungrid;
+    const { x, z } = scene.placeOf(game.ownBuildings.find((b) => b.type === 'headquarters')!);
+    scene.rig.lookAt(x, z, true);
+    scene.rig.glide();
+  });
+  await click();
+  expect((await rig()).gliding).toBe(false);
+  expect(await page.evaluate(() => window.sungrid.game.selected.size)).toBe(0);
+  await page.waitForFunction(() => Math.abs(window.sungrid.scene.rig.target.distance - window.sungrid.scene.rig.goal.distance) < 1);
+  await click();
+  await expect(page.locator('.chosen')).toContainText('Headquarters');
+  expect(errors).toEqual([]);
+});
+
 test('mouse: a click selects the Headquarters and a right click sends the buggy', async ({ page }) => {
   const errors = await open(page, 'seed=5');
   const at = (id: number) => page.evaluate((i) => window.sungrid.scene.screenOf(i), id);
