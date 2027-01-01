@@ -76,6 +76,7 @@
   },
   "tanker": {
     "name": "Tanker", "about": "Carries oil from an outpost to a Gas Plant. Replaced for free if lost.",
+    "onGas": { "name": "Tanker", "about": "Carries gas from a Fracking Site to a Gas Plant. Replaced for free if lost." },
     "credits": 0, "buildTicks": 1, "hp": 420, "armour": "light", "speedCm": 95, "radiusCm": 260, "sightCm": 2200, "move": "wheels"
   }
 }

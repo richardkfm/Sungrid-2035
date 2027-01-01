@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { expect, test } from 'vitest';
-import { CameraRig, LENS, tiltAt, TOWN, townFrame } from '../../src/render/camera.ts';
+import type { MapId } from '../../src/data/index.ts';
+import { CameraRig, LENS, tiltAt, townFrame, TOWNS } from '../../src/render/camera.ts';
 
 const flat = () => 0;
 /** How far the camera looks down, in degrees. */
@@ -11,8 +12,9 @@ const down = (rig: CameraRig) => {
 const run = (rig: CameraRig, seconds: number) => {
   for (let i = 0; i < seconds * 30; i++) rig.step(1 / 30);
 };
-const ready = () => {
-  const rig = new CameraRig(flat, 512);
+const ready = (map: MapId = 'italy') => {
+  const rig = new CameraRig(flat);
+  rig.useMap(512, TOWNS[map]);
   Object.assign(rig.goal, { distance: 165, yaw: 0 });
   rig.lookAt(-100, 100, true);
   return rig;
@@ -28,19 +30,21 @@ test('the horizon stays out of the picture, also through the wide lens of an upr
   for (const lens of [LENS, LENS * 1.5]) for (let d = 48; d <= 250; d++) expect(tiltAt(d, lens) - lens / 2).toBeGreaterThanOrEqual(13.5);
 });
 
-test('a match opens with the real town exactly behind its print, on every screen', () => {
-  const photo = new THREE.PerspectiveCamera(TOWN.angle, TOWN.width / TOWN.height, 1, 1400);
-  photo.position.set(...TOWN.from);
-  photo.lookAt(...TOWN.to);
+test.each(Object.keys(TOWNS) as MapId[])('a match in %s opens with the real town exactly behind its print, on every screen', (map) => {
+  const town = TOWNS[map];
+  const middle = town.square;
+  const photo = new THREE.PerspectiveCamera(town.angle, town.width / town.height, 1, 1400);
+  photo.position.set(...town.from);
+  photo.lookAt(...town.to);
   photo.updateMatrixWorld();
-  const [left, top, right, bottom] = TOWN.part;
+  const [left, top, right, bottom] = town.part;
   for (const [width, height] of [[1600, 900], [1920, 823], [1024, 768], [393, 760], [844, 390]] as const) {
-    const rig = ready();
+    const rig = ready(map);
     rig.fit(width, height);
     rig.glide(8, 312);
     rig.step(1 / 30);
-    const frame = townFrame(width, height);
-    for (const place of [[-60, 65, -396], [-140, 40, -350], [20, 20, -320], [-20, 5, -150]] as const) {
+    const frame = townFrame(town, width, height);
+    for (const place of [[middle.x, 65, middle.z], [middle.x - 80, 40, middle.z + 46], [middle.x + 80, 20, middle.z + 76]] as const) {
       const inPhoto = new THREE.Vector3(...place).project(photo);
       const inGame = new THREE.Vector3(...place).project(rig.camera);
       const x = ((inPhoto.x + 1) / 2 - left) / (right - left);
@@ -98,7 +102,8 @@ test('the opening can be skipped at any time', () => {
 });
 
 test('the camera stays above a hill behind it', () => {
-  const rig = new CameraRig((_, z) => (z > 20 ? 40 : 0), 512);
+  const rig = new CameraRig((_, z) => (z > 20 ? 40 : 0));
+  rig.useMap(512, TOWNS.italy);
   rig.goal.distance = 48;
   rig.lookAt(0, 0, true);
   rig.step(1 / 30);

@@ -1,0 +1,34 @@
+{
+  "about": "Two normal computers in the Netherlands, with bridges and gas.",
+  "map": "netherlands",
+  "seed": 4,
+  "sides": [
+    "normal",
+    "normal"
+  ],
+  "factions": [
+    "consortium",
+    "assembly"
+  ],
+  "timeline": [],
+  "ticks": 9000,
+  "hashes": [
+    "2ecfd881 4eb06f80 c77a1011",
+    "7ed97589 db7cfa26 b4bdd7e8",
+    "58435c64 1dcdae b4bdd7e8",
+    "a3c85921 d75c5d75 4a63705e",
+    "27511290 8253dc0f 1056ca46",
+    "dc396418 e519ed6a a82a31f3",
+    "0ecdef8c 7a95faff 52d27594",
+    "c06de52b 860c5ba9 10f8bf21",
+    "16a4d69f d9148883 1c52b289",
+    "bef65188 6086cf53 8bf30791",
+    "01026bb2 7d38d22f b258cc09",
+    "b01ac6b8 f7a61a14 98ef2578",
+    "1f938118 f7344016 c8074b8d",
+    "39f195a5 7c12defa bbc69652",
+    "d9ca5d84 786ce811 1be575f4",
+    "d9ca5d84 786ce811 1be575f4"
+  ],
+  "result": null
+}

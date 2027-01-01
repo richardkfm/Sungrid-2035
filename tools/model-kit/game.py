@@ -11,10 +11,10 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 from kit import *
 from mathutils.bvhtree import BVHTree
-import buildings, land, units
+import buildings, dutch, land, units
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
-KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13, 'seam': 14, 'clad': 15, 'pane': 16, 'asphalt': 17, 'armour': 18, 'cloth': 19}
+KIND = {'': 0, 'panel': 1, 'pv': 2, 'brick': 3, 'tile': 4, 'timber': 5, 'camo': 6, 'leaf': 7, 'grain': 8, 'team': 10, 'track': 11, 'paint': 12, 'teamPaint': 13, 'seam': 14, 'clad': 15, 'pane': 16, 'asphalt': 17, 'armour': 18, 'cloth': 19, 'bricks': 20}
 GRAIN = {'gravel', 'gravelR', 'sedum', 'soil', 'sand', 'canvas'}
 UNIT = 500  # position steps per metre
 
@@ -154,6 +154,10 @@ def export(name, p, scale=1., limit=5., ground=True, smooth_paint=False):
     index[name] = {'v': vo, 'n': len(table), 'i': io, 'k': len(tris), 'lo': [round(x, 2) for x in lo], 'hi': [round(x, 2) for x in hi], **({'a': mo} if parts else {})}
     print(f'{name:12} {len(tris) // 3:6} triangles {len(table):6} vertices  {[round(b - a, 1) for a, b in zip(lo, hi)]}')
 
+def save(name):
+    open(os.path.join(OUT, name + '.bin'), 'wb').write(blob); json.dump({'unit': UNIT, 'stride': 20, 'models': index}, open(os.path.join(OUT, name + '.json'), 'w'), separators=(',', ':'))
+    print(name, 'bytes', len(blob)); blob.clear(); index.clear()
+
 if __name__ == '__main__':
     R.seed(5)
     for n, f in (('headquarters', 'headquarters'), ('switchyard', 'switchyard'), ('solarField', 'solar_field'), ('batteryHall', 'battery_hall'), ('hydrogenPlant', 'hydrogen_plant'), ('gasPlant', 'gas_plant'), ('fuelOutpost', 'fuel_outpost'), ('pipeline', 'pipeline'), ('vehicleWorks', 'vehicle_works'), ('barracks', 'barracks'), ('salvageYard', 'salvage_yard'), ('dronePad', 'drone_pad'), ('gunTurret', 'turret_base'), ('laser', 'laser_base')): export(n, getattr(buildings, f)(), limit=3., smooth_paint=True)
@@ -177,5 +181,8 @@ if __name__ == '__main__':
     for n, f, k in (('jammer', units.carrier_hull, 1.1), ('jammerTop', units.jammer_top, 1.1), ('railTank', units.rail_tank_hull, 1.35), ('railTankTop', units.rail_tank_top, 1.35), ('swarmTruck', units.swarm_truck, 1.05), ('swarmDrone', units.swarm_drone, 1.7)): export(n, f(), k, ground=False, smooth_paint=True)
     export('swarmHangar', buildings.swarm_hangar(), limit=3., smooth_paint=True); export('swarm', units.swarm_drone('ceram', True), 1.3, ground=False, smooth_paint=True)
     export('sensorMast', buildings.sensor_mast(), limit=3., smooth_paint=True); export('batteryTruck', units.battery_truck(), 1.05, ground=False, smooth_paint=True); export('batteryTruckTop', units.battery_truck_top(), 1.05, ground=False, smooth_paint=True)
-    open(os.path.join(OUT, 'models.bin'), 'wb').write(blob); json.dump({'unit': UNIT, 'stride': 20, 'models': index}, open(os.path.join(OUT, 'models.json'), 'w'), separators=(',', ':'))
-    print('bytes', len(blob))
+    save('models')
+    # What only one map has comes with that map.
+    dutch.palette(); [export(n, f(), 1, limit) for n, (f, limit) in dutch.MODELS.items()]
+    export('gasWell', dutch.gas_source(), limit=3., smooth_paint=True); export('frackingSite', dutch.fracking_site(), limit=3., smooth_paint=True)
+    save('netherlands-models')

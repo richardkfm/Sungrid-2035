@@ -1,18 +1,18 @@
 // The 3D picture of a match. It gets the player's view ten times a second and draws smooth movement in between.
 import * as THREE from 'three';
-import { italy, rules } from '../data/index.ts';
+import { maps, rules, type MapId } from '../data/index.ts';
 import { worksAlone } from '../sim/grid.ts';
 import { windPermille } from '../sim/surroundings.ts';
-import { CELL_CM } from '../sim/types.ts';
+import { CELL_CM, type MapData } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { GameEvent } from '../sim/world.ts';
-import type { Assets } from './assets.ts';
-import { CameraRig } from './camera.ts';
+import type { Assets, Ground } from './assets.ts';
+import { CameraRig, TOWNS } from './camera.ts';
 import { Crowd, PLAIN, type Info } from './crowd.ts';
 import { Effects, spread } from './effects.ts';
 import { FLOCK, cellOf, driftOf, flockOf, type Spot } from './flock.ts';
 import { Markers, Ribbons, circle, type Ribbon } from './markers.ts';
-import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, sharedUniforms, type Shared } from './materials.ts';
+import { ghostMaterial, groundMaterial, modelDepthMaterial, modelMaterial, sharedUniforms, waterMaterial, type Shared } from './materials.ts';
 import { CLOCK, ease, follow, followTurn, recoil, settle, tiltFor, type Follower, type Pose, type Springs } from './rig.ts';
 import { Life } from './life.ts';
 import { Pace } from './pace.ts';
@@ -145,7 +145,8 @@ const SUNNY = new THREE.Color(0xffe2b8);
 const BLUE_SKY = new THREE.Color(0xb4cdf0);
 const OVERCAST = new THREE.Color(0x93a7bb);
 const METRE = 100;
-const HALF = (italy.size * CELL_CM) / METRE / 2;
+/** Half the side of the map that is shown, in metres. */
+let half = 0;
 const FLIGHT = 17;
 /** Pictures lag one simulation step behind, so there is always a next position to move to. */
 const STEP_MS = 1000 / rules.match.ticksPerSecond;
@@ -162,11 +163,14 @@ const TRACK_HALF = 1.7;
 const TRACKED = new Set(['tank', 'railTank']);
 /** A Raider lifts its launcher to fire over its cabin. */
 const LAUNCHER_UP = 0.3;
+/** Models that look different on a map with gas instead of oil. */
+const OIL_LOOKS = new Map<string, string>();
+const GAS_LOOKS = new Map([['fuelOutpost', 'frackingSite'], ['well', 'gasWell']]);
 const BODY_MS = 3200;
 const COLLAPSE_MS = 1500;
 
-export const toScene = (cm: number): number => cm / METRE - HALF;
-export const toMap = (metres: number): number => Math.round((metres + HALF) * METRE);
+export const toScene = (cm: number): number => cm / METRE - half;
+export const toMap = (metres: number): number => Math.round((metres + half) * METRE);
 
 /** The part of a picture that holds what stands in front of the plain backdrop, with a little room around it: x, y, width, height. Thin things like aerials do not count. */
 function frameOf({ data, width, height }: ImageData, shape: number): [number, number, number, number] {
@@ -190,7 +194,7 @@ export class GameScene {
   private readonly scene = new THREE.Scene();
   private readonly assets: Assets;
   private readonly shared: Shared;
-  private readonly wear = new Wear();
+  private wear = new Wear(1);
   private readonly crowd: Crowd;
   private readonly effects: Effects;
   private readonly markers = new Markers();
@@ -200,14 +204,20 @@ export class GameScene {
   private readonly ghost = new THREE.Mesh(new THREE.BufferGeometry(), ghostMaterial());
   private readonly sun = new THREE.DirectionalLight(SUNNY, SUNSHINE);
   private readonly sky = new THREE.HemisphereLight(BLUE_SKY, 0x8a7350, SKYLIGHT);
-  private readonly fog: { texture: THREE.DataTexture; goal: Uint8Array };
+  private fog = { texture: new THREE.DataTexture(new Uint8Array(4), 1, 1), goal: new Uint8Array(0) };
+  /** The map that is shown, its ground, and what is drawn of it. */
+  private map: MapData = maps.italy;
+  private ground!: Ground;
+  private readonly land = new THREE.Group();
+  /** Seconds that the windmills have turned. */
+  private breeze = 0;
   private readonly actors = new Map<number, Actor>();
   private readonly fallen: { type: string; x: number; y: number; z: number; turn: number; phase: number; team: number; at: number }[] = [];
   private readonly ruins: { type: string; x: number; y: number; z: number; team: number; leanX: number; leanZ: number; at: number }[] = [];
   /** Destroyed vehicles, workers and birds, and the marks of wheels: only for the eye. */
   private readonly wrecks = new Wrecks((x, z) => this.heightAt(x, z));
   private readonly trails = new Trails((x, z) => this.heightAt(x, z));
-  private readonly life: Life;
+  private life!: Life;
   /** The last state of units that are gone since the last tick. */
   private readonly gone = new Map<number, Actor>();
   /** Where hulls came to rest, by the scrap that is left of them. */
@@ -246,29 +256,20 @@ export class GameScene {
     useOwnTones(this.renderer);
     this.renderer.info.autoReset = false;
     this.pace = new Pace(mostPixels(quality, window.devicePixelRatio, window.screen.width, window.screen.height));
-    const cells = italy.size * italy.size;
-    const texture = new THREE.DataTexture(new Uint8Array(cells).fill(255), italy.size, italy.size, THREE.RedFormat);
-    texture.magFilter = texture.minFilter = THREE.LinearFilter;
-    texture.unpackAlignment = 1;
-    texture.needsUpdate = true;
-    this.fog = { texture, goal: new Uint8Array(cells).fill(255) };
-    if (this.quality.physical) assets.ground.near.anisotropy = assets.ground.far.anisotropy = 8;
-    else assets.surfaces.anisotropy = 1;
-    this.shared = sharedUniforms(HALF * 2, texture, assets.surfaces, this.wear.texture);
+    if (!this.quality.physical) assets.surfaces.anisotropy = 1;
+    this.shared = sharedUniforms(assets.surfaces);
     this.crowd = new Crowd(assets, modelMaterial(this.shared, this.quality.physical), modelDepthMaterial(this.shared));
     this.effects = new Effects(this.shared.uNoise.value);
     this.effects.amount = this.quality.smoke;
     this.cables = new Ribbons(this.shared.uTime, 0.55, true);
     this.lines = new Ribbons(this.shared.uTime, 0.22, false);
-    const trees = Object.entries(assets.ground.props).filter(([name]) => /^(olive|pine|cypress)/.test(name)).flatMap(([, places]) => places);
-    this.life = new Life((x, z) => this.heightAt(x, z), (b) => this.placeOf(b), trees.map(([x, z]) => [x - HALF, z - HALF]));
-    this.rig = new CameraRig((x, z) => this.heightAt(x, z), HALF * 2);
+    this.rig = new CameraRig((x, z) => this.heightAt(x, z));
     this.ghost.visible = false;
     this.scene.background = new THREE.Color(HAZE);
     // Only far away, where the ground ends. The usual camera never gets there.
     this.scene.fog = new THREE.Fog(HAZE, ...USUAL_AIR);
     if (this.quality.physical) this.scene.environment = this.skyLight();
-    this.scene.add(this.groundMesh(), this.crowd.group, this.trails.mesh, this.effects.group, this.markers.group, this.cables.mesh, this.lines.mesh, this.pipes, this.ghost, this.sky, this.sun, this.sun.target);
+    this.scene.add(this.land, this.crowd.group, this.trails.mesh, this.effects.group, this.markers.group, this.cables.mesh, this.lines.mesh, this.pipes, this.ghost, this.sky, this.sun, this.sun.target);
     this.renderer.shadowMap.enabled = this.quality.shadows > 0;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
@@ -276,6 +277,41 @@ export class GameScene {
     this.sun.shadow.mapSize.setScalar(this.quality.shadows || 16);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.12;
+  }
+
+  /** Shows another map. What stood on the one before is gone. */
+  useMap(id: MapId, ground: Ground): void {
+    if (this.ground === ground) return;
+    this.map = maps[id];
+    half = (this.map.size * CELL_CM) / METRE / 2;
+    for (const child of [...this.land.children] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+      this.land.remove(child);
+      child.geometry.dispose();
+      child.material.dispose();
+    }
+    // They stay in memory, but not on the graphics card.
+    if (this.ground) for (const old of [this.ground.near, this.ground.far, this.ground.cover]) old.dispose();
+    this.ground = ground;
+    if (this.quality.physical) ground.near.anisotropy = ground.far.anisotropy = 8;
+    this.assets.looks = this.map.fuel === 'gas' ? GAS_LOOKS : OIL_LOOKS;
+    for (const old of [this.fog.texture, this.wear.texture]) old.dispose();
+    const cells = this.map.size * this.map.size;
+    const texture = new THREE.DataTexture(new Uint8Array(cells).fill(255), this.map.size, this.map.size, THREE.RedFormat);
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    texture.unpackAlignment = 1;
+    texture.needsUpdate = true;
+    this.fog = { texture, goal: new Uint8Array(cells).fill(255) };
+    this.wear = new Wear(half * 2);
+    this.shared.uFog.value = texture;
+    this.shared.uWear.value = this.wear.texture;
+    this.shared.uMapSize.value = half * 2;
+    this.land.add(this.groundMesh());
+    if (ground.water.length > 0) this.land.add(this.waterMesh());
+    const trees = Object.entries(ground.props).filter(([name]) => /^(olive|pine|cypress|elm|willow)/.test(name)).flatMap(([, places]) => places);
+    this.life = new Life((x, z) => this.heightAt(x, z), (b) => this.placeOf(b), trees.map(([x, z]) => [x - half, z - half]));
+    this.rig.useMap(half * 2, TOWNS[id]);
+    this.pipeSignature = '-';
+    this.reset();
   }
 
   /** Small pictures of buildings and units for the interface, made with the real models. */
@@ -332,10 +368,11 @@ export class GameScene {
   }
 
   heightAt(x: number, z: number): number {
-    const { origin, extent, samples, heights } = this.assets.ground;
+    const { origin, extent, samples, heights, decks } = this.ground;
+    for (const [left, top, right, bottom, high] of decks) if (x + half >= left && x + half <= right && z + half >= top && z + half <= bottom) return high;
     const step = extent / (samples - 1);
-    const gx = Math.max(0, Math.min(samples - 1.001, (x + HALF - origin) / step));
-    const gz = Math.max(0, Math.min(samples - 1.001, (z + HALF - origin) / step));
+    const gx = Math.max(0, Math.min(samples - 1.001, (x + half - origin) / step));
+    const gz = Math.max(0, Math.min(samples - 1.001, (z + half - origin) / step));
     const i = Math.floor(gz) * samples + Math.floor(gx);
     const fx = gx % 1;
     const fz = gz % 1;
@@ -354,6 +391,7 @@ export class GameScene {
     this.life.clear();
     this.earlier.clear();
     this.before = this.view = undefined;
+    this.breeze = 0;
   }
 
   update(view: PlayerView): void {
@@ -375,7 +413,7 @@ export class GameScene {
     this.wear.update(view.buildings.map((b) => {
       const [w, d] = rules.buildings[b.type]!.size;
       const { x, z } = this.placeOf(b);
-      return { id: b.id, x: x + HALF, z: z + HALF, halfWidth: w * 2, halfDepth: d * 2, done: b.done };
+      return { id: b.id, x: x + half, z: z + half, halfWidth: w * 2, halfDepth: d * 2, done: b.done };
     }));
     for (const e of view.events) this.happen(e);
   }
@@ -431,7 +469,7 @@ export class GameScene {
       at.addScaledVector(stride, at.y > this.heightAt(at.x, at.z) ? 1 : -1);
       stride.multiplyScalar(0.5);
     }
-    return { x: Math.max(-HALF, Math.min(HALF - 0.01, at.x)), z: Math.max(-HALF, Math.min(HALF - 0.01, at.z)) };
+    return { x: Math.max(-half, Math.min(half - 0.01, at.x)), z: Math.max(-half, Math.min(half - 0.01, at.z)) };
   }
 
   /** The unit or building under the pointer. Units win over the building behind them. */
@@ -478,8 +516,8 @@ export class GameScene {
 
   placeOf(b: { type: string; x: number; y: number }): { x: number; y: number; z: number } {
     const [w, d] = rules.buildings[b.type]!.size;
-    const x = (b.x + w / 2) * (CELL_CM / METRE) - HALF;
-    const z = (b.y + d / 2) * (CELL_CM / METRE) - HALF;
+    const x = (b.x + w / 2) * (CELL_CM / METRE) - half;
+    const z = (b.y + d / 2) * (CELL_CM / METRE) - half;
     return { x, y: this.heightAt(x, z), z };
   }
 
@@ -521,7 +559,7 @@ export class GameScene {
     }
     this.crowd.begin(this.rig.camera);
     this.markers.begin();
-    this.drawProps();
+    this.drawProps(seconds);
     if (this.view) this.drawView(this.view, now, seconds, highlights);
     this.drawGhost(highlights);
     this.crowd.end();
@@ -537,9 +575,11 @@ export class GameScene {
     else this.renderer.render(scene, camera);
   }
 
-  private drawProps(): void {
-    for (const [name, places] of Object.entries(this.assets.ground.props)) {
-      for (const [x, z, y, turn, scale] of places) this.crowd.add(name, x - HALF, y, z - HALF, turn, PLAIN, scale);
+  private drawProps(seconds: number): void {
+    this.breeze = (this.breeze + seconds) % CLOCK;
+    for (const [name, places] of Object.entries(this.ground.props)) {
+      // The sails of no two mills keep the same time.
+      places.forEach(([x, z, y, turn, scale], i) => this.crowd.add(name, x - half, y, z - half, turn, PLAIN, scale, 0, 0, name === 'mill' ? [(this.breeze * (4 + (i % 3))) % CLOCK, 0, 0, 0] : undefined));
     }
   }
 
@@ -557,8 +597,8 @@ export class GameScene {
       this.crowd.add(s.wreck ? 'wreck' : `scrap${s.id % 3}`, rest?.x ?? x, this.heightAt(x, z) - (1 - left) * 1.5, rest?.z ?? z, rest?.turn ?? s.id * 2.4, s.wreck ? [0, 0, 0.5, 1000] : PLAIN, s.wreck ? 0.6 + 0.4 * left : left * 1.25);
     }
     for (const o of view.oil) {
-      const x = (o.x + 0.5) * (CELL_CM / METRE) - HALF;
-      const z = (o.y + 0.5) * (CELL_CM / METRE) - HALF;
+      const x = (o.x + 0.5) * (CELL_CM / METRE) - half;
+      const z = (o.y + 0.5) * (CELL_CM / METRE) - half;
       const y = this.heightAt(x, z);
       if (!view.buildings.some((b) => rules.buildings[b.type]!.offGrid === 'well' && Math.hypot(this.placeOf(b).x - x, this.placeOf(b).z - z) < 5)) this.crowd.add('well', x, Math.max(y, ...[[-6, 0], [6, 0], [0, -6], [0, 6]].map(([i, j]) => this.heightAt(x + i!, z + j!))) + 0.2, z, 0, PLAIN);
       if (o.burning > 0 && this.crowd.inView(x, y, z, 30)) {
@@ -566,9 +606,9 @@ export class GameScene {
         if (Math.random() < seconds * 9) this.effects.smoke(x, y + 9, z, 5, 0.03, 5);
       }
     }
-    for (const c of italy.connections) {
-      const x = (c.x + 0.5) * (CELL_CM / METRE) - HALF;
-      const z = (c.y + 0.5) * (CELL_CM / METRE) - HALF;
+    for (const c of this.map.connections) {
+      const x = (c.x + 0.5) * (CELL_CM / METRE) - half;
+      const z = (c.y + 0.5) * (CELL_CM / METRE) - half;
       if (!view.buildings.some((b) => rules.buildings[b.type]!.exportKw && Math.hypot(this.placeOf(b).x - x, this.placeOf(b).z - z) < 5)) this.crowd.add('connection', x, Math.max(...[[-4, -4], [4, -4], [-4, 4], [4, 4]].map(([i, j]) => this.heightAt(x + i!, z + j!))), z, 0, PLAIN);
     }
     for (const b of view.buildings) this.drawBuilding(b, view, now, seconds, highlights);
@@ -1014,7 +1054,7 @@ export class GameScene {
         for (let i = 0; i < 5; i++) this.effects.boom(x + spread(size), y + Math.random() * 3, z + spread(size), size * 0.5, i * 0.16 + Math.random() * 0.1);
         this.effects.debris(x, y + 1, z, size);
         for (let i = 0; i < 4; i++) this.wrecks.burn(x + spread(size * 0.6), z + spread(size * 0.6), 1.6 + Math.random() * 1.6, performance.now() + 900 + i * 250, 12000 + Math.random() * 9000);
-        this.wear.burn(x + HALF, z + HALF, size * 1.5);
+        this.wear.burn(x + half, z + half, size * 1.5);
         this.rig.shake(near);
       }
       return;
@@ -1116,7 +1156,7 @@ export class GameScene {
 
   private updateFog(sight: Uint8Array): void {
     const { texture, goal } = this.fog;
-    const { size } = italy;
+    const { size } = this.map;
     const pixels = texture.image.data as Uint8Array;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
@@ -1145,8 +1185,8 @@ export class GameScene {
     }
     for (const b of routes) {
       const points = b.route.map((cell) => {
-        const x = ((cell % italy.size) + 0.5) * (CELL_CM / METRE) - HALF;
-        const z = (Math.floor(cell / italy.size) + 0.5) * (CELL_CM / METRE) - HALF;
+        const x = ((cell % this.map.size) + 0.5) * (CELL_CM / METRE) - half;
+        const z = (Math.floor(cell / this.map.size) + 0.5) * (CELL_CM / METRE) - half;
         return new THREE.Vector3(x, this.heightAt(x, z) + 0.55, z);
       });
       const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), points.length * 3, 0.42, 6);
@@ -1157,11 +1197,11 @@ export class GameScene {
   }
 
   private groundMesh(): THREE.Mesh {
-    const { samples, extent, origin, heights, near, far, cover, nearRange } = this.assets.ground;
+    const { samples, extent, origin, heights, near, far, cover, nearRange } = this.ground;
     const step = extent / (samples - 1);
     const position = new Float32Array(samples * samples * 3);
     const index = new Uint32Array((samples - 1) * (samples - 1) * 6);
-    for (let i = 0; i < samples * samples; i++) position.set([(i % samples) * step + origin - HALF, heights[i]!, Math.floor(i / samples) * step + origin - HALF], i * 3);
+    for (let i = 0; i < samples * samples; i++) position.set([(i % samples) * step + origin - half, heights[i]!, Math.floor(i / samples) * step + origin - half], i * 3);
     let k = 0;
     for (let y = 0; y < samples - 1; y++) {
       for (let x = 0; x < samples - 1; x++) {
@@ -1175,6 +1215,25 @@ export class GameScene {
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
     geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, groundMaterial(this.shared, this.quality.physical, near, far, cover, origin, extent, nearRange));
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  /** The canals: flat and still, a little below the banks. */
+  private waterMesh(): THREE.Mesh {
+    const { water } = this.ground;
+    const position = new Float32Array(water.length * 12);
+    const index: number[] = [];
+    water.forEach(([left, top, right, bottom, high], i) => {
+      position.set([left, high, top, left, high, bottom, right, high, bottom, right, high, top].map((v, k) => (k % 3 === 1 ? v : v - half)), i * 12);
+      index.push(...[0, 1, 2, 0, 2, 3].map((k) => i * 4 + k));
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, waterMaterial(this.shared, this.quality.physical));
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     return mesh;

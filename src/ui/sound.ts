@@ -1,6 +1,6 @@
 // Everything the player hears. Effects, buildings and music are made on the spot from noise and tones, only voices are recordings.
 import { rules } from '../data/index.ts';
-import type { FactionId, Order } from '../sim/types.ts';
+import type { FactionId, MapData, Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { AlertKind, GameEvent } from '../sim/world.ts';
 import { Pulse } from './mood.ts';
@@ -48,6 +48,8 @@ export class Sound {
   private readonly picker = new Picker();
   private readonly pulse = new Pulse();
   private faction: FactionId = 'consortium';
+  /** What comes out of the ground on this map, for the names of buildings. */
+  private fuel: MapData['fuel'] = 'oil';
   private speaking: AudioBufferSourceNode | undefined;
   private signature: GainNode | undefined;
   private hidden = false;
@@ -103,7 +105,8 @@ export class Sound {
   }
 
   /** A match begins, or with `undefined` the start screen. */
-  begin(faction: FactionId | undefined): void {
+  begin(faction: FactionId | undefined, fuel: MapData['fuel'] = 'oil'): void {
+    this.fuel = fuel;
     this.replies.reset();
     this.announcer.reset();
     this.pulse.reset();
@@ -221,7 +224,8 @@ export class Sound {
     if (!this.recordings.ready(this.faction)) return;
     const next = this.announcer.next(now);
     if (!next) return;
-    const lines = (next.type && this.recordings.find('announcer', 'announcer', `${next.news}.${next.type}`)) || this.recordings.find('announcer', 'announcer', next.news);
+    const line = `${next.news}.${next.type}`;
+    const lines = (this.fuel === 'gas' && this.recordings.find('announcer', 'announcer', `${line}OnGas`)) || (next.type && this.recordings.find('announcer', 'announcer', line)) || this.recordings.find('announcer', 'announcer', next.news);
     if (!lines) return;
     const { long } = this.speak(lines, `announcer ${next.news}`, buses.news);
     this.announcer.talking(now, long);

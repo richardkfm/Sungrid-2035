@@ -43,7 +43,7 @@ export class Crowd {
   }
 
   model(name: string): Model {
-    const model = this.assets.models.get(name);
+    const model = this.assets.models.get(this.assets.looks.get(name) ?? name);
     if (!model) throw new Error(`There is no model called ${name}`);
     return model;
   }
@@ -60,7 +60,7 @@ export class Crowd {
     if (!this.inView(x, y, z, (model.radius + 4) * scale)) return;
     this.angles.set(pitch, turn, roll);
     this.matrix.compose(this.at.set(x, y, z), this.turn.setFromEuler(this.angles), this.size.setScalar(scale));
-    const batch = this.batch(name, model);
+    const batch = this.batch(this.assets.looks.get(name) ?? name, model);
     if (batch.count === batch.room) this.grow(batch);
     batch.mesh.setMatrixAt(batch.count, this.matrix);
     batch.info.setXYZW(batch.count, info[0], info[1], info[2], info[3]);

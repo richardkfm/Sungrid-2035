@@ -169,6 +169,8 @@ BUILDINGS = {
     'gridLink': 'Grid Link', 'salvageYard': 'Salvage Yard', 'barracks': 'Barracks', 'vehicleWorks': 'Vehicle Works',
     'dataCentre': 'Data Centre', 'swarmHangar': 'Swarm Hangar', 'dronePad': 'Drone Pad', 'sensorMast': 'Sensor Mast',
     'gunTurret': 'Gun Turret', 'laser': 'Laser',
+    # What the fuelOutpost is called on a map with gas instead of oil.
+    'fuelOutpostOnGas': 'Fracking Site',
 }
 ANNOUNCER = (('af_heart', 1.0, 'announcer'), {
     'start': ['Grid online. Good luck.', 'Welcome back. The sun is up.'],

@@ -1,6 +1,6 @@
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-on-dark.svg"><img src="docs/images/logo-on-light.svg" alt="Sungrid 2035" width="520"></picture></h1>
 
-A real-time strategy game that runs in your browser. You build a base in an Italian valley, and every building in it hangs on one working power grid under the ground. So does the other company's. Whoever builds the stronger grid can lock the other one out of it.
+A real-time strategy game that runs in your browser. You build a base in an Italian valley or a Dutch polder, and every building in it hangs on one working power grid under the ground. So does the other company's. Whoever builds the stronger grid can lock the other one out of it.
 
 **[Play it now](https://richardkfm.github.io/Sungrid-2035/)**: nothing to install, no account. Against the computer or online against a friend.
 
@@ -25,6 +25,8 @@ There is also [a video of a match](https://richardkfm.github.io/Sungrid-2035/med
 | A Consortium base after eight minutes | An Assembly base: wind turbine and small Grid Nodes |
 | ![The power view with cables between the buildings](docs/images/power.jpg) | ![An oil outpost outside the base, with a tanker and Haulers beside it](docs/images/gas.jpg) |
 | The power view: cables, supply and use | An oil outpost outside the base |
+| ![The start screen with the Dutch town: a church at the end of a canal, tall houses on both sides and a windmill](docs/images/start-netherlands.jpg) | ![A Dutch town in the match: brick houses along a straight canal with a white drawbridge](docs/images/netherlands.jpg) |
+| The second map: swipe Italy away | The Netherlands: canals, bridges and small towns |
 
 ## How to play
 
@@ -34,13 +36,15 @@ Open **[the game](https://richardkfm.github.io/Sungrid-2035/)** in a browser wit
 
 | The start screen | A new match |
 | --- | --- |
-| ![The start screen: a printed Italian hill town in front of the sun, with New match, Play online, How to play and Settings](docs/images/start.jpg) | ![A new match: two posters to choose the faction, the opponent and the match options below](docs/images/new-match.jpg) |
+| ![The start screen: a printed Italian hill town in front of the sun, arrows below it to change the map, and New match, Play online, How to play and Settings](docs/images/start.jpg) | ![A new match: two posters to choose the faction, the opponent and the match options below](docs/images/new-match.jpg) |
 
-1. **Press "New match".**
+1. **Choose the map.** Swipe the town on the start screen away, or press the arrows below it: Italy or the Netherlands. Then press "New match".
 2. **Choose who you lead.** For a first match, take the Consortium. The computer leads the other faction.
 3. **Choose the opponent:** Easy, Normal or Hard. Take Easy for your first match.
-4. **Change the match options** beside it if you like: game speed, starting Credits, and whether a Grid Lockdown wins. Online, the one who opens the game chooses them.
+4. **Change the match options** beside it if you like: the map, game speed, starting Credits, and whether a Grid Lockdown wins. Online, the one who opens the game chooses them.
 5. **Press "Start match".** `Esc` pauses at any time.
+
+**Italy** has hills, groves and cliffs. **The Netherlands** is flat and a quarter wider: canals stop everything on the ground and are crossed on bridges, where nothing can be built. Only infantry gets between the houses of the towns. Drones fly over all of it. There is no oil, so a Gas Plant lives on a Fracking Site on a gas source, which works like the Oil Outpost in Italy.
 
 You begin with a Headquarters, a hub for the cables, a Solar Field, a Salvage Yard and a few units. A guide in the corner of the screen leads you to a win without attacking anybody:
 
@@ -198,7 +202,8 @@ The game is an early version, and its name is a working title. Values and balanc
 **Playable today**
 
 - Two factions, the Consortium and the Assembly, each with buildings and units of its own
-- The Italy map with base building, combat, weather, fog of war and Grid Lockdown
+- Base building, combat, weather, fog of war and Grid Lockdown
+- Two maps: the hills of Italy, and the Netherlands with straight canals, bridges and small brick towns
 - A Data Centre with advanced units for each faction, among them drone swarms, and a Jammer against them. It also prepares cyber attacks or forecasts clouds
 - An energy market: sell surplus power or bank it for a Grid Lockdown
 - Three computer opponents
@@ -211,7 +216,8 @@ The game is an early version, and its name is a working title. Values and balanc
 
 **After that: new countries**
 
-- The Netherlands and France, each with its own landscape and buildings
+- France, with its own landscape
+- Buildings of their own for each country
 
 **Later**
 
@@ -236,7 +242,7 @@ npm run dev        # then open the page it prints
 npm run check      # types, tests and build
 npm run test:e2e   # plays in a real browser, needs `npx playwright install chromium` once
 node scripts/duel.ts 4 normal hard 1   # 4 matches between two computer players, from seed 1
-node scripts/duel.ts 4 normal normal 1 assembly consortium   # the same with factions
+node scripts/duel.ts 4 normal normal 1 assembly consortium netherlands   # the same with factions and a map
 ```
 
 Add these to the address when testing:
@@ -260,7 +266,7 @@ To try online play alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `
 | `src/net/` | Online matches: invite, lobby, and keeping both computers in step |
 | `src/app/` | Joins the parts. The simulation runs in a Web Worker |
 | `src/render/`, `src/ui/` | Picture and interface |
-| `public/game/` | The models and the Italy map |
+| `public/game/` | The models and the two maps |
 | `public/art-scene/` | The interactive 3D scene from the concept |
 | `public/media/`, `docs/images/` | The video and pictures on this page |
 | `public/game/voices/` | What units and the announcer say, spoken by the open speech model [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). All other sounds and the music are made live in the browser |

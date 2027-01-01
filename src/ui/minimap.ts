@@ -1,6 +1,6 @@
 // The small map: ground, fog of war, units, buildings and what the camera sees.
-import { italy, rules } from '../data/index.ts';
-import { CELL_CM } from '../sim/types.ts';
+import { rules } from '../data/index.ts';
+import { CELL_CM, type MapData } from '../sim/types.ts';
 import type { PlayerView } from '../sim/view.ts';
 
 const SIDE = 264;
@@ -9,19 +9,24 @@ export class Minimap {
   readonly canvas = document.createElement('canvas');
   private readonly pen: CanvasRenderingContext2D;
   private readonly fog = document.createElement('canvas');
-  private readonly shade: ImageData;
-  private readonly ground: CanvasImageSource;
-  private readonly crop: [number, number, number];
+  private shade = new ImageData(1, 1);
+  private ground: CanvasImageSource | undefined;
+  private crop: [number, number, number] = [0, 0, 1];
+  private size = 1;
+  private connections: MapData['connections'] = [];
   private pings: { x: number; y: number; at: number }[] = [];
 
-  /** `crop` is where the playing field lies in the ground picture: left, top and side in pixels. */
-  constructor(ground: CanvasImageSource, crop: [number, number, number]) {
-    this.ground = ground;
-    this.crop = crop;
+  constructor() {
     this.canvas.width = this.canvas.height = SIDE * 2;
     this.pen = this.canvas.getContext('2d')!;
-    this.fog.width = this.fog.height = italy.size;
-    this.shade = new ImageData(italy.size, italy.size);
+  }
+
+  /** `crop` is where the playing field lies in the ground picture: left, top and side in pixels. */
+  useMap({ size, connections }: MapData, ground: CanvasImageSource, crop: [number, number, number]): void {
+    Object.assign(this, { size, connections, ground, crop });
+    this.fog.width = this.fog.height = size;
+    this.shade = new ImageData(size, size);
+    this.pings = [];
   }
 
   ping(xCm: number, yCm: number): void {
@@ -31,7 +36,7 @@ export class Minimap {
   /** Position on the map in cm. */
   locate(clientX: number, clientY: number): { x: number; y: number } {
     const box = this.canvas.getBoundingClientRect();
-    const full = italy.size * CELL_CM;
+    const full = this.size * CELL_CM;
     const at = (v: number, side: number) => Math.round(Math.max(0, Math.min(1, v / side)) * (full - 1));
     return { x: at(clientX - box.left, box.width), y: at(clientY - box.top, box.height) };
   }
@@ -39,9 +44,10 @@ export class Minimap {
   /** `outline`: corners of the visible ground in cm. `violet`: as in the power view. */
   draw(view: PlayerView, outline: { x: number; y: number }[], violet = false): void {
     const { pen, canvas, shade } = this;
-    const scale = canvas.width / (italy.size * CELL_CM);
+    const scale = canvas.width / (this.size * CELL_CM);
     const [left, top, side] = this.crop;
     pen.globalAlpha = 1;
+    if (!this.ground) return;
     pen.drawImage(this.ground, left, top, side, side, 0, 0, canvas.width, canvas.height);
     for (let i = 0; i < view.sight.length; i++) shade.data[i * 4 + 3] = [185, 95, 0][view.sight[i]!]!;
     this.fog.getContext('2d')!.putImageData(shade, 0, 0);
@@ -71,7 +77,7 @@ export class Minimap {
     }
     pen.fillStyle = '#ffd25e';
     pen.strokeStyle = '#0c0f10';
-    for (const c of italy.connections) {
+    for (const c of this.connections) {
       const [x, y] = [(c.x + 0.5) * CELL_CM * scale, (c.y + 0.5) * CELL_CM * scale];
       pen.beginPath();
       for (const [i, j] of [[0, -9], [9, 0], [0, 9], [-9, 0]] as const) pen.lineTo(x + i, y + j);

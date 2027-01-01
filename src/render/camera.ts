@@ -1,5 +1,6 @@
 // The player's eye: slides over the ground, zooms and turns, always with a little smoothing.
 import * as THREE from 'three';
+import type { MapId } from '../data/index.ts';
 
 /** Angle of view from top to bottom, in degrees. */
 export const LENS = 33;
@@ -18,11 +19,25 @@ const WIDE = { distance: 250, tilt: 17 };
  * The photo behind the picture of the town in the menus, taken by tools/prints/photos.ts. A match opens with the same view.
  * `part` is what tools/prints/build.py cuts out of it: left, top, right, bottom.
  */
-export const TOWN = { from: [60, 30, 120], to: [-14, 44, -200], angle: 24, width: 1920, height: 1200, part: [0.18, 0.2, 0.82, 1] } as const;
-/** The middle of the town, in metres from the middle of the map. */
-const SQUARE = { x: -60, z: -396 };
-/** How far down the tip of the tower is in the print, and how far down it should be on the screen. */
-const TIP = { print: 0.074, screen: 0.12 };
+export const TOWNS: Record<MapId, Town> = {
+  italy: { from: [60, 30, 120], to: [-14, 44, -200], angle: 24, width: 1920, height: 1200, part: [0.18, 0.2, 0.82, 1], square: { x: -60, z: -396 }, tip: 0.074 },
+  netherlands: { from: [3, 16, -240], to: [-3, 27, -420], angle: 30, width: 1920, height: 1200, part: [0.18, 0.2, 0.82, 1], square: { x: 0, z: -420 }, tip: 0.074 },
+};
+export interface Town {
+  from: readonly [number, number, number];
+  to: readonly [number, number, number];
+  /** Angle of view from top to bottom, in degrees. */
+  angle: number;
+  width: number;
+  height: number;
+  part: readonly [left: number, top: number, right: number, bottom: number];
+  /** The middle of the town, in metres from the middle of the map. */
+  square: { x: number; z: number };
+  /** The height in the print, from its top, that is put at `TIP` on the screen: the tip of the tower or a little sky above it. Any lower, and the print ends above the bottom edge of an upright phone. */
+  tip: number;
+}
+/** How far down that height should be on the screen. */
+const TIP = 0.12;
 /** When things happen in the opening, as shares of its length. */
 const PRINT_FADES = [0.08, 0.2] as const;
 const LEAVES_TOWN = [0.27, 0.78] as const;
@@ -40,14 +55,14 @@ const mix = (a: number, b: number, share: number) => a + (b - a) * share;
  * Where the print of the town lies so that it fills a picture of this size, in pixels, and the lens (degrees from top to
  * bottom) and the offset (pixels downwards) with which the camera sees the real town in exactly the same place.
  */
-export function townFrame(width: number, height: number): { left: number; top: number; width: number; height: number; lens: number; offset: number } {
-  const [left, top, right, bottom] = TOWN.part;
-  const shape = ((right - left) * TOWN.width) / ((bottom - top) * TOWN.height);
+export function townFrame(town: Town, width: number, height: number): { left: number; top: number; width: number; height: number; lens: number; offset: number } {
+  const [left, top, right, bottom] = town.part;
+  const shape = ((right - left) * town.width) / ((bottom - top) * town.height);
   const high = Math.max(height, width / shape);
-  const from = TIP.screen * height - TIP.print * high;
+  const from = TIP * height - town.tip * high;
   /** Height of the whole photo at this size. */
   const photo = high / (bottom - top);
-  const half = THREE.MathUtils.degToRad(TOWN.angle / 2);
+  const half = THREE.MathUtils.degToRad(town.angle / 2);
   return {
     left: (width - high * shape) / 2, top: from, width: high * shape, height: high,
     lens: THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(half) * height) / photo)),
@@ -76,11 +91,16 @@ export class CameraRig {
   private lens = LENS;
   private shakeLeft = 0;
   private readonly heightAt: (x: number, z: number) => number;
-  private readonly limit: number;
+  private limit = 0;
+  private town = TOWNS.italy;
 
-  constructor(heightAt: (x: number, z: number) => number, mapMetres: number) {
+  constructor(heightAt: (x: number, z: number) => number) {
     this.heightAt = heightAt;
+  }
+
+  useMap(mapMetres: number, town: Town): void {
     this.limit = mapMetres / 2;
+    this.town = town;
   }
 
   /** Moves in screen directions: right and up. */
@@ -183,14 +203,14 @@ export class CameraRig {
     const { x, z, distance, yaw } = this.goal;
     const passed = 1 - this.glideLeft;
     const [town, wide] = [1 - between(LEAVES_TOWN, passed), 1 - between(COMES_DOWN, passed)];
-    const toTown = Math.atan2(x - SQUARE.x, z - SQUARE.z);
+    const toTown = Math.atan2(x - this.town.square.x, z - this.town.square.z);
     return { x, z, distance: mix(distance, WIDE.distance, wide), yaw: mix(yaw, toTown, wide), tilt: mix(tiltAt(distance, this.lens), WIDE.tilt, wide), town, wide };
   }
 
   /** Moves the camera back along the way to the place the picture of the town was taken from. `share`: 1 is there. */
   private turnToTown(share: number, yaw: number): void {
     const { position } = this.camera;
-    const { from, to } = TOWN;
+    const { from, to } = this.town;
     const [x, y, z] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     const down = Math.atan2(position.y - this.now.y, Math.hypot(position.x - this.now.x, position.z - this.now.z));
     const pitch = mix(down, -Math.atan2(y, Math.hypot(x, z)), share);
@@ -201,7 +221,7 @@ export class CameraRig {
 
   private zoomLens(town: number): void {
     const { width, height } = this.size;
-    const there = townFrame(width, height);
+    const there = townFrame(this.town, width, height);
     this.camera.fov = mix(this.lens, there.lens, town);
     // The base arrives in the middle of what the sidebar leaves free.
     const right = this.gliding ? (this.covered / 2) * (1 - town) : 0;

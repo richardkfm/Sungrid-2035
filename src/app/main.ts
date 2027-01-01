@@ -3,10 +3,11 @@ import '@fontsource/familjen-grotesk/latin-500.css';
 import '@fontsource/familjen-grotesk/latin-600.css';
 import '@fontsource/familjen-grotesk/latin-700.css';
 import '../ui/style.css';
-import { italy, levels, rules } from '../data/index.ts';
+import { levels, maps, rules, type MapId } from '../data/index.ts';
+import { sameOptions } from '../data/options.ts';
 import { PeerExchange } from '../net/exchange.ts';
 import { readCode, Room } from '../net/room.ts';
-import { loadAssets } from '../render/assets.ts';
+import { FILES, loadAssets, loadGround, type Ground } from '../render/assets.ts';
 import { GameScene, toMap, toScene, type Highlights } from '../render/scene.ts';
 import { cornerFor } from '../sim/construction.ts';
 import { CELL_CM, type FactionId } from '../sim/types.ts';
@@ -18,7 +19,7 @@ import { Menu, loadSettings, otherFaction } from '../ui/menu.ts';
 import { Minimap } from '../ui/minimap.ts';
 import { Opening } from '../ui/opening.ts';
 import { Sound } from '../ui/sound.ts';
-import { BUILD_ORDER, TRAIN_ORDER } from '../ui/words.ts';
+import { BUILD_ORDER, speakOf, TRAIN_ORDER } from '../ui/words.ts';
 import { BackGuard } from './back.ts';
 import { Game } from './game.ts';
 import { OPENING_MS, type Opponent } from './messages.ts';
@@ -33,24 +34,51 @@ const loadingBar = loading.querySelector('i')!;
 
 async function run(): Promise<void> {
   const settings = loadSettings();
-  const assets = await loadAssets('./game/', 'italy', (share) => (loadingBar.style.width = `${share * 100}%`));
+  let files = 0;
+  const loaded = () => void (loadingBar.style.width = `${(++files / FILES) * 100}%`);
+  const loadingAssets = loadAssets('./game/', loaded);
+  /** The grounds of the maps that can be played right away. */
+  const grounds = new Map<MapId, Ground>();
+  const underway = new Map<MapId, Promise<void>>();
+  /** Loads a map, unless that has been done. */
+  const prepare = (map: MapId): Promise<void> => {
+    const work = underway.get(map) ?? loadGround('./game/', map, loadingAssets, loaded).then((ground) => void grounds.set(map, ground));
+    underway.set(map, work);
+    // The connection may be back at the next try.
+    work.catch(() => underway.delete(map));
+    return work;
+  };
+  const [assets] = await Promise.all([loadingAssets, prepare(settings.options.map)]);
   const canvas = el('canvas.world');
   app.append(canvas);
   const scene = new GameScene(canvas, assets, settings.quality);
-  const portraits = scene.portraits([...Object.values(BUILD_ORDER).flat(), 'headquarters', 'pipeline', ...Object.values(TRAIN_ORDER).flat(), 'tanker', 'swarmDrone'], 192, 132, '#181a20');
+  const minimap = new Minimap();
+  const opening = new Opening();
+  let shown: MapId | undefined;
+  const portrait = (names: string[]) => scene.portraits(names, 192, 132, '#181a20');
+  const show = (map: MapId) => {
+    if (map === shown) return;
+    const fuel = shown && maps[shown].fuel;
+    shown = map;
+    const { near, nearRange } = grounds.get(map)!;
+    const picture = near.image as HTMLImageElement;
+    const scale = picture.width / nearRange[1];
+    scene.useMap(map, grounds.get(map)!);
+    minimap.useMap(maps[map], picture, [-nearRange[0] * scale, -nearRange[0] * scale, (maps[map].size * CELL_CM * scale) / 100]);
+    opening.useMap(map);
+    speakOf(maps[map].fuel);
+    if (fuel && fuel !== maps[map].fuel) for (const [name, url] of portrait(['fuelOutpost'])) portraits.set(name, url);
+  };
+  show(settings.options.map);
+  const portraits = portrait([...Object.values(BUILD_ORDER).flat(), 'headquarters', 'pipeline', ...Object.values(TRAIN_ORDER).flat(), 'tanker', 'swarmDrone']);
   const sound = new Sound(settings);
   const game = new Game();
   const hud = new Hud(game, sound, portraits);
   const controls = new Controls(game, scene, canvas, hud.selectionBox, sound);
   const menu = new Menu(settings);
-  const { near, nearRange } = assets.ground;
-  const picture = near.image as HTMLImageElement;
-  const scale = picture.width / nearRange[1];
-  const minimap = new Minimap(picture, [-nearRange[0] * scale, -nearRange[0] * scale, (italy.size * CELL_CM * scale) / 100]);
   hud.mapSlot.append(minimap.canvas);
   controls.useMinimap(minimap);
   const stats = el('div.stats');
-  const opening = new Opening();
   app.append(hud.root, opening.root, menu.root, stats);
   hud.root.hidden = true;
 
@@ -88,8 +116,11 @@ async function run(): Promise<void> {
     against = opponent.kind === 'computer' ? levels[opponent.level].name : `against ${hud.opponent}`;
     startsAt = online ? performance.now() + OPENING_MS : 0;
     const factions: [FactionId, FactionId] = [settings.faction, otherFaction(settings.faction)];
-    game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.factions ?? factions, online?.speed ?? speed, online?.options ?? settings.options);
-    sound.begin(game.faction);
+    const options = online?.options ?? settings.options;
+    // Nobody gets here, or is ready online, before the map has been loaded.
+    show(options.map);
+    game.start(opponent, online?.seed ?? fixedSeed ?? Math.floor(Math.random() * 2 ** 31), online?.factions ?? factions, online?.speed ?? speed, options);
+    sound.begin(game.faction, game.land.fuel);
     scene.reset();
     hud.reset();
     document.body.classList.add('playing');
@@ -98,7 +129,7 @@ async function run(): Promise<void> {
     controls.reset();
     // The second player starts in the opposite corner, turned by half a circle.
     const side = online?.player === 1 ? -1 : 1;
-    const [x, y] = italy.starts[0]!.map((v) => (side === 1 ? v : italy.size - v)) as [number, number];
+    const [x, y] = game.land.starts[0]!.map((v) => (side === 1 ? v : game.land.size - v)) as [number, number];
     Object.assign(scene.rig.goal, { distance: 165, yaw: 0 });
     scene.rig.lookAt(toScene((x + 3 * side) * CELL_CM), toScene(y * CELL_CM), true);
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -187,6 +218,8 @@ async function run(): Promise<void> {
     let lastNews = '';
     r.onChange = () => {
       if (r !== room) return;
+      // The host may have chosen another map.
+      if (r.them) prepare(r.options.map).catch(() => undefined);
       if (!playing) lobby.showRoom(r);
       setText(wantsMore, r.them?.ready ? `${r.them.name} wants to play again.` : r.them ? '' : (r.note ?? r.problem ?? ''));
       const news = r.them && r.state === 'lobby' ? (r.them.ready ? `${r.them.name} is ready` : `${r.them.name} is here`) : '';
@@ -226,7 +259,20 @@ async function run(): Promise<void> {
   game.onPacket = (match, packet) => room?.sendPacket(match, packet);
   lobby.onOpen = (name) => void enter(true, name).open();
   lobby.onJoin = (name, code) => void enter(false, name).join(code);
-  lobby.onReady = (ready) => room?.setReady(ready);
+  /** Ready for a match only once its map is here, because the match starts as soon as both are. */
+  const getReady = async () => {
+    const r = room;
+    if (!r) return;
+    const wanted = r.options;
+    try {
+      await prepare(wanted.map);
+    } catch (error) {
+      leaveRoom();
+      return menu.showFailure(error instanceof Error ? error.message : String(error));
+    }
+    if (r === room && r.state === 'lobby' && sameOptions(r.options, wanted)) r.setReady(true);
+  };
+  lobby.onReady = (ready) => (ready ? void getReady() : room?.setReady(false));
   lobby.onFaction = (faction) => {
     settings.faction = faction;
     menu.save();
@@ -255,7 +301,7 @@ async function run(): Promise<void> {
     if (!room || room.state === 'closed') return lobby.onLeave?.();
     lobby.showRoom(room, true);
     // Starts the match at once when the other player is already waiting for it.
-    if (room.state === 'lobby') room.setReady(true);
+    if (room.state === 'lobby') void getReady();
   };
   window.addEventListener('beforeunload', (e) => {
     // The host's invite works only as long as this page is open.
@@ -263,6 +309,7 @@ async function run(): Promise<void> {
   });
   window.addEventListener('pagehide', () => room?.leave());
 
+  menu.onMap = prepare;
   menu.onStart = (level) => start({ kind: 'computer', level });
   menu.onOnline = () => lobby.showEntrance();
   menu.onResume = resume;

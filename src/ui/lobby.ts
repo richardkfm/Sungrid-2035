@@ -6,6 +6,7 @@ import type { MatchOptions } from '../data/options.ts';
 import type { FactionId } from '../sim/types.ts';
 import { el, setText } from './dom.ts';
 import { line, type Menu } from './menu.ts';
+import { PLACES } from './towns.ts';
 
 const ADDRESS = 'Your browsers connect directly, so the other player can see your internet address. Play with people you know.';
 
@@ -44,7 +45,7 @@ export class Lobby {
     if (invited) {
       const join = () => this.onJoin?.(keepName(), invited);
       onEnter(name, join);
-      menu.spread('online', 'You are invited', back, el('p.lead', {}, 'One against one, in Italy.'), nameField, el('p.small', {}, ADDRESS), menu.go('Join game', join));
+      menu.spread('online', 'You are invited', back, el('p.lead', {}, 'One against one.'), nameField, el('p.small', {}, ADDRESS), menu.go('Join game', join));
       return name.focus();
     }
     const code = el('input', { type: 'text', id: 'code', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Code or link' });
@@ -104,8 +105,8 @@ export class Lobby {
   }
 }
 
-const describe = ({ speed, credits, lockdown }: MatchOptions): string =>
-  `game speed ${choices.speeds[speed].name.toLowerCase()}, ${credits.toLocaleString('en')} starting Credits, Grid Lockdown ${lockdown ? 'wins' : 'off'}`;
+const describe = ({ map, speed, credits, lockdown }: MatchOptions): string =>
+  `${PLACES[map].name}, game speed ${choices.speeds[speed].name.toLowerCase()}, ${credits.toLocaleString('en')} starting Credits, Grid Lockdown ${lockdown ? 'wins' : 'off'}`;
 
 function onEnter(input: HTMLInputElement, run: () => void): void {
   input.onkeydown = (e) => {

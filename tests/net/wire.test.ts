@@ -25,9 +25,9 @@ test('anything that could upset the simulation is refused', () => {
 });
 
 test('a start with two factions passes', () => {
-  const start = { kind: 'start', match: 1, seed: 1, guest: 0, factions: ['assembly', 'consortium'], speed: 1, options: { speed: 'fast', credits: 6000, lockdown: false } };
+  const start = { kind: 'start', match: 1, seed: 1, guest: 0, factions: ['assembly', 'consortium'], speed: 1, options: { map: 'netherlands', speed: 'fast', credits: 6000, lockdown: false } };
   expect(readMessage(JSON.stringify(start))).toEqual(start);
-  for (const wrong of [undefined, { ...start.options, credits: 999_999 }, { ...start.options, speed: 'toString' }, { ...start.options, lockdown: 1 }]) expect(readMessage(JSON.stringify({ ...start, options: wrong }))).toBeUndefined();
+  for (const wrong of [undefined, { ...start.options, credits: 999_999 }, { ...start.options, speed: 'toString' }, { ...start.options, lockdown: 1 }, { ...start.options, map: 'toString' }]) expect(readMessage(JSON.stringify({ ...start, options: wrong }))).toBeUndefined();
 });
 
 test('extra fields are dropped', () => {

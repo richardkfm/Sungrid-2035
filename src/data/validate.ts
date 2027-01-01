@@ -73,8 +73,11 @@ const weapon = object({
 
 const store = object({ dischargeKw: whole(1), chargeKw: whole(1), capacityKwTicks: whole(1), startKwTicks: whole(), keptPermille: whole(1) });
 
+/** What it is called on a map with gas instead of oil. */
+const onGas = object({ name: text, about: text });
+
 const building = object({
-  name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), size: list(whole(1), 2), sightCm: whole(1), 'sensorCm?': whole(1),
+  name: text, about: text, 'onGas?': onGas, credits: whole(), buildTicks: whole(1), hp: whole(1), size: list(whole(1), 2), sightCm: whole(1), 'sensorCm?': whole(1),
   'limit?': whole(), 'needs?': text, 'hubReachCm?': whole(1), 'steadyKw?': whole(), 'solarKw?': whole(), 'windKw?': whole(), 'fuelKw?': whole(), 'exportKw?': whole(1),
   'load?': object({ kw: whole(1), priority: whole() }),
   'apartCm?': whole(1), 'unpoweredPermille?': whole(),
@@ -84,7 +87,7 @@ const building = object({
 });
 
 const unit = object({
-  name: text, about: text, credits: whole(), buildTicks: whole(1), hp: whole(1), armour: oneOf('infantry', 'light', 'heavy', 'air'),
+  name: text, about: text, 'onGas?': onGas, credits: whole(), buildTicks: whole(1), hp: whole(1), armour: oneOf('infantry', 'light', 'heavy', 'air'),
   speedCm: whole(1), radiusCm: whole(1), sightCm: whole(1), move: oneOf('foot', 'wheels', 'air'),
   'weapon?': weapon, 'ammo?': whole(1), 'salvo?': object({ unit: text, everyTicks: whole(1) }), 'oneWay?': flag, 'offlinePermille?': whole(1000), 'store?': store, 'plugCm?': whole(1), 'cargo?': whole(1), 'loadPerTick?': whole(1), 'repairPerTick?': whole(1),
 });
@@ -179,7 +182,7 @@ export function validateChoices(value: unknown, rules: Rules): Choices {
 }
 
 const mapShape = object({
-  name: text, country: text, size: whole(16), terrain: list(text), heightDm: list(list(whole())), starts: list(list(whole(), 2), 2),
+  name: text, country: text, fuel: oneOf('oil', 'gas'), size: whole(16), terrain: list(text), heightDm: list(list(whole())), starts: list(list(whole(), 2), 2),
   scrap: list(object({ x: whole(), y: whole(), amount: whole(1) })), oil: list(object({ x: whole(), y: whole() })), connections: list(object({ x: whole(), y: whole() })),
 });
 
@@ -187,7 +190,7 @@ export function validateMap(value: unknown, path: string): MapData {
   mapShape(value, path);
   const map = value as MapData;
   const { size } = map;
-  if (map.terrain.length !== size || map.terrain.some((row) => row.length !== size || /[^.g#]/.test(row))) fail(`${path}.terrain`, `must be ${size} rows of ${size} marks`);
+  if (map.terrain.length !== size || map.terrain.some((row) => row.length !== size || /[^.=g#]/.test(row))) fail(`${path}.terrain`, `must be ${size} rows of ${size} marks`);
   if (map.heightDm.length !== size || map.heightDm.some((row) => row.length !== size)) fail(`${path}.heightDm`, `must be ${size} rows of ${size} numbers`);
   const spots = [...map.starts.map(([x, y]) => ({ x, y })), ...map.scrap, ...map.oil, ...map.connections];
   for (const { x, y } of spots) if (map.terrain[y]?.[x] !== '.') fail(path, `has a start, scrap, oil or a connection point on blocked ground at ${x}, ${y}`);

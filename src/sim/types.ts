@@ -29,6 +29,8 @@ export interface Store {
 export interface BuildingType {
   name: string;
   about: string;
+  /** What it is called on a map with gas instead of oil. */
+  onGas?: { name: string; about: string };
   credits: number;
   buildTicks: number;
   hp: number;
@@ -79,6 +81,7 @@ export interface BuildingType {
 export interface UnitType {
   name: string;
   about: string;
+  onGas?: { name: string; about: string };
   credits: number;
   buildTicks: number;
   hp: number;
@@ -188,7 +191,9 @@ export interface MapData {
   country: string;
   /** Cells per side. A cell is 4 m. */
   size: number;
-  /** One string per row: '.' open, 'g' grove (infantry only), '#' blocked. */
+  /** What lies in the ground for Gas Plants. Only the words and the models differ. */
+  fuel: 'oil' | 'gas';
+  /** One string per row: '.' open, '=' bridge (everybody crosses, nobody builds), 'g' grove or alley (infantry only), '#' blocked. */
   terrain: string[];
   heightDm: number[][];
   starts: [number, number][];

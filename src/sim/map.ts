@@ -5,11 +5,13 @@ import { CELL_CM, type MapData } from './types.ts';
 export const OPEN = 0;
 export const GROVE = 1;
 export const BLOCKED = 2;
+export const BRIDGE = 3;
 
 export type MoveClass = 'foot' | 'wheels';
 
 export class GameMap {
   readonly size: number;
+  readonly fuel: MapData['fuel'];
   readonly terrain: Uint8Array;
   readonly heightDm: Int16Array;
   /** Id of the building on each cell, or 0. */
@@ -19,13 +21,14 @@ export class GameMap {
 
   constructor(data: MapData) {
     this.size = data.size;
+    this.fuel = data.fuel;
     this.terrain = new Uint8Array(data.size * data.size);
     this.heightDm = new Int16Array(data.size * data.size);
     this.buildingAt = new Int32Array(data.size * data.size);
     for (let y = 0; y < data.size; y++) {
       for (let x = 0; x < data.size; x++) {
         const mark = data.terrain[y]![x];
-        this.terrain[y * data.size + x] = mark === '#' ? BLOCKED : mark === 'g' ? GROVE : OPEN;
+        this.terrain[y * data.size + x] = mark === '#' ? BLOCKED : mark === 'g' ? GROVE : mark === '=' ? BRIDGE : OPEN;
         this.heightDm[y * data.size + x] = data.heightDm[y]![x]!;
       }
     }
@@ -40,7 +43,7 @@ export class GameMap {
   passable(cell: number, how: MoveClass): boolean {
     if (this.buildingAt[cell] !== 0) return false;
     const t = this.terrain[cell]!;
-    return t === OPEN || (t === GROVE && how === 'foot');
+    return t === OPEN || t === BRIDGE || (t === GROVE && how === 'foot');
   }
 
   passableAt(xCm: number, yCm: number, how: MoveClass): boolean {

@@ -32,10 +32,12 @@
   },
   "gasPlant": {
     "name": "Gas Plant", "about": "40 MW in any weather. Needs an oil outpost and 240 Credits of fuel a minute.",
+    "onGas": { "name": "Gas Plant", "about": "40 MW in any weather. Needs a Fracking Site and 240 Credits of fuel a minute." },
     "credits": 1200, "buildTicks": 180, "hp": 1600, "size": [5, 4], "sightCm": 2800, "fuelKw": 40000
   },
   "fuelOutpost": {
     "name": "Oil Outpost", "about": "Goes on an oil seep you can see. A tanker brings enough for a little over half a Gas Plant, a pipeline enough for two.",
+    "onGas": { "name": "Fracking Site", "about": "Goes on a gas source you can see. A tanker brings enough for a little over half a Gas Plant, a pipeline enough for two." },
     "credits": 1000, "buildTicks": 160, "hp": 1300, "size": [6, 5], "sightCm": 4400, "offGrid": "well"
   },
   "pipeline": {

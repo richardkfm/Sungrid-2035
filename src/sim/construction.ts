@@ -54,7 +54,7 @@ export function placementProblem(plan: Plan, type: string, cx: number, cy: numbe
   if (left < 1 || top < 1 || left + w >= map.size || top + d >= map.size) return 'Outside the map';
   if (kind.offGrid === 'well') {
     const seep = plan.oil.find((o) => o.x === cx && o.y === cy);
-    if (!seep) return 'Goes on an oil seep';
+    if (!seep) return map.fuel === 'gas' ? 'Goes on a gas source' : 'Goes on an oil seep';
     if (seep.burning > 0) return 'The well is still burning';
     if (!plan.sees(cy * map.size + cx)) return 'Send a unit there first';
   }
@@ -72,7 +72,7 @@ export function placementProblem(plan: Plan, type: string, cx: number, cy: numbe
     for (let x = left - 1; x <= left + w; x++) if (plan.occupied(y * map.size + x)) return 'Too close to another building';
   }
   if (kind.offGrid !== 'well' && !kind.exportKw) {
-    if (plan.oil.some((o) => o.x >= left - 3 && o.x <= left + w + 2 && o.y >= top - 3 && o.y <= top + d + 2)) return 'Would block the oil seep';
+    if (plan.oil.some((o) => o.x >= left - 3 && o.x <= left + w + 2 && o.y >= top - 3 && o.y <= top + d + 2)) return `Would block the ${map.fuel === 'gas' ? 'gas source' : 'oil seep'}`;
     if (plan.scrap.some((s) => s.x >= left - 4 && s.x <= left + w + 3 && s.y >= top - 4 && s.y <= top + d + 3)) return 'Would block the scrap';
     if (plan.connections.some((c) => c.x >= left - 3 && c.x <= left + w + 2 && c.y >= top - 3 && c.y <= top + d + 2)) return 'Would block the connection point';
     const [mx, my] = middle(rules, { type, x: left, y: top });

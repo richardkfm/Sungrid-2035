@@ -1,5 +1,5 @@
 // Start screen, pause menu, help and the end of a match.
-import { choices, levels, rules } from '../data/index.ts';
+import { choices, levels, rules, type MapId } from '../data/index.ts';
 import { readOptions, USUAL, type MatchOptions } from '../data/options.ts';
 import type { LevelId, SpeedId } from '../data/validate.ts';
 import { NAME_LENGTH } from '../net/wire.ts';
@@ -7,11 +7,11 @@ import type { Quality } from '../render/scene.ts';
 import type { FactionId } from '../sim/types.ts';
 import type { PlayerView } from '../sim/view.ts';
 import mark from './brand/mark.svg';
-import { el, storage } from './dom.ts';
+import { el, setText, storage } from './dom.ts';
 import { icon } from './icons.ts';
 import assembly from './prints/assembly.webp';
 import consortium from './prints/consortium.webp';
-import town from './prints/town.webp';
+import { MAP_IDS, PLACES, TOWN_PRINTS, TownPicker } from './towns.ts';
 import { clock } from './words.ts';
 
 export interface Settings {
@@ -50,7 +50,7 @@ export function loadSettings(): Settings {
     return {
       level: saved.level in levels ? saved.level : DEFAULTS.level,
       faction: Object.hasOwn(rules.factions, saved.faction) ? saved.faction : DEFAULTS.faction,
-      options: readOptions(saved.options) ?? DEFAULTS.options,
+      options: readOptions({ ...USUAL, ...saved.options }) ?? DEFAULTS.options,
       quality: ['low', 'medium', 'high'].includes(saved.quality) ? saved.quality : DEFAULTS.quality,
       volume: Number.isFinite(saved.volume) ? saved.volume : DEFAULTS.volume,
       voices: Number.isFinite(saved.voices) ? saved.voices : DEFAULTS.voices,
@@ -70,6 +70,8 @@ export class Menu {
   readonly root = el('div.menu');
   readonly settings: Settings;
   onStart: ((level: LevelId) => void) | undefined;
+  /** A map was chosen and has to be loaded. Resolves when it can be played. */
+  onMap: ((map: MapId) => Promise<void>) | undefined;
   onOnline: (() => void) | undefined;
   onResume: (() => void) | undefined;
   onGiveUp: (() => void) | undefined;
@@ -103,13 +105,28 @@ export class Menu {
     this.root.hidden = true;
   }
 
+  /** The town that was chosen, also behind the other pages. */
+  private sky(): HTMLElement {
+    return skyOf(this.settings.options.map);
+  }
+
   showStart(): void {
-    const { faction, level } = this.settings;
+    const { faction, level, options } = this.settings;
+    const lead = el('p.lead');
+    const tell = (map: MapId) => lead.replaceChildren(`Two companies, one ${PLACES[map].land}. `, el('br'), 'Build the grid that powers it.');
+    tell(options.map);
+    const towns = new TownPicker(options.map, (map) => {
+      this.settings.options = { ...this.settings.options, map };
+      this.save();
+      tell(map);
+      // Already on its way while the player looks around. Trouble shows when the match starts.
+      this.onMap?.(map).catch(() => undefined);
+    });
     this.show('start',
-      sky(),
+      towns.sky,
       el('h1', {}, 'Sungrid ', el('br'), '2035'),
       el('img.mark', { src: mark, alt: '' }),
-      el('p.lead', {}, 'Two companies, one valley. ', el('br'), 'Build the grid that powers it.'),
+      lead, towns.bar,
       el('div.begin', {},
         this.go('New match', () => this.showNewMatch(), `${rules.factions[faction].name} against ${levels[level].name}`),
         el('nav.list', { 'aria-label': 'Start' },
@@ -136,8 +153,19 @@ export class Menu {
     [...posters.querySelectorAll('button')].forEach((b, i) => b.prepend(el('img', { src: Object.values(POSTERS)[i]!, alt: '' })));
     const options = this.optionChoice(this.settings.options, (chosen) => keep({ options: chosen }));
     options.prepend(choice('level', 'Opponent', Object.keys(levels) as LevelId[], (id) => levels[id].name, this.settings.level, (level) => keep({ level })));
+    const start = this.go('Start match', async () => {
+      start.disabled = true;
+      setText(start.querySelector('span')!, 'Loading the map');
+      try {
+        await this.onMap?.(this.settings.options.map);
+      } catch (error) {
+        return this.showFailure(error instanceof Error ? error.message : String(error));
+      }
+      // The player may have gone back meanwhile.
+      if (start.isConnected) this.onStart?.(this.settings.level);
+    });
     this.show('setup', this.back(() => this.showStart()), posters, about, options,
-      el('div.foot', {}, against, this.go('Start match', () => this.onStart?.(this.settings.level))));
+      el('div.foot', {}, against, start));
   }
 
   /** `waiting`: the other player cannot be reached right now, so nobody can give up. */
@@ -183,7 +211,7 @@ export class Menu {
     const { own, enemy } = view.stats;
     const row = (label: string, a: number, b: number) => el('tr', {}, el('th', { scope: 'row' }, label), el('td', {}, a.toLocaleString('en')), el('td', {}, b.toLocaleString('en')));
     this.show(won ? 'won' : 'lost',
-      el('div.top', {}, sky(),
+      el('div.top', {}, this.sky(),
         el('h1', {}, !result ? 'No result' : won ? 'Victory' : 'Defeat'),
         el('p.lead', {}, how),
         el('p', {}, `${clock(view.tick)} minutes, ${against}`)),
@@ -195,7 +223,7 @@ export class Menu {
   showFailure(message: string): void {
     this.failed = true;
     this.show('lost',
-      el('div.top', {}, sky(), el('h1', {}, 'The game stopped'), el('p.lead', {}, `Something went wrong: ${message}`)),
+      el('div.top', {}, this.sky(), el('h1', {}, 'The game stopped'), el('p.lead', {}, `Something went wrong: ${message}`)),
       el('div.foot', {}, this.go('Reload', () => location.reload())));
   }
 
@@ -236,7 +264,7 @@ export class Menu {
       line('The grid',
         el('p', {}, `Every building joins the grid through underground cables, best through a hub: the large Switchyard of the Consortium, or the small Grid Nodes of the Assembly. When demand is higher than supply the frequency falls from 50 Hz, and buildings are switched off. Lose the only hub and everything it joined goes dark, then falls apart into islands. Factories and Lasers stand still without power, and Gun Turrets shoot at ${rules.buildings.gunTurret!.unpoweredPermille! / 10}% speed.`)),
       line('Sources',
-        el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. The Assembly's Wind Turbines give less, but most of it under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`)),
+        el('p', {}, `Solar Fields cost nothing to run, need a lot of ground and fade under clouds. The Assembly's Wind Turbines give less, but most of it under clouds. Gas gives 40 MW in any weather, but needs an outpost on an oil seep outside the base, in the Netherlands a Fracking Site on a gas source, and ${rules.match.fuelCreditsPerMinute} Credits of fuel a minute.`)),
       line('Bank or sell',
         el('p', {}, `Surplus power charges your batteries, for the clouds or for a Grid Lockdown. With a Grid Link you can sell it instead, up to ${rules.buildings.gridLink!.exportKw! / 1000} MW. A MW brings ${rules.match.market.clearCredits} Credits a minute in the sun and ${rules.match.market.cloudCredits} under clouds, and less when you and the enemy sell a lot. The Grid Link goes on a connection point outside the base. What is already stored cannot be sold.`)),
       line('Data Centre',
@@ -294,11 +322,15 @@ export class Menu {
     return choice('factions', 'You lead', Object.keys(rules.factions) as FactionId[], (id) => rules.factions[id].name, chosen, pick);
   }
 
-  /** Speed, Credits and Grid Lockdown, side by side. */
+  /** Map, speed, Credits and Grid Lockdown, side by side. */
   optionChoice(chosen: MatchOptions, pick: (options: MatchOptions) => void): HTMLElement {
     let now = chosen;
     const change = (part: Partial<MatchOptions>) => pick((now = { ...now, ...part }));
     return el('div.options', { role: 'group', 'aria-label': 'Match options' },
+      choice('map', 'Map', MAP_IDS, (id) => PLACES[id].name.replace('The ', ''), chosen.map, (map) => {
+        change({ map });
+        this.onMap?.(map).catch(() => undefined);
+      }),
       choice('speed', 'Speed', Object.keys(choices.speeds) as SpeedId[], (id) => choices.speeds[id].name, chosen.speed, (speed) => change({ speed })),
       choice('credits', 'Starting Credits', choices.credits.map(String), (c) => Number(c).toLocaleString('en'), String(chosen.credits), (c) => change({ credits: Number(c) })),
       choice('lockdown', 'Grid Lockdown', ['on', 'off'], (id) => (id === 'on' ? 'Wins' : 'Off'), chosen.lockdown ? 'on' : 'off', (id) => change({ lockdown: id === 'on' })));
@@ -341,7 +373,7 @@ export class Menu {
 
   /** A page with its title on the printed sky, and what it is about beside it. */
   spread(look: string, title: string, back: HTMLElement, ...children: Node[]): void {
-    this.show(`spread ${look}`, el('div.side', {}, sky(), back, el('h1', {}, title)), el('div.page', {}, ...children));
+    this.show(`spread ${look}`, el('div.side', {}, this.sky(), back, el('h1', {}, title)), el('div.page', {}, ...children));
   }
 
   show(look: string, ...children: Node[]): void {
@@ -352,8 +384,8 @@ export class Menu {
   }
 }
 
-/** The hill town in front of the sun. */
-const sky = (): HTMLElement => el('div.sky', { 'aria-hidden': 'true' }, el('i'), el('img', { src: town, alt: '' }));
+/** The town of a map in front of the sun. */
+const skyOf = (map: MapId): HTMLElement => el('div.sky', { 'aria-hidden': 'true' }, el('i'), el('img', { src: TOWN_PRINTS[map], alt: '' }));
 
 /** A ruled line: what it is about on the left, the rest beside it. */
 export const line = (what: string, ...children: Node[]): HTMLElement => el('div.line', {}, el('h2', {}, what), el('div', {}, ...children));

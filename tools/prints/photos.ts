@@ -1,21 +1,22 @@
 // Takes the photos that build.py turns into line prints: two computers play a while, and the game's own scene draws what they built.
-//   npm run build && node tools/prints/photos.ts
+//   npm run build && node tools/prints/photos.ts [name ...]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { preview } from 'vite';
 import { Computer } from '../../src/ai/computer.ts';
-import { italy, levels, rules } from '../../src/data/index.ts';
+import { levels, maps, rules, type MapId } from '../../src/data/index.ts';
 import { Match } from '../../src/sim/match.ts';
-import { TOWN } from '../../src/render/camera.ts';
+import { TOWNS } from '../../src/render/camera.ts';
 import { viewFor } from '../../src/sim/view.ts';
 
 type Point = readonly [x: number, y: number, z: number];
 
 /** Where the camera stands and looks, in metres from the middle of the map. */
-const PHOTOS: { name: string; seed: number; width: number; height: number; from: Point; to: Point; angle: number }[] = [
+const PHOTOS: { name: string; map?: MapId; seed: number; width: number; height: number; from: Point; to: Point; angle: number }[] = [
   // A match opens with the same view, so its numbers stand with the camera.
-  { name: 'town', seed: 7, ...TOWN },
+  { name: 'town', seed: 7, ...TOWNS.italy },
+  { name: 'netherlands', map: 'netherlands', seed: 7, ...TOWNS.netherlands },
   { name: 'consortium', seed: 21, width: 1600, height: 1200, from: [-196, 40, 268], to: [-136, 20, 110], angle: 38 },
   { name: 'assembly', seed: 7, width: 1440, height: 1200, from: [246, 40, -70], to: [120, 14, -190], angle: 34 },
 ];
@@ -23,8 +24,8 @@ const PHOTOS: { name: string; seed: number; width: number; height: number; from:
 const TICKS = 6500;
 const OUT = fileURLToPath(new URL('./out/', import.meta.url));
 
-function played(seed: number) {
-  const match = new Match(rules, italy, seed, ['consortium', 'assembly']);
+function played(seed: number, map: MapId) {
+  const match = new Match(rules, maps[map], seed, ['consortium', 'assembly']);
   const computers = [new Computer(1, levels.normal, seed ^ 0x5bd1e995, 'assembly'), new Computer(0, levels.normal, seed ^ 0x1b873593, 'consortium')];
   while (!match.result && match.world.tick < TICKS) {
     for (const c of computers) for (const order of c.think(match.world)) match.order(c.player, order);
@@ -37,10 +38,12 @@ function played(seed: number) {
 mkdirSync(OUT, { recursive: true });
 const server = await preview({ preview: { port: 4198, strictPort: true } });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-for (const { name, seed, width, height, from, to, angle } of PHOTOS) {
+const wanted = process.argv.slice(2);
+for (const { name, map = 'italy', seed, width, height, from, to, angle } of PHOTOS) {
+  if (wanted.length > 0 && !wanted.includes(name)) continue;
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultTimeout(180_000);
-  await page.addInitScript(() => localStorage.setItem('sungrid.settings', JSON.stringify({ quality: 'high' })));
+  await page.addInitScript((map) => localStorage.setItem('sungrid.settings', JSON.stringify({ quality: 'high', options: { map } })), map);
   await page.goto('http://localhost:4198/');
   await page.waitForFunction(() => 'sungrid' in window);
   const photo = await page.evaluate(({ view, from, to, angle }) => {
@@ -63,7 +66,7 @@ for (const { name, seed, width, height, from, to, angle } of PHOTOS) {
     // A few frames, so that shadows, fog and turrets have settled.
     for (let i = 0, now = performance.now(); i < 12; i++) scene.frame(now + i * 100, nothing);
     return canvas.toDataURL('image/png');
-  }, { view: played(seed), from, to, angle });
+  }, { view: played(seed, map), from, to, angle });
   writeFileSync(`${OUT}${name}.png`, Buffer.from(photo.split(',')[1]!, 'base64'));
   console.log(name);
   await page.close();
