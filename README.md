@@ -14,7 +14,7 @@ There is also [a video of a match](https://richardkfm.github.io/Sungrid-2035/med
 
 - **The grid is the battlefield.** Factories, lasers and drones need electricity. When demand is higher than supply, the frequency falls from 50 Hz and buildings are switched off one after another.
 - **Buildings are the targets.** Cables run underground and cannot be attacked. A hub joins everything around it, so losing the only one splits a base into parts that must survive alone.
-- **Every energy source has a price.** Solar costs nothing to run, but needs space and fades under clouds. Gas is steady in any weather, but burns Credits all the time and needs an outpost that you have to defend.
+- **Every energy source has a price.** Solar costs nothing to run, but needs space, fades under clouds and gives nothing at night. Gas is steady at any hour, but burns Credits all the time and needs an outpost that you have to defend.
 - **Two factions.** The Consortium holds its base together with a few large Switchyards. The Assembly spreads many small Grid Nodes, builds turbines that give most under clouds, and raids with fast missile cars.
 - **Two ways to win.** Charge enough batteries to lock the enemy out of the grid, which is what the game is mainly about. Or take their base apart.
 - **A fair computer opponent.** It has three levels, gives the same orders as you and knows only what it has seen.
@@ -41,7 +41,7 @@ Open **[the game](https://richardkfm.github.io/Sungrid-2035/)** in a browser wit
 1. **Choose the map.** Swipe the town on the start screen away, or press the arrows below it: Italy or the Netherlands. Then press "New match".
 2. **Choose who you lead.** For a first match, take the Consortium. The computer leads the other faction.
 3. **Choose the opponent:** Easy, Normal or Hard. Take Easy for your first match.
-4. **Change the match options** beside it if you like: the map, game speed, starting Credits, and whether a Grid Lockdown wins. Online, the one who opens the game chooses them.
+4. **Change the match options** beside it if you like: the map, game speed, whether there are nights, starting Credits, and whether a Grid Lockdown wins. Online, the one who opens the game chooses them.
 5. **Press "Start match".** `Esc` pauses at any time.
 
 **Italy** has hills, groves and cliffs. **The Netherlands** is flat and a quarter wider: canals stop everything on the ground and are crossed on bridges, where nothing can be built. Only infantry gets between the houses of the towns. Drones fly over all of it. There is no oil, so a Gas Plant lives on a Fracking Site on a gas source, which works like the Oil Outpost in Italy.
@@ -101,7 +101,7 @@ Fighting leaves something behind for the side that holds the ground. A destroyed
 - Two connection points to the national grid lie outside the bases. They are yellow diamonds on the map. Send a unit there and build a **Grid Link** on one, 1,000 Credits, one per player.
 - It sells up to 60 MW of power that you do not use. Your batteries fill first, and only the rest is sold. Press `M`, or use the power view, to sell first instead.
 - That is the choice: a full battery brings you closer to a Grid Lockdown, sold power pays for more buildings and their protection.
-- A MW brings 5 Credits a minute in full sun and up to 10 under clouds. The price is the same for both players and falls the more they sell together.
+- A MW brings 5 Credits a minute in full sun and up to 10 under clouds or at night. The price is the same for both players and falls the more they sell together.
 - Stored power cannot be sold, and nobody can buy power in a shortage. The link stands alone out there, and the computer raids it on Normal and Hard, so guard it.
 
 ### Keeping the power on
@@ -112,8 +112,18 @@ Fighting leaves something behind for the side that holds the ground. A destroyed
 - Press `G` for the power view. The map turns dark violet, and light runs along the cables. It shows what each building supplies or uses, what is stored, and how the frequency has changed.
 - When a hub is destroyed, the power view shows where it stood, what is dark and what still runs. "Rebuild the hub" puts a new one in the same place.
 - Build a second hub early, so that one lost building does not black out the whole base.
-- The game announces clouds 45 seconds ahead. Batteries, hydrogen or gas carry you through them.
+- The game announces clouds 45 seconds ahead. Batteries, hydrogen or gas carry you through them, and through the night.
 - Defences need power too. A Gun Turret takes 6 MW, so eight of them use a little more than one Solar Field gives in full sun. Without power, or where no cable reaches, it shoots at 40% speed. A Laser takes 12 MW, reaches further and is useless in a blackout.
+
+### Day and night
+
+![The base at night: lit windows and yards, green charge lights on the Battery Halls, and headlights in the dark](docs/images/night.jpg)
+
+- A match starts by day. After five minutes the sun goes down, and two and a half minutes later it is day again, over and over. The game announces the dusk 30 seconds ahead. You can switch nights off in the match options.
+- Solar Fields give nothing in the dark. Wind Turbines, gas and hydrogen carry on, and a full Battery Hall covers what is missing.
+- Units and buildings see about two thirds as far. A Sensor Mast with power sees as far as by day.
+- Vehicles drive with headlights, so a moving one is seen as far as by day. Parked vehicles, soldiers and drones are not. Shots and explosions are seen from far away, too.
+- A building without power is dark, and you can see it from above.
 
 ### The two factions
 
@@ -122,7 +132,7 @@ Choose yours when you set up a match. The computer leads the other one. Online, 
 | | Consortium | Assembly |
 | --- | --- | --- |
 | Hub | **Switchyard:** reaches 60 m, sturdy, 500 Credits. Two hold a base | **Grid Node:** reaches 35 m, fragile, 200 Credits. Set several in a ring |
-| Clouds | **Hydrogen Plant:** a very large store for long cloudy spells | **Wind Turbine:** 12 MW in clear weather, 20 MW under clouds. Cheap and easy to destroy |
+| Clouds | **Hydrogen Plant:** a very large store for long cloudy spells and for the night | **Wind Turbine:** 12 MW in clear weather, 20 MW under clouds. Cheap and easy to destroy |
 | Advanced, with a Data Centre | **Rail Tank:** the longest gun, slow and expensive, 1,200 Credits | **Swarm Truck:** six drones at a time from far away, 600 Credits |
 | Against buildings from the air | **Drone Pad** with Strike Drones | None. The Swarm Truck does this work |
 | Against armour and buildings | **Hybrid Tank:** heavy armour, 800 Credits. Wins head on | **Raider:** four missiles on a fast car, 550 Credits. Reaches further, but has a thin skin and is helpless against infantry |
@@ -202,7 +212,7 @@ The game is an early version, and its name is a working title. Values and balanc
 **Playable today**
 
 - Two factions, the Consortium and the Assembly, each with buildings and units of its own
-- Base building, combat, weather, fog of war and Grid Lockdown
+- Base building, combat, weather, day and night, fog of war and Grid Lockdown
 - Two maps: the hills of Italy, and the Netherlands with straight canals, bridges and small brick towns
 - A Data Centre with advanced units for each faction, among them drone swarms, and a Jammer against them. It also prepares cyber attacks or forecasts clouds
 - An energy market: sell surplus power or bank it for a Grid Lockdown
@@ -227,7 +237,7 @@ The game is an early version, and its name is a working title. Values and balanc
 **Ideas, not decided**
 
 - Carriers that transport infantry
-- Sun and light that move with the time of day
+- Shadows that move with the time of day
 - Saved games
 
 Found a bug or have an idea? [Open an issue](https://github.com/richardkfm/Sungrid-2035/issues).

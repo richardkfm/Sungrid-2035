@@ -108,6 +108,7 @@ const match = object({
   lockdown: object({ storedKwTicks: whole(1), holdPermille: whole(1), ticks: whole(1), wins: yesNo }),
   hack: object({ chargeTicks: whole(1), credits: whole(), ticks: whole(1), guardedTicks: whole(1) }),
   weather: object({ clearSunPermille: whole(1), cloudSunPermille: whole(), clearWindPermille: whole(), cloudWindPermille: whole(), clearTicks: range, warningTicks: whole(1), earlyWarningTicks: whole(1), cloudTicks: range, fadeTicks: whole(1) }),
+  night: object({ falls: yesNo, dayTicks: whole(1), twilightTicks: whole(1), nightTicks: whole(1), warningTicks: whole(1), sightPermille: whole(1), lightsTicks: whole(1) }),
   startUnits: list(text),
 });
 
@@ -127,6 +128,9 @@ export function validateRules(input: { factions: unknown; grid: unknown; match: 
   const { clearSunPermille, cloudSunPermille, warningTicks, earlyWarningTicks } = rules.match.weather;
   if (earlyWarningTicks < warningTicks) fail('match.weather.earlyWarningTicks', 'is shorter than the usual warning');
   if (clearSunPermille <= cloudSunPermille) fail('match.weather', 'needs more sun in clear weather than under clouds');
+  const { night } = rules.match;
+  if (night.warningTicks >= night.dayTicks) fail('match.night.warningTicks', 'is longer than the day');
+  if (night.sightPermille > 1000) fail('match.night.sightPermille', 'lets units see farther at night than by day');
   const known = (kind: 'buildings' | 'units', name: string, path: string) => {
     if (!Object.hasOwn(rules[kind], name)) fail(path, `names "${name}", which is not in ${kind}.json`);
   };

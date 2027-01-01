@@ -602,7 +602,7 @@ export class Hud {
   /** What to do next on the way to a Grid Lockdown. */
   private updateGuide(view: PlayerView): void {
     const { ownBuildings: buildings, ownUnits: units, faction } = this.game;
-    const open = this.steps.open({ faction, buildings, units, lockdown: view.lockdown.wins, touch: document.body.classList.contains('touch') });
+    const open = this.steps.open({ faction, buildings, units, lockdown: view.lockdown.wins, nights: view.twilight !== undefined, touch: document.body.classList.contains('touch') });
     const key = !this.guide || this.game.power ? '' : open.join();
     if (key === this.guideKey) return;
     this.guideKey = key;

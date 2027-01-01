@@ -44,8 +44,10 @@ export function alertText(alert: AlertKind, type: string | undefined): string {
     case 'buildingDone': return `${name} ready`;
     case 'shortage': return 'Power shortage: buildings are being switched off';
     case 'blackout': return 'Blackout in part of the base';
-    case 'cloudsComing': return `Clouds in ${seconds(rules.match.weather.warningTicks)} seconds. Solar output will drop`;
+    case 'cloudsComing': return `Clouds in ${seconds(rules.match.weather.warningTicks)} seconds. Less sun, more wind`;
     case 'cloudsEarly': return `Forecast: clouds within ${seconds(rules.match.weather.earlyWarningTicks)} seconds`;
+    case 'nightComing': return `Night falls in ${seconds(rules.match.night.warningTicks)} seconds. Solar Fields stop, and everybody sees less`;
+    case 'dayComing': return 'The sun is coming up';
     case 'hackReady': return 'Cyber attack ready';
     case 'hacked': return `Cyber attack: ${name} is off for a while`;
     case 'enemyCharging': return 'The enemy is halfway to a Grid Lockdown. Their Battery Halls are on the map';
@@ -64,7 +66,7 @@ export function alertText(alert: AlertKind, type: string | undefined): string {
 
 export const ALERT_TONE: Partial<Record<AlertKind, 'bad' | 'good'>> = {
   baseAttack: 'bad', unitAttack: 'bad', haulerAttack: 'bad', buildingLost: 'bad', shortage: 'bad', blackout: 'bad', noFuel: 'bad', hacked: 'bad', hackReady: 'good', scrapLow: 'bad', blocked: 'bad', enemyCharging: 'bad',
-  enemyLockdown: 'bad', lockdownStop: 'bad', buildingDone: 'good', cloudsGone: 'good', lockdownStart: 'good', enemyLockdownStop: 'good', unitReady: 'good',
+  enemyLockdown: 'bad', lockdownStop: 'bad', buildingDone: 'good', cloudsGone: 'good', dayComing: 'good', lockdownStart: 'good', enemyLockdownStop: 'good', unitReady: 'good',
 };
 
 export const megawatts = (kw: number): string => `${Math.round(kw / 1000)}`;

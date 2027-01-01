@@ -33,6 +33,8 @@ export interface Unit {
   cargo: number;
   /** What its battery holds. While it is plugged in, the grid keeps count. */
   chargeKwTicks: number;
+  /** Ticks its headlights stay on. Vehicles switch them on when they drive. */
+  lights: number;
   /** Closest it has been to its goal, and how often it failed to get closer. */
   bestCm: number;
   patience: number;
@@ -91,6 +93,8 @@ export interface Player {
   milliCredits: number;
   grid: Grid;
   visible: Uint8Array;
+  /** At night: cells too dark to see into, but close enough to notice headlights and explosions there. */
+  glimpsed: Uint8Array;
   explored: Uint8Array;
   /** Enemy buildings this player has seen and not yet seen gone. */
   known: Map<number, { id: number; type: string; x: number; y: number }>;
@@ -110,7 +114,7 @@ export interface Player {
 
 export type AlertKind =
   | 'baseAttack' | 'unitAttack' | 'haulerAttack' | 'buildingLost' | 'buildingDone' | 'shortage' | 'blackout'
-  | 'cloudsComing' | 'blocked' | 'enemyCharging' | 'cloudsGone' | 'noFuel' | 'lockdownStart' | 'lockdownStop' | 'enemyLockdown' | 'enemyLockdownStop' | 'unitLimit' | 'unitReady' | 'scrapLow' | 'cloudsEarly' | 'hackReady' | 'hacked';
+  | 'cloudsComing' | 'blocked' | 'enemyCharging' | 'cloudsGone' | 'noFuel' | 'lockdownStart' | 'lockdownStop' | 'enemyLockdown' | 'enemyLockdownStop' | 'unitLimit' | 'unitReady' | 'scrapLow' | 'cloudsEarly' | 'hackReady' | 'hacked' | 'nightComing' | 'dayComing';
 
 /** Things that happened this tick, for picture and sound only. They never influence the match. */
 export type GameEvent =
@@ -154,6 +158,7 @@ export class World {
       milliCredits: rules.match.startCredits * 1000,
       grid: new Grid(rules.grid, { ...rules.buildings, ...rules.units }),
       visible: new Uint8Array(data.size * data.size),
+      glimpsed: new Uint8Array(data.size * data.size),
       explored: new Uint8Array(data.size * data.size),
       known: new Map(),
       lockdownTicks: 0,
@@ -213,7 +218,7 @@ export class World {
     const kind = this.rules.units[type]!;
     const unit: Unit = {
       id: this.nextId++, type, owner, x, y, hp: kind.hp, task: 'idle', goalX: x, goalY: y, viaX: x, viaY: y, target: 0, focus: 0,
-      homeX: x, homeY: y, cooldown: 0, ammo: kind.ammo ?? 0, cargo: 0, chargeKwTicks: kind.store?.startKwTicks ?? 0, bestCm: 0, patience: 0,
+      homeX: x, homeY: y, cooldown: 0, ammo: kind.ammo ?? 0, cargo: 0, chargeKwTicks: kind.store?.startKwTicks ?? 0, lights: 0, bestCm: 0, patience: 0,
     };
     if (kind.cargo) unit.task = 'harvest';
     this.units.set(unit.id, unit);
@@ -277,6 +282,16 @@ export class World {
 
   sees(player: PlayerId, x: number, y: number): boolean {
     return this.players[player].visible[this.map.cellOf(x, y)] === 1;
+  }
+
+  /** Whether a light at this place would be noticed. By day that is no farther than everything else. */
+  seesLight(player: PlayerId, x: number, y: number): boolean {
+    return this.sees(player, x, y) || this.players[player].glimpsed[this.map.cellOf(x, y)] === 1;
+  }
+
+  /** At night headlights give a vehicle away as far as it would be seen by day. */
+  seesUnit(player: PlayerId, u: Unit): boolean {
+    return u.lights > 0 ? this.seesLight(player, u.x, u.y) : this.sees(player, u.x, u.y);
   }
 
   seesBuilding(player: PlayerId, b: Building): boolean {

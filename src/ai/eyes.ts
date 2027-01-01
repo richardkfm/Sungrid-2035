@@ -84,7 +84,7 @@ export class Eyes {
   visibleEnemies(): { unit: Unit; type: UnitType }[] {
     const out: { unit: Unit; type: UnitType }[] = [];
     for (const u of this.world.units.values()) {
-      if (u.owner !== this.player && this.world.sees(this.player, u.x, u.y)) out.push({ unit: u, type: this.world.unitType(u) });
+      if (u.owner !== this.player && this.world.seesUnit(this.player, u)) out.push({ unit: u, type: this.world.unitType(u) });
     }
     return out;
   }
@@ -108,8 +108,8 @@ export class Eyes {
     return least;
   }
 
-  /** `clearKw`: what sun and wind give in clear weather. */
-  power(): { supplyKw: number; wantedKw: number; clearKw: number; fuelKw: number; storesKw: number } {
+  /** `clearKw`: what sun and wind give in clear weather. `nightKw`: what is left of everything in a clear night, without stores. */
+  power(): { supplyKw: number; wantedKw: number; clearKw: number; fuelKw: number; storesKw: number; nightKw: number } {
     let supplyKw = 0;
     let wantedKw = 0;
     for (const i of this.world.players[this.player].grid.islands) {
@@ -121,9 +121,11 @@ export class Eyes {
     let clearKw = 0;
     let storesKw = 0;
     let fuelKw = 0;
+    let nightKw = 0;
     for (const b of this.buildings()) {
       const type = this.rules.buildings[b.type]!;
       clearKw += permille(type.solarKw ?? 0, clearSunPermille) + permille(type.windKw ?? 0, wind);
+      nightKw += (type.steadyKw ?? 0) + permille(type.windKw ?? 0, wind);
       if (type.fuelKw) {
         const { grid } = this.world.players[this.player];
         const node = grid.node(b.id);
@@ -132,7 +134,7 @@ export class Eyes {
       storesKw += type.store?.dischargeKw ?? 0;
       if (!b.done) wantedKw += type.load?.kw ?? 0;
     }
-    return { supplyKw, wantedKw, clearKw, fuelKw, storesKw };
+    return { supplyKw, wantedKw, clearKw, fuelKw, storesKw, nightKw: nightKw + fuelKw };
   }
 
   scrapSites(): Point[] {

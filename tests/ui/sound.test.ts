@@ -25,7 +25,7 @@ describe('the recordings', () => {
 
   it('hold every alert, every building and the moments of a match', () => {
     const lines = index.announcer.announcer!;
-    for (const news of [...Object.keys(ALERT_TONE), 'cloudsComing', 'cloudsEarly', 'unitLimit', 'start', 'credits', 'won', 'lost']) expect(lines, news).toHaveProperty([news]);
+    for (const news of [...Object.keys(ALERT_TONE), 'nightComing', 'cloudsComing', 'cloudsEarly', 'unitLimit', 'start', 'credits', 'won', 'lost']) expect(lines, news).toHaveProperty([news]);
     for (const type of Object.values(BUILD_ORDER).flat()) expect(lines, type).toHaveProperty([`buildingDone.${type}`]);
   });
 

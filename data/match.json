@@ -27,5 +27,6 @@
   "lockdown": { "storedKwTicks": 360000000, "holdPermille": 900, "ticks": 1500, "wins": true },
   "hack": { "chargeTicks": 1800, "credits": 300, "ticks": 200, "guardedTicks": 100 },
   "weather": { "clearSunPermille": 1000, "cloudSunPermille": 300, "clearWindPermille": 600, "cloudWindPermille": 1000, "clearTicks": [1700, 2700], "warningTicks": 450, "earlyWarningTicks": 900, "cloudTicks": [800, 1200], "fadeTicks": 80 },
+  "night": { "falls": true, "dayTicks": 3000, "twilightTicks": 300, "nightTicks": 900, "warningTicks": 300, "sightPermille": 650, "lightsTicks": 20 },
   "startUnits": ["rifle", "rifle", "buggy", "hauler"]
 }

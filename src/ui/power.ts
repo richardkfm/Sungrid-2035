@@ -9,7 +9,7 @@ import { megawatts, nameOf, priceText, saleRate, several } from './words.ts';
 
 type Island = PlayerView['grid']['islands'][number];
 
-const { ticksPerSecond, lockdown } = rules.match;
+const { ticksPerSecond, lockdown, night } = rules.match;
 const sum = <T>(list: T[], of: (item: T) => number): number => list.reduce((total, item) => total + of(item), 0);
 const percent = (share: number): string => `${Math.max(0, Math.min(1, share)) * 100}%`;
 /** Below this the grid is no longer steady, in mHz. */
@@ -95,10 +95,15 @@ export class PowerBar {
     this.frequency.classList.toggle('bad', started && milliHz < LOW_HZ);
 
     const { sunPermille, phase, ticksLeft } = view.weather;
+    const { twilight } = view;
+    const until = (ticks: number) => `${Math.ceil(ticks / ticksPerSecond)} s`;
+    const clouds = phase === 'warning';
+    const dusk = twilight?.kind === 'dusk' && twilight.ticksLeft <= night.warningTicks;
     const turns = view.buildings.some((b) => b.owner === view.player && b.done && rules.buildings[b.type]!.windKw);
-    const sun = `Sun ${Math.round(sunPermille / 10)}%${turns ? `, wind ${Math.round(windPermille(rules.match, sunPermille) / 10)}%` : ''}`;
-    setText(this.sky, phase === 'warning' ? `Clouds in ${Math.ceil(ticksLeft / ticksPerSecond)} s` : sun);
-    this.sky.classList.toggle('warn', phase === 'warning');
+    const sun = view.daylightPermille === 0 && twilight ? `Night, sun in ${until(twilight.ticksLeft - night.twilightTicks)}` : `Sun ${Math.round(view.sunlightPermille / 10)}%`;
+    const wind = turns ? `, wind ${Math.round(windPermille(rules.match, sunPermille) / 10)}%` : '';
+    setText(this.sky, dusk ? `Night in ${until(twilight.ticksLeft)}` : clouds ? `Clouds in ${until(ticksLeft)}` : sun + wind);
+    this.sky.classList.toggle('warn', dusk || clouds);
   }
 }
 
@@ -339,6 +344,6 @@ export function effectOf(type: string | undefined, view: PlayerView): { supply: 
   const kind = type === undefined ? undefined : rules.buildings[type];
   if (!kind) return { supply: 0, load: 0 };
   const { sunPermille } = view.weather;
-  const weather = (kind.solarKw ?? 0) * sunPermille + (kind.windKw ?? 0) * windPermille(rules.match, sunPermille);
+  const weather = (kind.solarKw ?? 0) * view.sunlightPermille + (kind.windKw ?? 0) * windPermille(rules.match, sunPermille);
   return { supply: Math.floor(weather / 1000) + (kind.fuelKw ?? 0), load: kind.load?.kw ?? 0 };
 }

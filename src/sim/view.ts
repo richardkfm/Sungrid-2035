@@ -1,5 +1,5 @@
 // What one player may know, copied out of the world. The picture and the interface get this and nothing else.
-import { lockdownCharge, priceMilli, soldKw } from './surroundings.ts';
+import { daylightPermille, lockdownCharge, nextTwilight, priceMilli, soldKw, sunlightPermille } from './surroundings.ts';
 import { unlocked } from './construction.ts';
 import { forecast } from './programmes.ts';
 import type { IslandReport } from './grid.ts';
@@ -19,6 +19,8 @@ export interface UnitView {
   /** What the own Battery Truck holds, and whether it is part of the grid right now. */
   chargeKwTicks: number;
   plugged: boolean;
+  /** Drives with its headlights on, which matters at night. */
+  lights: boolean;
   task: Task;
 }
 
@@ -68,6 +70,12 @@ export interface PlayerView {
   scrap: { id: number; x: number; y: number; amount: number; full: number; wreck: boolean }[];
   oil: OilSeep[];
   weather: Weather;
+  /** What Solar Fields get right now, clouds and night together. */
+  sunlightPermille: number;
+  /** 1000 by day, 0 at night. */
+  daylightPermille: number;
+  /** When it gets dark or light again. Nothing in a match without nights. */
+  twilight: ReturnType<typeof nextTwilight>;
   grid: GridView;
   /** Thousandths of a Credit for a MW in one minute. Everybody sees the price, so it tells when somebody sells. */
   priceMilli: number;
@@ -91,14 +99,15 @@ export interface PlayerView {
 
 export function viewFor(world: World, id: PlayerId, events: GameEvent[], result: Result | undefined, everything = false): PlayerView {
   // `everything` lifts the fog of war. For pictures of a match, never for a player.
-  const sees = (x: number, y: number) => everything || world.sees(id, x, y);
+  // Muzzle flashes and explosions are lights, too.
+  const notices = (x: number, y: number) => everything || world.seesLight(id, x, y);
   const player = world.players[id];
   const enemy = world.players[id === 0 ? 1 : 0];
   const units: UnitView[] = [];
   for (const u of world.units.values()) {
-    if (u.owner !== id && !sees(u.x, u.y)) continue;
+    if (u.owner !== id && !everything && !world.seesUnit(id, u)) continue;
     const plug = u.owner === id && world.unitType(u).store ? player.grid.node(u.id) : undefined;
-    units.push({ id: u.id, type: u.type, owner: u.owner, x: u.x, y: u.y, hp: u.hp, cargo: u.cargo, ammo: u.ammo, chargeKwTicks: u.owner === id ? (plug?.chargeKwTicks ?? u.chargeKwTicks) : 0, plugged: plug !== undefined, task: u.task });
+    units.push({ id: u.id, type: u.type, owner: u.owner, x: u.x, y: u.y, hp: u.hp, cargo: u.cargo, ammo: u.ammo, chargeKwTicks: u.owner === id ? (plug?.chargeKwTicks ?? u.chargeKwTicks) : 0, plugged: plug !== undefined, lights: u.lights > 0, task: u.task });
   }
   const buildings: BuildingView[] = [];
   const blank = { queue: [], training: 0, rally: undefined, running: true, repairing: false, chargeKwTicks: 0, outputKw: 0, outpost: 0, route: [] };
@@ -139,8 +148,11 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     scrap: [...world.scrap.values()].filter((s) => !s.wreck || player.explored[world.map.cellOf(s.x, s.y)]),
     oil: world.oil,
     weather: forecast(world, player),
+    sunlightPermille: sunlightPermille(world),
+    daylightPermille: daylightPermille(world.rules.match, world.tick),
+    twilight: nextTwilight(world.rules.match, world.tick),
     grid: { cables: player.grid.cables, islands: player.grid.islands, defenceFirst: player.grid.defenceFirst, sellFirst: player.grid.sellFirst },
-    priceMilli: priceMilli(world.rules.match, world.weather.sunPermille, soldKw(player) + soldKw(enemy)),
+    priceMilli: priceMilli(world.rules.match, sunlightPermille(world), soldKw(player) + soldKw(enemy)),
     enemyCables: enemy.grid.cables.filter(([a, b]) => player.known.has(a) && player.known.has(b)),
     online: world.online(id),
     gridProgramme: player.gridProgramme,
@@ -148,7 +160,7 @@ export function viewFor(world: World, id: PlayerId, events: GameEvent[], result:
     unlocked: Object.keys(world.rules.buildings).filter((type) => unlocked(world, id, type)),
     lockdown: { wins: world.rules.match.lockdown.wins, ownTicks: player.lockdownTicks, ownCharge: lockdownCharge(world, player), enemyTicks: enemy.lockdownTicks },
     sight,
-    events: events.filter((e) => (e.kind === 'alert' ? e.player === id : sees(e.x, e.y) || (e.kind === 'shot' && sees(e.toX, e.toY)))),
+    events: events.filter((e) => (e.kind === 'alert' ? e.player === id : notices(e.x, e.y) || (e.kind === 'shot' && notices(e.toX, e.toY)))),
     stats: { own: player.stats, enemy: enemy.stats },
     result,
   };

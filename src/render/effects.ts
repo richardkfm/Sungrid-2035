@@ -39,16 +39,20 @@ export class Effects {
   private readonly beams: Beam[] = [];
   private readonly puffMesh: THREE.InstancedBufferGeometry;
   private readonly beamMesh: THREE.InstancedBufferGeometry;
+  /** Lights that are there for one frame only. */
+  private readonly glares: [x: number, y: number, z: number, size: number, r: number, g: number, b: number][] = [];
+  /** Called for every fire and flash: where it is, its size and how strong it still is. */
+  onGlow: ((x: number, z: number, size: number, strength: number) => void) | undefined;
   /** Share of the usual amount of smoke, for slow machines. */
   amount = 1;
 
-  constructor(noise: THREE.Texture) {
+  constructor(noise: THREE.Texture, night: { value: number }) {
     this.puffMesh = quads(MOST_PUFFS, { iPlace: 4, iColour: 4, iLook: 4 });
     this.beamMesh = quads(MOST_BEAMS, { iFrom: 4, iTo: 4, iColour: 4 });
     const blending = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
     const puffs = new THREE.Mesh(this.puffMesh, new THREE.ShaderMaterial({
       ...blending,
-      uniforms: { uNoise: { value: noise } },
+      uniforms: { uNoise: { value: noise }, uNight: night },
       vertexShader: /* glsl */ `
         attribute vec4 iPlace, iColour, iLook;
         varying vec2 vUv; varying vec4 vColour; varying vec4 vLook;
@@ -61,7 +65,7 @@ export class Effects {
           gl_Position = projectionMatrix * at;
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D uNoise;
+        uniform sampler2D uNoise; uniform float uNight;
         varying vec2 vUv; varying vec4 vColour; varying vec4 vLook;
         void main() {
           float n = texture2D(uNoise, vUv * 0.16 + vLook.z).r;
@@ -69,6 +73,8 @@ export class Effects {
           float a = smoothstep(1.0, 0.25, d + (n - 0.5) * 0.9) * vColour.a;
           if (a < 0.004) discard;
           vec3 c = vColour.rgb * mix(0.65 + n * 0.7, 1.0, vLook.y);
+          // Smoke and dust have no light of their own.
+          c *= mix(1.0 - 0.86 * uNight, 1.0, min(1.0, vLook.y * 2.0));
           gl_FragColor = vec4(c * a, a * (1.0 - vLook.y));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -106,6 +112,11 @@ export class Effects {
   puff(p: Partial<Puff> & { x: number; y: number; z: number }): void {
     if (this.puffs.length >= MOST_PUFFS) return;
     this.puffs.push({ vx: 0, vy: 0, vz: 0, age: 0, life: 1, from: 1, to: 2, r: 1, g: 1, b: 1, alpha: 1, light: 0, drag: 1, fall: 0, spin: Math.random() * 6.28, ...p });
+  }
+
+  /** The bright point of a lamp, for this frame. */
+  glare(x: number, y: number, z: number, size: number, r: number, g: number, b: number): void {
+    this.glares.push([x, y, z, size, r, g, b]);
   }
 
   smoke(x: number, y: number, z: number, size: number, dark: number, life = 3): void {
@@ -237,10 +248,19 @@ export class Effects {
       place.setXYZW(n, p.x, p.y, p.z, p.from + (p.to - p.from) * Math.sqrt(t));
       colour.setXYZW(n, p.r, p.g, p.b, p.alpha * (1 - t) * Math.min(1, p.light > 0 ? 1 : t * 8));
       look.setXYZW(n, p.spin + t * 0.5, p.light, p.spin, 0);
+      if (p.light > 0.4 && p.from > 0.8) this.onGlow?.(p.x, p.z, p.from, p.alpha * (1 - t));
       n++;
     }
     this.puffs.length = n;
     this.puffs.push(...waiting);
+    for (const [x, y, z, size, r, g, b] of this.glares) {
+      if (n === MOST_PUFFS) break;
+      place.setXYZW(n, x, y, z, size);
+      colour.setXYZW(n, r, g, b, 1);
+      look.setXYZW(n, 0, 1, 0.5, 0);
+      n++;
+    }
+    this.glares.length = 0;
     this.puffMesh.instanceCount = n;
     for (const a of [place, colour, look]) upload(a, n);
 

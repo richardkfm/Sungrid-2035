@@ -89,6 +89,10 @@ const SURPLUS_ONE_IN = 3;
 const MOST_SOLAR = 12;
 const SURPLUS_PER_HALL_KW = 14_000;
 
+/** Share of what its base needs that has to keep running at night, and what nights leave of sun and wind over a whole day, in permille. */
+const RUNS_AT_NIGHT = 700;
+const LEFT_BY_NIGHTS = 800;
+
 /** Surplus in clear weather that makes a Grid Link worth its price. */
 const SURPLUS_FOR_MARKET_KW = 25_000;
 /** It sells first once its stores are this full, in permille, and fills them again below the second value. The clouds always come back. */
@@ -212,14 +216,22 @@ export class Computer {
     return advancedFromTicks > 0 && eyes.tick >= advancedFromTicks && eyes.count('dataCentre') === 0;
   }
 
-  /** Battery Halls for a Grid Lockdown, and enough sun to fill them. One hall more than needed, because clouds take a little out of each. */
+  /** Whether most of its base would stand still in the coming night. */
+  private fearsNight(eyes: Eyes): boolean {
+    const { wantedKw, storesKw, nightKw } = eyes.power();
+    return eyes.rules.match.night.falls && permille(wantedKw, RUNS_AT_NIGHT) > nightKw + storesKw;
+  }
+
+  /** Battery Halls for a Grid Lockdown, and enough sun to fill them. One hall more than needed, because clouds take a little out of each, and more for what a night takes. */
   private forSurplus(eyes: Eyes): string | undefined {
-    const { lockdown } = eyes.rules.match;
+    const { lockdown, night } = eyes.rules.match;
     const halls = eyes.count('batteryHall');
     if (halls >= HALLS_BEFORE_DATA && this.wantsData(eyes) && eyes.unlocked('dataCentre')) return 'dataCentre';
-    const most = ceilDiv(lockdown.storedKwTicks, eyes.rules.buildings.batteryHall!.store!.capacityKwTicks) + 1;
-    const { clearKw, wantedKw, fuelKw } = eyes.power();
-    if (clearKw + fuelKw - wantedKw < Math.min(most, halls + 1) * SURPLUS_PER_HALL_KW && eyes.count('solarField') < MOST_SOLAR) return 'solarField';
+    const { clearKw, wantedKw, fuelKw, nightKw } = eyes.power();
+    const drain = night.falls ? Math.max(0, wantedKw - nightKw) * (night.nightTicks + night.twilightTicks) : 0;
+    const most = ceilDiv(lockdown.storedKwTicks + drain, eyes.rules.buildings.batteryHall!.store!.capacityKwTicks) + 1;
+    const madeKw = night.falls ? permille(clearKw, LEFT_BY_NIGHTS) : clearKw;
+    if (madeKw + fuelKw - wantedKw < Math.min(most, halls + 1) * SURPLUS_PER_HALL_KW && eyes.count('solarField') < MOST_SOLAR) return 'solarField';
     return halls < most ? 'batteryHall' : undefined;
   }
 
@@ -236,6 +248,10 @@ export class Computer {
       if (storesKw < 52000 && eyes.tick > 2400) return 'batteryHall';
     }
     const opened = OPENING.every(([type, count]) => eyes.count(type) >= count);
+    if (opened && !eyes.enemyLockdown && this.fearsNight(eyes)) {
+      // Turbines turn at night, too, and need nobody to charge them.
+      return eyes.unlocked('windTurbine') && eyes.count('windTurbine') < MOST_TURBINES ? 'windTurbine' : 'batteryHall';
+    }
     const surplus = opened && this.charging(eyes) ? this.forSurplus(eyes) : undefined;
     if (surplus) return surplus;
     // Now only an army helps.

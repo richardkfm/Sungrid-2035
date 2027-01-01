@@ -148,7 +148,7 @@ test('match options change the match and are remembered', async ({ page }) => {
   await page.keyboard.press('Escape');
   await page.getByText('Leave to start screen').click();
   const option = (group: string, name: string) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true });
-  const chosen = [['Speed', 'Very fast'], ['Starting Credits', '10,000'], ['Grid Lockdown', 'Off']] as const;
+  const chosen = [['Speed', 'Very fast'], ['Starting Credits', '10,000'], ['Nights', 'Off'], ['Grid Lockdown', 'Off']] as const;
   await press(page, 'New match');
   for (const [group, name] of chosen) await option(group, name).dispatchEvent('click');
   // Leaving the page and coming back keeps them.
@@ -167,7 +167,7 @@ test('match options change the match and are remembered', async ({ page }) => {
   });
   expect(ticks).toBeGreaterThan(12.5);
   expect(ticks).toBeLessThan(17.5);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).options)).toEqual({ map: 'italy', speed: 'faster', credits: 10_000, lockdown: false });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sungrid.settings')!).options)).toEqual({ map: 'italy', speed: 'faster', credits: 10_000, lockdown: false, nights: false });
 });
 
 test('keys as in C&C: groups, camera places, selecting alike, repair and sell', async ({ page }) => {
@@ -525,19 +525,21 @@ for (const map of ['italy', 'netherlands']) test(`a long match in ${map} stays w
   await page.evaluate(() => window.sungrid.scene.rig.zoom(9));
   let calls = 0;
   let triangles = 0;
+  let light = 1000;
   for (let i = 0; i < 24; i++) {
     await page.waitForTimeout(1000);
     if (i % 4 === 0) await build(page, ['barracks', 'solarField', 'vehicleWorks', 'batteryHall', 'gunTurret', 'solarField'][i / 4]!);
     const now = await page.evaluate(() => {
       const { game, scene } = window.sungrid;
       for (const unit of ['rifle', 'tank', 'missile']) if (game.trainerFor(unit)) game.train(unit);
-      return scene.stats;
+      return { ...scene.stats, light: game.view!.daylightPermille };
     });
+    light = Math.min(light, now.light);
     calls = Math.max(calls, now.calls);
     triangles = Math.max(triangles, now.triangles);
   }
   const { frameMs, pixelRatio } = await page.evaluate(() => window.sungrid.scene.stats);
-  console.log(`${calls} draw calls, ${triangles} triangles, ${frameMs.toFixed(0)} ms a frame at ${(pixelRatio * 100).toFixed(0)}% resolution`);
+  console.log(`${calls} draw calls, ${triangles} triangles, ${frameMs.toFixed(0)} ms a frame at ${(pixelRatio * 100).toFixed(0)}% resolution, darkest with ${light / 10}% daylight`);
   expect(calls).toBeGreaterThan(5);
   expect(calls).toBeLessThan(MOST_CALLS);
   expect(triangles).toBeLessThan(MOST_TRIANGLES);
