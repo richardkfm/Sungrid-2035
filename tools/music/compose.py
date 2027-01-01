@@ -1,7 +1,8 @@
-"""Composes and renders "Signal from the Ground", a piece for the game.
+"""Composes and renders "Signal from the Ground", a homage to "Abandoned" by Jameson Nathan Jones.
 
-Everything is worked out from the score below and from waves and noise. No recording of anybody is used. The character (pace, breathing
-chords, a murmur that never stops, a long arc) follows "Abandoned" by Jameson Nathan Jones. Theme, chords and form are our own.
+Everything is worked out from the score below and from waves and noise. Pace, form, density and sound follow measurements of his track:
+a loop of four breathing chords, a quiet interlude, the loop with a voice, a long wall of sound, and almost nothing at the end.
+The notes are our own: chords, voices and murmur were written for this piece and checked to differ from his. No recording is used.
 
     python compose.py out.wav        needs numpy. Takes about a minute
 """
@@ -12,7 +13,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 RATE = 44100
-BEAT = 60 / 70
+BEAT = 60 / 72
 BREATH = 8 * BEAT  # two bars: one chord swells and fades
 NAMES = {'C': 0, 'Db': 1, 'D': 2, 'Eb': 3, 'E': 4, 'F': 5, 'F#': 6, 'G': 7, 'Ab': 8, 'A': 9, 'Bb': 10, 'B': 11}
 
@@ -24,51 +25,42 @@ def hz(name):
 
 # --- The score ---------------------------------------------------------------------------------------------------------------------
 
-# Low and close together. A flat (right above the root) and the E flat over D are what makes it bleak.
-GROUND = [  # bass, chord
-    ('G1', 'G2 D3 A3 Bb3'), ('Eb2', 'Bb2 G3 Bb3 D4'), ('D2', 'G2 D3 G3 Bb3'), ('C2', 'G2 Eb3 G3 D4'),
-    ('Bb1', 'Bb2 D3 G3 A3'), ('Eb2', 'G2 Bb2 F3 D4'), ('Ab1', 'Ab2 Eb3 G3 C4'), ('D2', 'A2 Eb3 G3 C4'),
-]
-FALL = [  # the bass walks down, step by step
-    ('G1', 'G2 D3 A3 Bb3'), ('F#1', 'A2 D3 F#3 C4'), ('F1', 'G2 D3 F3 Bb3'), ('E1', 'G2 Bb2 D3 E3'),
-    ('Eb2', 'G2 Bb2 D3 G3'), ('D2', 'G2 Bb2 D3 A3'), ('C2', 'G2 Bb2 Eb3 G3'), ('D2', 'A2 Eb3 G3 C4'),
-]
-END = [('G1', 'G2 D3 A3 Bb3'), ('Eb2', 'G2 Bb2 D3 G3'), ('Ab1', 'Ab2 Eb3 G3 C4'), ('G1', 'G2 D3 G3 A3')]
+# Bass and chord. The loop is the heart of the piece: its highest notes climb D, E flat, G and lean back to F.
+LOOP = [('G1', 'G2 D3 A3 Bb3 D4'), ('C2', 'G2 Eb3 G3 D4 Eb4'), ('Eb2', 'Bb2 G3 Bb3 D4 G4'), ('D2', 'A2 F3 A3 C4 F4')]
+# Deeper and emptier, as if one had walked into the next room.
+INTERLUDE = [('Eb2', 'Bb2 G3 Bb3'), ('F1', 'C3 G3 A3'), ('G1', 'D3 A3 Bb3'), ('Bb1', 'D3 F3 C4'), ('D2', 'A2 G3 A3')]
+# The wall: the loop again, with the chords closer together and one that darkens it.
+WALL = [LOOP[0], LOOP[1], LOOP[2], ('Ab1', 'Ab2 Eb3 G3 C4 D4'), ('G1', 'G2 D3 Bb3 D4 F4'), ('C2', 'G2 Eb3 G3 Bb3 D4'), ('Eb2', 'G2 Bb2 F3 Bb3 D4'), ('D2', 'A2 Eb3 G3 C4 D4'), *LOOP[:3]]
+REST = ('G1', 'G2 D3 A3')
 
-# Beat within the breath, length in beats, note. The theme calls upwards, falls back a little further each time, and calls again.
-THEME = [
-    [(1, 3, 'D4'), (4, 4, 'A4')],
-    [(0, 2, 'Bb4'), (2, 1, 'A4'), (3, 5, 'G4')],
-    [(1, 2, 'F4'), (3, 5, 'C5')],
-    [(0, 2, 'Bb4'), (2, 2, 'G4'), (4, 4, 'D4')],
-    [(1, 2, 'D4'), (3, 2, 'A4'), (5, 3, 'D5')],
-    [(0, 2, 'D5'), (2, 1, 'C5'), (3, 2, 'Bb4'), (5, 3, 'F4')],
-    [(0, 3, 'G4'), (3, 2, 'C5'), (5, 3, 'D5')],
-    [(0, 6, 'A4')],
+# Beat within the breath, length in beats, note. Long, plain notes: a call upwards that is never answered.
+VOICE = [  # over the second loop
+    [(2, 6, 'D4')], [(0, 4, 'D4'), (4, 4, 'G4')], [(2, 6, 'F4')], [(0, 5, 'A4')],
+    [(2, 2, 'D4'), (4, 4, 'A4')], [(0, 5, 'G4'), (5, 3, 'Eb4')], [(1, 3, 'F4'), (4, 4, 'Bb4')], [(0, 8, 'A4')],
 ]
-ANSWER = [  # over the falling bass, lower and more restless
-    [(0, 4, 'Bb4'), (4, 4, 'A4')],
-    [(0, 3, 'A4'), (3, 5, 'F#4')],
-    [(0, 2, 'F4'), (2, 6, 'D5')],
-    [(0, 3, 'E4'), (3, 2, 'G4'), (5, 3, 'Bb4')],
-    [(0, 5, 'A4'), (5, 3, 'G4')],
-    [(0, 2, 'Bb4'), (2, 4, 'D5'), (6, 2, 'C5')],
-    [(0, 4, 'Eb5'), (4, 2, 'D5'), (6, 2, 'C5')],
-    [(0, 4, 'D5'), (4, 2, 'C5'), (6, 2, 'A4')],
+OVER = [  # over the wall
+    [(0, 3, 'D4'), (3, 5, 'A4')], [(0, 4, 'Bb4'), (4, 4, 'G4')], [(0, 3, 'F4'), (3, 5, 'D5')], [(0, 5, 'C5'), (5, 3, 'G4')],
+    [(0, 4, 'A4'), (4, 4, 'D5')], [(0, 3, 'Eb5'), (3, 5, 'D5')], [(0, 4, 'Bb4'), (4, 4, 'F4')], [(0, 6, 'G4'), (6, 2, 'A4')],
+    [(0, 8, 'D5')], [(0, 4, 'C5'), (4, 4, 'Bb4')], [(0, 8, 'G4')],
+]
+UNDER = [  # a second voice in the wall, slower and lower
+    [(0, 8, 'Bb3')], [(4, 4, 'C4')], [(0, 8, 'Bb3')], [(2, 6, 'C4')], [(0, 8, 'D4')], [(2, 6, 'Bb3')], [(0, 8, 'D4')], [(0, 8, 'C4')],
+    [(2, 6, 'A3')], [(0, 8, 'G3')], [(2, 6, 'D4')],
 ]
 # One line for each ear, in sixteenths. Their lengths do not fit each other. Only G, D and C, which go with every chord.
-MURMUR = ['G3 D4 C4 G4 D4 G3 C4'.split(), 'D4 C5 G4 . D4 G3 C4 D4 G4'.split()]
+MURMUR = ['G4 D4 . D5 G4 C5 . D5 G4 D5 C4'.split(), 'D5 . G4 C5 D4 . G4'.split()]
 
 
 def lay_out():
-    """One entry per breath: chord, how full it is (0: long gaps, 1: a wall), which melodies play."""
+    """One entry per breath: chord, how full it is (0: long gaps, 1: a wall), which voices play."""
     breaths = [dict(full=0.0) for _ in range(2)]
-    breaths += [dict(chord=c, full=0.05 + i * 0.02, guitar=i in (3, 7), piano=i in (0, 4)) for i, c in enumerate(GROUND)]
-    breaths += [dict(chord=c, full=0.25 + i * 0.03, theme=THEME[i], first=i == 0) for i, c in enumerate(GROUND)]
-    breaths += [dict(chord=c, full=0.5 + i * 0.05, answer=ANSWER[i], guitar=i % 2 == 1, strings=True, first=i == 0) for i, c in enumerate(FALL)]
-    breaths += [dict(chord=c, full=1.0, theme=THEME[i], high=True, strings=True, first=i == 0, turn=i == 7) for i, c in enumerate(GROUND)]
-    breaths += [dict(chord=c, full=[0.55, 0.3, 0.12, 0.0][i], piano=True, first=i == 0) for i, c in enumerate(END)]
-    breaths += [dict(full=0.0, call=i == 0) for i in range(2)]
+    breaths += [dict(chord=LOOP[i % 4], full=0.02 if i < 4 else 0.16, piano=i in (3, 7)) for i in range(8)]
+    breaths += [dict(chord=c, full=0.42, guitar=i in (1, 3)) for i, c in enumerate(INTERLUDE)]
+    breaths += [dict(chord=LOOP[i % 4], full=0.22 + 0.03 * i, voice=VOICE[i], guitar=i in (3, 7)) for i in range(8)]
+    breaths += [dict(chord=c, full=min(1, 0.85 + 0.05 * i), wide=True, over=OVER[i], under=UNDER[i]) for i, c in enumerate(WALL)]
+    breaths += [dict(chord=c, full=[0.3, 0.2, 0.12, 0.25][i], piano=i in (0, 2)) for i, c in enumerate([*LOOP[:3], WALL[3]])]
+    breaths += [dict(chord=REST, full=0.9, rest=True) for _ in range(4)]
+    breaths += [dict(full=0.0, call=True)]
     return breaths
 
 
@@ -169,10 +161,10 @@ def soften(x, cutoff):
     return shape_spectrum(x, lambda f: 1 / (1 + (f / cutoff) ** 2))
 
 
-def breathing(full, attack=1.5, fade=0.24, release=3.0):
+def breathing(full, attack=1.5, fade=0.15, release=2.6):
     """Swells, then fades over the whole breath. A full one hardly fades."""
     left = fade + (0.85 - fade) * full
-    return [(0, 0), (attack, 1), (BREATH * 0.55, left + (1 - left) * 0.45), (BREATH, left), (BREATH + release, 0)]
+    return [(0, 0), (attack, 1), (BREATH * 0.55, left + (1 - left) * 0.5), (BREATH, left), (BREATH + release, 0)]
 
 
 # --- The parts ---------------------------------------------------------------------------------------------------------------------
@@ -189,22 +181,18 @@ def murmur():
             t = k * sixteenth
             if note == '.':
                 continue
+            if rng.random() < 0.12:
+                continue
             opened = 0.5 - 0.5 * np.cos(2 * np.pi * (k / pace + ear * 0.3))
-            n = int(0.95 * RATE)
+            long = rng.uniform(0.16, 0.42)
+            n = int(1.5 * RATE)
             u = np.arange(n) / RATE
-            f = np.full(n, hz(note)) * cents(rng.normal(0, 3))
-            top = 1000 + opened * 2400
-            s = tone(f, top * (0.45 + 0.9 * np.exp(-u / 0.13)), 'glass', rng.random()) * np.minimum(1, u / 0.006) * np.exp(-u / 0.2) * np.minimum(1, (0.95 - u) / 0.1)
+            f = np.full(n, hz(note)) * cents(rng.normal(0, 5))
+            top = (900 + opened * 1900) * rng.uniform(0.7, 1.3)
+            s = tone(f, top * (0.5 + 0.8 * np.exp(-u / 0.15)), 'glass', rng.random()) * np.minimum(1, u / 0.012) * np.exp(-u / long) * np.minimum(1, (1.5 - u) / 0.2)
             out_loud = min(1, t / 4) * min(1, max(0, (len(BREATHS) * BREATH - t) / 9))
-            track.add(s, t + rng.normal(0, 0.003) + 0.004 if t else 0, 0.085 * (0.75 + opened * 0.45) * rng.uniform(0.75, 1.1) * out_loud, (-0.92, 0.92)[ear])
+            track.add(s, t + rng.normal(0, 0.003) + 0.004 if t else 0, 0.085 * (0.75 + opened * 0.45) * rng.uniform(0.35, 1.15) * out_loud, (-0.92, 0.92)[ear])
     return track.out
-
-
-def turning(n, b, name):
-    """The last chord of the climax leans towards home: its G goes down to F sharp. In cents."""
-    if not (b.get('turn') and name == 'G3'):
-        return np.zeros(n)
-    return curve(n, [(0, 0), (4 * BEAT, 0), (4 * BEAT + 0.15, -100), (60, -100)])
 
 
 def chords():
@@ -214,11 +202,11 @@ def chords():
             continue
         full = b['full']
         n = int((BREATH + 3) * RATE)
-        loud = curve(n, breathing(full))
+        loud = curve(n, breathing(full)) * (0.55 if b.get('rest') else 1)
         top = curve(n, [(0, 240), (1.9, 760 + full * 420), (BREATH * 0.6, 480 + full * 380), (BREATH, 300 + full * 330), (BREATH + 3, 200)])
         for k, name in enumerate(b['chord'][1].split()):
             for v in range(3):
-                f = hz(name) * cents(turning(n, b, name) + (v - 1) * (6 + k) + 11 * wander(rng, n, 1.1))
+                f = hz(name) * cents((v - 1) * (6 + k) + 11 * wander(rng, n, 1.1))
                 side = (v - 1) * (0.25 + 0.22 * k) * (-1) ** k
                 track.add(tone(f, top * rng.uniform(0.85, 1.15), 'saw', rng.random()) * loud, i * BREATH + 0.02 * k, 0.062, side)
     return track.out
@@ -230,7 +218,7 @@ def bass():
         if 'chord' not in b:
             continue
         full, n = b['full'], int((BREATH + 1.2) * RATE)
-        loud = curve(n, breathing(full, 1.0, 0.09, 1.2))
+        loud = curve(n, breathing(full, 1.1, 0.03, 1.0)) * (0.5 if b.get('rest') else 1)
         f = hz(b['chord'][0])
         top = curve(n, [(0, 90), (1.3, 260 + full * 260), (BREATH, 110 + full * 120), (BREATH + 1.2, 80)])
         drift = cents(4 * wander(rng, n, 1.5))
@@ -260,11 +248,11 @@ def line(track, rng, notes, loud, bright, octave=0, pan=0.0, shape='saw', glide=
             on = (t >= a) & (t < a + length)
             u = (t[on] - a) / length
             swell[on] = 0.72 + 0.28 * np.sin(np.pi * np.minimum(1, u * 1.15)) ** 1.2
-            shake[on] = np.clip((t[on] - a - 0.7) / 1.3, 0, 1)
+            shake[on] = np.clip((t[on] - a - 1.2) / 2, 0, 1) * 0.4
         swell[t >= last] = swell[t < last][-1]
         smooth = np.hanning(int(0.18 * RATE))
         swell, shake = (np.convolve(x, smooth / smooth.sum(), 'same') for x in (swell, shake))
-        loudness = swell * np.minimum(1, t / 0.38) ** 1.5 * np.where(t > last, np.exp(-(t - last) / 0.5), 1) * np.minimum(1, (t[-1] - t) / 0.2)
+        loudness = swell * np.minimum(1, t / 0.7) ** 1.5 * np.where(t > last, np.exp(-(t - last) / 0.8), 1) * np.minimum(1, (t[-1] - t) / 0.2)
         f = 2 ** (pitch + octave) * cents(9 * shake * np.sin(2 * np.pi * 4.7 * t + 0.8 * wander(rng, n, 0.9)) + 6 * wander(rng, n, 1.2))
         top = bright * (0.55 + 0.6 * loudness)
         s = sum(tone(f * cents(d), top, shape, rng.random()) for d in (-6, 5)) / 2
@@ -272,33 +260,30 @@ def line(track, rng, notes, loud, bright, octave=0, pan=0.0, shape='saw', glide=
         track.add(np.tanh((s + air) * 1.6) * loudness, begin, loud, pan)
 
 
-def melody(part, key):
-    return [(i * BREATH + at * BEAT, length * BEAT, name) for i, b in enumerate(BREATHS) if key in b and part(b) for at, length, name in b[key]]
+def melody(key):
+    return [(i * BREATH + at * BEAT, length * BEAT, name) for i, b in enumerate(BREATHS) for at, length, name in b.get(key, [])]
 
 
 def lead():
     track, rng = Track(), np.random.default_rng(14)
-    line(track, rng, melody(lambda b: not b.get('high'), 'theme'), 0.15, 900, -1, 0.08)
-    line(track, rng, melody(lambda b: True, 'answer'), 0.15, 850, -1, -0.12)
-    climax = melody(lambda b: b.get('high'), 'theme')
-    line(track, rng, climax, 0.1, 1250, 0, 0.2)
-    line(track, rng, climax, 0.12, 900, -1, -0.15)
+    line(track, rng, melody('voice'), 0.1, 1100, 0, 0.12)
+    line(track, rng, melody('over'), 0.1, 1350, 0, 0.25)
+    line(track, rng, melody('under'), 0.11, 800, 0, -0.3)
     return track.out
 
 
-def strings():
+def wide():
+    """What turns the chords into a wall: the same notes an octave higher, many and slightly apart, without beginning or end."""
     track, rng = Track(), np.random.default_rng(15)
     for i, b in enumerate(BREATHS):
-        if not b.get('strings'):
+        if not b.get('wide'):
             continue
         n, full = int((BREATH + 2.5) * RATE), b['full']
-        loud = curve(n, [(0, 0), (2.6, 0.85), (BREATH * 0.7, 1), (BREATH, 0.75), (BREATH + 2.5, 0)])
-        names = b['chord'][1].split()
-        for k, name in enumerate(names[1:]):
-            step = turning(n, b, name)
+        loud = curve(n, [(0, 0), (2.2, 1), (BREATH, 0.9), (BREATH + 2.5, 0)])
+        for k, name in enumerate(b['chord'][1].split()[1:4]):
             for v in range(4):
-                f = hz(name) * 2 * cents(step + (v - 1.5) * 7 + 8 * np.sin(2 * np.pi * (5 + 0.3 * v) * np.arange(n) / RATE + v) * np.minimum(1, np.arange(n) / RATE / 3) + 6 * wander(rng, n, 0.8))
-                track.add(tone(f, 900 + 450 * full * loud, 'saw', rng.random()) * loud, i * BREATH + rng.uniform(0, 0.06), 0.016 + 0.014 * full, (k - 1) * 0.55 + (v - 1.5) * 0.22)
+                f = hz(name) * 2 * cents((v - 1.5) * 8 + 9 * wander(rng, n, 0.9))
+                track.add(tone(f, 800 + 300 * loud, 'saw', rng.random()) * loud, i * BREATH, 0.02 * full, (k - 1) * 0.5 + (v - 1.5) * 0.3)
     return track.out
 
 
@@ -315,24 +300,12 @@ def piano_note(rng, name, loud):
 
 
 def piano():
-    """Few notes, far apart: the first two of the theme, and what is left of it at the end."""
+    """Few notes, far apart, and the call at the very end."""
     track, rng = Track(), np.random.default_rng(16)
     for i, b in enumerate(BREATHS):
-        at = i * BREATH
-        if b.get('piano'):
-            bass_note, notes = b['chord'][0], b['chord'][1].split()
-            low = bass_note[:-1] + str(int(bass_note[-1]) + 1)
-            score = [(0.05, low, 0.6), (4, 'D4', 0.55), (5.5, 'G4' if bass_note == 'Ab1' else 'A4', 0.7)]
-            if i > 30:
-                score.append((7, notes[2][:-1] + '4', 0.35))
-        elif b.get('call'):
-            score = [(1, 'D3', 0.6), (4, 'A3', 0.65)]
-        elif b.get('theme') and b.get('first') and not b.get('high'):
-            score = [(0.05, 'G2', 0.6)]
-        else:
-            continue
+        score = [(4, 'D4', 0.5), (5.5, 'A4', 0.6)] if b.get('piano') else [(0, 'D4', 0.5), (1.5, 'A4', 0.6)] if b.get('call') else []
         for beat, name, loud in score:
-            track.add(piano_note(rng, name, loud), at + beat * BEAT + rng.uniform(0, 0.03), 0.16 if i < 20 else 0.085, rng.uniform(-0.3, 0.3))
+            track.add(piano_note(rng, name, loud), i * BREATH + beat * BEAT + rng.uniform(0, 0.03), 0.1, rng.uniform(-0.3, 0.3))
     return track.out
 
 
@@ -357,40 +330,23 @@ def guitar():
         if not b.get('guitar'):
             continue
         notes = b['chord'][1].split()
-        for beat, k, loud in [(3, 0, 0.9), (3.75, 1, 0.6), (4.5, 2, 0.75), (5.25, 3, 0.65), (6.75, 2, 0.5)]:
+        for beat, k, loud in [(4, 1, 0.9), (5, 2, 0.7), (6.5, 1, 0.5)]:
             track.add(guitar_note(rng, notes[k]), i * BREATH + beat * BEAT + rng.uniform(0, 0.02), 0.13 * loud, 0.5 - k * 0.3)
     return track.out
 
 
-def ground():
-    """What is felt more than heard: deep hits where a new part begins, air that rises before them, and the hiss of a tape."""
-    track, rng = Track(), np.random.default_rng(18)
-    for i, b in enumerate(BREATHS):
-        if b.get('first') or i == 2:
-            n = int(5 * RATE)
-            t = np.arange(n) / RATE
-            f = 42 + 50 * np.exp(-t / 0.07)
-            hit = np.tanh(1.6 * np.sin(2 * np.pi * np.cumsum(f) / RATE)) * np.exp(-t / 0.9) * np.minimum(1, t / 0.006)
-            track.add(hit + soften(rng.normal(0, 1, n)[None], 260)[0] * np.exp(-t / 0.35) * 0.8, i * BREATH, 0.2 + 0.16 * b['full'])
-            if i > 2:
-                m = int(BREATH * RATE)
-                u = np.arange(m) / m
-                for side in (-0.8, 0.8):
-                    wind = rng.normal(0, 1, m)
-                    dull, bright = soften(wind[None], 400)[0], soften(wind[None], 2400)[0]
-                    track.add((dull * (1 - u) + bright * u * 0.5) * u ** 3 * np.minimum(1, (1 - u) / 0.02), (i - 1) * BREATH, 0.05 + 0.05 * b['full'], side)
-    # A drone that never leaves the root, growing with the piece and rubbing against the chords that pull away from it.
-    loud = curve(LENGTH, [(k * BREATH, 0.12 + 0.3 * b['full'] + 0.1 * (k > 1)) for k, b in enumerate(BREATHS)] + [(len(BREATHS) * BREATH, 0.1), (SECONDS, 0)])
-    for name, share, side in (('G2', 1, -0.3), ('G2', 1, 0.3), ('G1', 1.2, 0), ('D3', 0.35, 0.15)):
-        f = hz(name) * cents(9 * wander(rng, LENGTH, 2.3))
-        track.add(tone(f, 260 + 110 * wander(rng, LENGTH, 4.0) + 160 * loud, 'saw', rng.random()) * loud, 0, 0.075 * share, side)
-    track.out += soften(rng.normal(0, 0.0011, track.out.shape), 5000)
-    return track.out
+def air():
+    """The hiss of an old tape in an empty room. It comes with the first chord."""
+    rng = np.random.default_rng(18)
+    hiss = shape_spectrum(rng.normal(0, 1, (2, LENGTH)), lambda f: (f / 900) / np.sqrt(1 + (f / 900) ** 2) / np.sqrt(1 + (f / 7000) ** 4))
+    room = soften(rng.normal(0, 1, (2, LENGTH)), 150)
+    end = len(BREATHS) * BREATH
+    return (hiss * 0.0042 + room * 0.01) * curve(LENGTH, [(0, 0.15), (2 * BREATH - 1, 0.3), (2 * BREATH + 2, 1), (end - 2, 1), (SECONDS, 0)]) * (1 + 0.1 * wander(rng, LENGTH, 1.5))
 
 
 PARTS = {  # level, share for the hall, share for the echoes
-    'murmur': (murmur, 1.05, 0.30, 0.35), 'chords': (chords, 1.0, 0.38, 0), 'bass': (bass, 2.1, 0.04, 0), 'lead': (lead, 1.25, 0.55, 0.4),
-    'strings': (strings, 1.2, 0.6, 0), 'piano': (piano, 1.0, 0.7, 0.25), 'guitar': (guitar, 2.4, 0.5, 0.6), 'ground': (ground, 1.0, 0.25, 0),
+    'murmur': (murmur, 1.4, 0.3, 0.35), 'chords': (chords, 1.0, 0.3, 0), 'bass': (bass, 2.0, 0.02, 0), 'lead': (lead, 1.0, 0.5, 0.3),
+    'wide': (wide, 1.0, 0.5, 0), 'piano': (piano, 1.0, 0.7, 0.25), 'guitar': (guitar, 2.4, 0.5, 0.6), 'air': (air, 1.0, 0, 0),
 }
 
 
@@ -448,6 +404,6 @@ if __name__ == '__main__':
         parts = list(pool.map(render, PARTS))
     if len(sys.argv) > 2:
         for name, dry, _ in parts:
-            rms = [20 * np.log10(np.sqrt((dry[:, int(a * BREATH * RATE) : int(b * BREATH * RATE)] ** 2).mean()) + 1e-9) for a, b in [(0, 2), (2, 10), (10, 18), (18, 26), (26, 34), (34, 38), (38, 40)]]
+            rms = [20 * np.log10(np.sqrt((dry[:, int(a * BREATH * RATE) : int(b * BREATH * RATE)] ** 2).mean()) + 1e-9) for a, b in [(0, 2), (2, 10), (10, 15), (15, 23), (23, 34), (34, 38), (38, 42)]]
             print(f'{name:8}', ' '.join(f'{v:6.1f}' for v in rms))
     save(sys.argv[1], master(sum(dry for _, dry, _ in parts) + hall(sum(wet for *_, wet in parts))))
