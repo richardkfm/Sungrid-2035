@@ -223,11 +223,12 @@ export class Menu {
   }
 
   /** `waiting`: the other player cannot be reached right now, so nobody can give up. */
-  showPause(online = false, waiting = false): void {
-    const again = () => this.showPause(online, waiting);
+  /** `soFar`: how the match stands, because a phone has no room for it in the match. */
+  showPause(online = false, waiting = false, soFar = ''): void {
+    const again = () => this.showPause(online, waiting, soFar);
     this.show('pause',
       el('h1', {}, online ? 'Menu' : 'Paused'),
-      ...(online ? [el('p.lead', {}, waiting ? 'The match is waiting for the other player.' : 'The match goes on while this is open.')] : []),
+      ...(online ? [el('p.lead', {}, waiting ? 'The match is waiting for the other player.' : 'The match goes on while this is open.')] : soFar ? [el('p.lead', {}, soFar)] : []),
       el('div.begin', {},
         this.go('Continue', () => this.onResume?.()),
         el('div.list', {},

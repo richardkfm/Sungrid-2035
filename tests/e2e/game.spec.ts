@@ -482,6 +482,22 @@ test.describe('on a phone', () => {
     await Promise.all([touch('touchStart', [170, 400], [230, 400]), touch('touchMove', [140, 400], [260, 400]), touch('touchEnd')]);
     await expect.poll(async () => (await goal()).distance).toBeLessThan(before.distance - 20);
 
+    // Nothing but the picture takes much room. The power view shows all figures only when asked.
+    const heightOf = async (selector: string) => (await page.locator(selector).boundingBox())!.height;
+    expect(await heightOf('.topline')).toBeLessThanOrEqual(50);
+    await press('.pads button >> nth=2');
+    await expect(page.locator('.grid-panel')).toBeVisible();
+    expect(await heightOf('.grid-panel')).toBeLessThan(170);
+    await expect(page.locator('.grid-panel .needed li').first()).toBeHidden();
+    await press('.grid-panel .more');
+    await expect(page.locator('.grid-panel .needed li').first()).toBeVisible();
+    await press('.pads button >> nth=2');
+    await expect(page.locator('.grid-panel')).toBeHidden();
+    await page.evaluate(() => window.sungrid.game.select(window.sungrid.game.ownUnits.map((u) => u.id)));
+    await expect(page.locator('.chosen')).toBeVisible();
+    expect(await heightOf('.chosen')).toBeLessThan(135);
+    await page.evaluate(() => window.sungrid.game.select([]));
+
     const buggy = await page.evaluate(() => {
       const { game, scene } = window.sungrid;
       const u = game.ownUnits.find((o) => o.type === 'buggy')!;
