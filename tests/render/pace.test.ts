@@ -77,3 +77,34 @@ test('sharpens more the further the picture is enlarged', () => {
   expect(strengthFor(1.25)).toBeLessThan(strengthFor(1.6));
   expect(strengthFor(3)).toBe(strengthFor(1.6));
 });
+
+test('does not settle for frames that are only nearly fast enough', () => {
+  const pace = new Pace(2);
+  // Measured on a phone: 27.6 ms at 200%, 20.7 ms at 150%.
+  play(pace, 30, 11.8, 3.95);
+  expect(11.8 + 3.95 * pace.ratio ** 2).toBeLessThan(19);
+  expect(pace.ratio).toBeGreaterThan(1.2);
+});
+
+test('tries fewer pixels again when they seemed useless only because of a hitch', () => {
+  const pace = new Pace(2);
+  play(pace, 1.1, 11.8, 3.95);
+  expect(pace.ratio).toBeLessThan(2);
+  // Just then something else takes the time.
+  play(pace, 1.3, 21, 3.95);
+  expect(pace.ratio).toBe(2);
+  play(pace, 40, 11.8, 3.95);
+  expect(pace.ratio).toBeLessThan(1.5);
+});
+
+test('tries ever more rarely when fewer pixels never help', () => {
+  const pace = new Pace(1);
+  let changes = 0;
+  for (let second = 0; second < 600; second++) {
+    const before = pace.ratio;
+    play(pace, 1, 26, 2);
+    if (pace.ratio < before) changes++;
+  }
+  expect(pace.ratio).toBe(1);
+  expect(changes).toBeLessThan(7);
+});

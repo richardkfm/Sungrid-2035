@@ -2,6 +2,10 @@
 
 /** A cut has to save at least this part of what it would save if the pixels were all of the work. */
 const WORTH_IT = 0.4;
+/** Frames that take longer than this are too slow, in ms: fewer than about 53 a second. */
+const TOO_SLOW = 19;
+/** After so many seconds of slow frames, try fewer pixels again although they did not help. Twice as long after every time in vain. */
+const AGAIN_SECONDS = 20;
 /** Frames this much slower than when cutting was given up are a new situation, such as a large fight. */
 const WORSE = 1.3;
 
@@ -21,6 +25,9 @@ export class Pace {
   private cut: { ratio: number; mean: number } | undefined;
   /** Fewer pixels did not help at this frame time, so the picture stays sharp. */
   private useless = Infinity;
+  /** Seconds of slow frames since then, and how many it takes to try again. */
+  private waited = 0;
+  private patience = AGAIN_SECONDS;
   private gapBefore = false;
   /** Frames come at a fixed slower beat, for example in a battery saver. Fewer pixels would not help. */
   private capped = false;
@@ -58,13 +65,14 @@ export class Pace {
     // and that is no reason to blur it for the next minute.
     const kept = this.times.sort((a, b) => a - b).slice(0, Math.ceil(this.times.length * 0.9));
     const mean = kept.reduce((sum, t) => sum + t, 0) / kept.length;
+    const seconds = this.since / 1000;
     this.times.length = this.since = 0;
-    if (mean > 21 && !(this.capped && mean < 35)) this.tooSlow(mean);
+    if (mean > TOO_SLOW && !(this.capped && mean < 35)) this.tooSlow(mean, seconds);
     else if (mean < 17.6) this.roomLeft();
     else this.cut = undefined;
   }
 
-  private tooSlow(mean: number): void {
+  private tooSlow(mean: number, seconds: number): void {
     this.calm = 0;
     const { cut } = this;
     this.cut = undefined;
@@ -75,10 +83,15 @@ export class Pace {
     }
     if (cut && cut.mean - mean < cut.mean * (1 - (this.ratio / cut.ratio) ** 2) * WORTH_IT) {
       this.ratio = cut.ratio;
+      if (this.waited > 0) this.patience *= 2;
       this.useless = Math.max(mean, cut.mean);
+      this.waited = 0;
       return;
     }
+    if (cut) this.patience = AGAIN_SECONDS;
     if (mean > this.useless * WORSE) this.useless = Infinity;
+    // It may have looked useless only because something else held up the frames just then.
+    else if (this.useless !== Infinity && (this.waited += seconds) >= this.patience) this.useless = Infinity;
     if (this.ratio > this.least && this.useless === Infinity) {
       this.cut = { ratio: this.ratio, mean };
       this.ceiling = this.ratio;

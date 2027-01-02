@@ -3,6 +3,17 @@
 /** The root note of the music, like the grid. */
 export const ROOT_HZ = 50;
 
+/**
+ * Samples per second of everything the player hears. Half of the usual takes less than half of the work, which a phone needs for
+ * the picture, and a sound that is worked out too late crackles. What is lost lies above 12 kHz, where neither voices nor music have anything.
+ */
+export const SOUND_RATE = 24_000;
+/** The instruments are worked out with this many samples, whatever they are played at. */
+const FINE_RATE = 48_000;
+
+/** How loud noise has to be to sound the same at every sample rate: with fewer samples, more of it lies in what can be heard. */
+export const noiseLevel = (rate: number): number => Math.sqrt(rate / FINE_RATE);
+
 export type Hit = 'heart' | 'tick' | 'drum';
 
 /** One note of an instrument. Others are played faster or slower from the nearest one. */
@@ -33,7 +44,7 @@ function splitter(hz: number, q: number, rate: number): (x: number) => { low: nu
 }
 
 export function drumHits(context: BaseAudioContext, chance: () => number): Record<Hit, AudioBuffer> {
-  const rate = context.sampleRate;
+  const rate = FINE_RATE;
   const white = () => chance() * 2 - 1;
   const [skin, wood] = [splitter(420, 0.8, rate), splitter(3200, 2.5, rate)];
   let [slow, deep] = [0, 0];
@@ -42,13 +53,13 @@ export function drumHits(context: BaseAudioContext, chance: () => number): Recor
     heart: buffer(context, 0.6, (t) => {
       slow += (2 * Math.PI * (ROOT_HZ + 45 * Math.exp(-t / 0.03))) / rate;
       return Math.tanh(Math.sin(slow) * 1.8) * Math.min(1, t / 0.004) * Math.exp(-t / 0.12);
-    }),
-    tick: buffer(context, 0.08, (t) => wood(white()).band * Math.exp(-t / 0.009)),
+    }, rate),
+    tick: buffer(context, 0.08, (t) => wood(white()).band * Math.exp(-t / 0.009), rate),
     // A drum as large as a person, with loose skin.
     drum: buffer(context, 1.4, (t) => {
       deep += (2 * Math.PI * (72 + 38 * Math.exp(-t / 0.045))) / rate;
       return Math.tanh((Math.sin(deep) * Math.exp(-t / 0.26) + Math.sin(deep * 1.59) * 0.35 * Math.exp(-t / 0.12) + skin(white()).low * 1.4 * Math.exp(-t / 0.035)) * 1.3) * Math.min(1, t / 0.002);
-    }),
+    }, rate),
   };
 }
 
@@ -56,12 +67,14 @@ export function drumHits(context: BaseAudioContext, chance: () => number): Recor
 export function hallSound(context: BaseAudioContext, chance: () => number, seconds: number, fade: number): AudioBuffer {
   const { sampleRate } = context;
   const hall = context.createBuffer(2, Math.ceil(sampleRate * seconds), sampleRate);
+  // The filter takes larger steps when there are fewer samples, so that the hall is equally dark.
+  const step = FINE_RATE / sampleRate;
   for (let side = 0; side < 2; side++) {
     const data = hall.getChannelData(side);
     let dark = 0;
     for (let i = 0; i < data.length; i++) {
       const t = i / sampleRate;
-      dark += ((chance() * 2 - 1) - dark) * (0.08 + 0.5 * Math.exp(-t / fade));
+      dark += ((chance() * 2 - 1) - dark) * (1 - (0.92 - 0.5 * Math.exp(-t / fade)) ** step);
       data[i] = dark * Math.exp(-t / fade) * Math.min(1, t / 0.012);
     }
   }
@@ -79,7 +92,7 @@ function level(sound: AudioBuffer): AudioBuffer {
 /** A piano with felt between hammer and strings: soft, dark, and slightly out of tune with itself. */
 export function pianoNotes(context: BaseAudioContext, chance: () => number): Tone[] {
   // It has no high notes, so half the samples are enough.
-  const rate = context.sampleRate / 2;
+  const rate = FINE_RATE / 2;
   return [18, 30, 42].map((note) => {
     const hz = ROOT_HZ * 2 ** (note / 12);
     // Each overtone is a swinging pair of numbers, much cheaper than a sine per sample.
@@ -111,7 +124,7 @@ export function pianoNotes(context: BaseAudioContext, chance: () => number): Ton
 
 /** An electric guitar, plucked softly near the neck: a burst of noise that runs round and round in a string. */
 export function guitarNotes(context: BaseAudioContext, chance: () => number): Tone[] {
-  const rate = context.sampleRate;
+  const rate = FINE_RATE;
   const dull = 0.42;
   return [10, 20, 30, 40].map((note) => {
     const length = Math.round(rate / (ROOT_HZ * 2 ** (note / 12)) - dull);
@@ -132,7 +145,7 @@ export function guitarNotes(context: BaseAudioContext, chance: () => number): To
       // The tone control of the guitar, nearly closed.
       warm += (Math.tanh(x * 2.5) - warm) * (8000 / rate);
       return warm * Math.min(1, (3.5 - t) / 0.5);
-    });
+    }, rate);
     return { hz: rate / (length + dull), sound: level(sound) };
   });
 }
