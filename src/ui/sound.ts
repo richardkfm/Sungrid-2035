@@ -4,6 +4,7 @@ import { rules } from '../data/index.ts';
 import type { FactionId, MapData, Order } from '../sim/types.ts';
 import type { BuildingView, PlayerView, UnitView } from '../sim/view.ts';
 import type { AlertKind, GameEvent } from '../sim/world.ts';
+import { noiseLevel, SOUND_RATE } from './instruments.ts';
 import { Pulse } from './mood.ts';
 import { Music } from './music.ts';
 import { Piece } from './piece.ts';
@@ -76,7 +77,8 @@ export class Sound {
       this.playPiece();
       return;
     }
-    const context = new AudioContext();
+    // A little more room between working a sound out and hearing it than usual, so that a busy phone does not stumble.
+    const context = new AudioContext({ sampleRate: SOUND_RATE, latencyHint: 'balanced' });
     const squeeze = context.createDynamicsCompressor();
     squeeze.connect(context.destination);
     const bus = (into: AudioNode) => {
@@ -90,7 +92,7 @@ export class Sound {
     this.out = this.buses.effects;
     this.noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
     const samples = this.noise.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() * 2 - 1) * noiseLevel(SOUND_RATE);
     this.context = context;
     this.setVolumes(this.volumes);
     this.live = bus(this.buses.music);

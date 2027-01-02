@@ -3,7 +3,7 @@
 // each one swells, then leaves a gap. While a base is small, only piano, guitar and a distant voice join them. As the base grows, the
 // gaps close to a wall of sound, and a heartbeat, a pulse and large drums build up. A fight brings horns and war drums.
 // The root note is 50 Hz, like the grid. When the frequency falls, the music sinks with it.
-import { buffer, drumHits, guitarNotes, hallSound, pianoNotes, ROOT_HZ, type Hit, type Tone } from './instruments.ts';
+import { buffer, drumHits, guitarNotes, hallSound, noiseLevel, pianoNotes, ROOT_HZ, type Hit, type Tone } from './instruments.ts';
 import { BEATS, CHORD_BARS, middle, MURMUR, PHRASE_BARS, phrase, PIECE, PIECE_BARS, type Chord, type Note, type VoiceNote } from './night.ts';
 
 /** What the music follows. All from what the player can see. */
@@ -94,7 +94,7 @@ export class Music {
     this.context = context;
     this.chance = chance;
     this.hits = drumHits(context, chance);
-    this.noise = buffer(context, 2, () => chance() * 2 - 1);
+    this.noise = buffer(context, 2, () => (chance() * 2 - 1) * noiseLevel(context.sampleRate));
     this.piano = pianoNotes(context, chance);
     this.guitar = guitarNotes(context, chance);
     this.pattern = DRUMMING[0]!;
@@ -429,7 +429,7 @@ export class Music {
   /** The hiss of an old tape in an empty room. */
   private hiss(): void {
     const source = this.context.createBufferSource();
-    source.buffer = buffer(this.context, 5, () => this.chance() * 2 - 1);
+    source.buffer = buffer(this.context, 5, () => (this.chance() * 2 - 1) * noiseLevel(this.context.sampleRate));
     source.loop = true;
     source.connect(this.filter('highpass', 900, 0.3)).connect(this.filter('lowpass', 6000, 0.3)).connect(this.gain(0.006, this.grid));
     source.start();
