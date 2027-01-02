@@ -285,7 +285,7 @@ To try online play alone, run `npx peerjs --host 127.0.0.1 --port 9417` beside `
 
 ## Credits
 
-The music is inspired by the music of [Jameson Nathan Jones](https://jamesonnathanjones.bandcamp.com), above all by "Abandoned" from *Signals, Vol. II*. It was written for this game: no recording, melody or chord sequence was taken from his work, and he had no part in it.
+The music, "Signal from the Ground", is a homage to "Abandoned" from *Signals, Vol. II* by [Jameson Nathan Jones](https://jamesonnathanjones.bandcamp.com). It was written for this game: no recording, melody or chord sequence was taken from his work, and he had no part in it. The start screen plays it as a recording, and matches play it live, so that it follows your base, your fights and your grid.
 
 ## Licence
 

@@ -334,6 +334,35 @@ test('mouse: a click selects the Headquarters and a right click sends the buggy'
   expect(errors).toEqual([]);
 });
 
+/** The start screen with sound, which browsers allow only after a real click. */
+async function startScreen(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem('sungrid.settings', JSON.stringify({ quality: 'low' })));
+  await page.goto('/?seed=5');
+  await expect(page.locator('#loading')).toHaveCount(0, { timeout: 90_000 });
+  await page.mouse.click(4, 4);
+}
+const plays = (page: Page, what: 'recording' | 'live') => page.waitForFunction((what) => window.sungrid.sound.playing === what, what, { timeout: 30_000 });
+
+test('the recording plays on the start screen, and the live music in a match', async ({ page }) => {
+  await startScreen(page);
+  await plays(page, 'recording');
+  await press(page, 'New match');
+  await press(page, 'Start match');
+  await plays(page, 'live');
+  await page.waitForFunction(() => window.sungrid.game.view !== undefined);
+  await page.keyboard.press('Escape');
+  await page.getByText('Give up').dispatchEvent('click');
+  await expect(page.locator('.menu')).toContainText('Defeat', { timeout: 15_000 });
+  await press(page, 'Start screen');
+  await plays(page, 'recording');
+});
+
+test('without the recording, the live music plays on the start screen', async ({ page }) => {
+  await page.route('**/signal-from-the-ground.mp3', (route) => route.abort());
+  await startScreen(page);
+  await plays(page, 'live');
+});
+
 test('mouse: holding the right button scrolls, and holding Space pulls the map', async ({ page }) => {
   const errors = await open(page, 'seed=5');
   const goal = () => page.evaluate(() => ({ ...window.sungrid.scene.rig.goal }));
